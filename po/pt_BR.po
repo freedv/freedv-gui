@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.0.0\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-11-16 22:04-0800\n"
+"POT-Creation-Date: 2026-11-27 23:12-0800\n"
 "PO-Revision-Date: 2026-10-06 14:00+ZONE\n"
 "Last-Translator: manotroll <manotroll@gmail.com>\n"
 "Language-Team: Brazilian Portuguese <ldpbr-translation@lists.sourceforge.net>\n"
@@ -854,6 +854,16 @@ msgstr "Freq (Hz):"
 msgid "Amplitude (pk): "
 msgstr "Amplitude (pk):"
 
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid ""
+"Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or "
+"FN31pr). Enter them, or turn off reporting, and try again."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
+msgid "Settings"
+msgstr "Configurações"
+
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Voice Keyer file location"
 msgstr "Localização do arquivo do Voice Keyer"
@@ -964,10 +974,6 @@ msgstr "Por favor, selecione primeiro um dispositivo de entrada de áudio."
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Recording"
 msgstr "Gravação"
-
-#: src/gui/dialogs/dlg_options.h
-msgid "Settings"
-msgstr "Configurações"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "FreeDV Setup Wizard"
@@ -1143,6 +1149,11 @@ msgid "grid square"
 msgstr "Quadrado da grade"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
+#, c-format
+msgid "grid square (%s is not a valid grid square/locator)"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "reporting enabled"
 msgstr "geração de relatórios ativada"
 
@@ -1168,6 +1179,11 @@ msgstr "Não importado: %s."
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Review each page before clicking Finish."
 msgstr "Revise cada página antes de clicar em Concluir."
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+#, fuzzy
+msgid "Setup Wizard"
+msgstr "Assistente de Configuração..."
 
 #: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
 msgid "Callsign"
@@ -1675,6 +1691,13 @@ msgstr "W"
 msgid "WNW"
 msgstr "WNW"
 
+#: src/gui/util/GridSquareEntry.h
+msgid ""
+"Not a valid grid square/locator, so it will not be saved. A locator is two "
+"letters A-R, optionally followed by two digits, two letters A-X and two more "
+"digits (e.g. FN31 or FN31pr)."
+msgstr ""
+
 #: src/main.cpp
 msgid "Use different configuration file instead of the default."
 msgstr "Utilize um arquivo de configuração diferente em vez do padrão."
@@ -2138,12 +2161,12 @@ msgid "Switch to A&nalog"
 msgstr "Mudar para analógico"
 
 #: src/ongui.cpp
-#, c-format
-msgid "&Add %s%s to list"
+msgid "&Add frequency to list"
 msgstr ""
 
 #: src/ongui.cpp
-msgid "&Add frequency to list"
+#, c-format
+msgid "&Add %s%s to list"
 msgstr ""
 
 #: src/ongui.cpp
