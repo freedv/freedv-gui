@@ -1037,19 +1037,17 @@ def test_frequency_list():
         press_cancel(app)
         quit_and_check_log(app)
 
-    # An entry an older version left in the configuration that the list can
-    # only show as no frequency at all is still one the user can get rid of.
-    with freedvtest.start(settings={"/Reporting/FrequencyList": "0.000000,14.236000"}) as app:
+    # An entry an older version left in the configuration that the list could
+    # only show as no frequency at all ("0.0000", which nothing can select to
+    # remove) isn't listed, here or in the main window, and is gone once the
+    # list is saved again.
+    with freedvtest.start(settings={"/Reporting/FrequencyList": "0.000000,0.000040,14.236000"}) as app:
         open_settings(app, "Rig Control")
-        check_equal(frequencies(app), ["0.0000", "14.2360"], "Frequencies listed")
-        set_value(app, "freqList", "0.0000")
-        check_values(app, {"txtCtrlNewFrequency": "0.0000"})
-        check_buttons(app, False, True)
-        app.click(name("freqListRemove"))
-        check_equal(frequencies(app), ["14.2360"], "Frequencies listed with 0.0000 removed")
+        check_equal(frequencies(app), ["14.2360"], "Frequencies listed")
         press_ok(app)
         check_equal([item["label"] for item in app.get("main.lbReportFrequencies")["items"]],
                     ["14.2360"], "Frequencies offered in the main window")
+        check_saved(app, {"/Reporting/FrequencyList": "14.236000"})
         quit_and_check_log(app)
 
 

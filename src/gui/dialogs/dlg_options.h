@@ -304,9 +304,6 @@ class OptionsDlg : public wxDialog
          // wxNOT_FOUND: by value (to the precision the list shows), so that
          // "10.136" finds the "10.1360" shown.
          int findFrequency_(wxString const& text) const;
-         // The frequency text as the list would show it, or empty if it isn't
-         // one the list can hold (see findFrequency_).
-         wxString listableFrequency_(wxString const& text) const;
 
          void updateReportingState();
          bool checkReportingSettings_();
