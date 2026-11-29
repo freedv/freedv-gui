@@ -680,6 +680,13 @@ On Linux systems try installing:
     endif()
 endif()
 
+# Timing statistics for the TX and RX threads, logged after Stop (see
+# TxRxThread.cpp). They cost time on every block, so they're off by default.
+option(ENABLE_PROCESSING_STATS "Log TX/RX processing time statistics after Stop." OFF)
+if(ENABLE_PROCESSING_STATS)
+    add_compile_definitions(ENABLE_PROCESSING_STATS)
+endif(ENABLE_PROCESSING_STATS)
+
 # Enable CTest tests for freedv-gui
 option(UNITTEST "Build unittest binaries." OFF)
 if(UNITTEST)
@@ -1042,8 +1049,8 @@ if(LINUX)
 endif(LINUX)
 
 # By default, CTest kills a test that runs past its timeout with SIGKILL, which
-# nothing can clean up after: FreeDV, its helpers (sox, parecord,
-# hamlibserver.py on its fixed UDP port...) and the virtual audio cables would
+# nothing can clean up after: FreeDV, its helpers (sox, parecord, rigctld...)
+# and the virtual audio cables would
 # be left for the next test. The test scripts clean up on SIGTERM instead
 # (test/virtual_audio_common.sh, test/gui/freedvtest), so send that, and allow
 # them time to do it before SIGKILL. (CMake 3.27 and later; earlier versions

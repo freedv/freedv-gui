@@ -55,7 +55,7 @@ class LinkStep;
 class BeepStep;
 class AgcStep;
 
-#define ENABLE_PROCESSING_STATS
+// (ENABLE_PROCESSING_STATS is set by CMake: -DENABLE_PROCESSING_STATS=ON.)
 
 //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=--=-=-=-=
 // class txRxThread - tx/rx processing thread

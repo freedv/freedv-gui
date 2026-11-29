@@ -32,7 +32,9 @@
 //
 //=========================================================================
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <sstream>
 using namespace std::chrono_literals;
@@ -74,7 +76,9 @@ using namespace std::chrono_literals;
 //   usage required to generate various plots in the user interface. (Tech note: When
 //   enabled, r8brain uses a wider transition band for the plot resampling.)
 // * ENABLE_PROCESSING_STATS: This causes execution statistics to be collected for RX and TX
-//   processing and output in the log after the user pushes Stop. (Define in .h file.)
+//   processing and output in the log after the user pushes Stop. It costs time on
+//   every block in the TX and RX threads, so it's off unless FreeDV is configured
+//   with -DENABLE_PROCESSING_STATS=ON.
 
 #define ENABLE_FASTER_PLOTS
 
@@ -765,7 +769,15 @@ void TxRxThread::TimingStats::report(bool m_tx, const char* label) const
         std::strftime(bufMin, 32, "%H:%M:%S", &minTm);
         std::strftime(bufMax, 32, "%H:%M:%S", &maxTm);
 
-        log_info("m_tx = %d, %s: min = %f ns [%s], max = %f ns [%s], mean = %f ns, stdev = %f ns (n = %d)", m_tx, label, minDuration, bufMin, maxDuration, bufMax, sumDuration / numSamples, sqrt((sumDoubleDuration - pow(sumDuration, 2)/numSamples) / (numSamples - 1)), numSamples);
+        // (The sample standard deviation needs two samples; with one, it's 0
+        // rather than 0/0. Rounding can also leave the variance just below 0.)
+        double stdev = 0;
+        if (numSamples > 1)
+        {
+            double variance = (sumDoubleDuration - pow(sumDuration, 2)/numSamples) / (numSamples - 1);
+            stdev = sqrt(std::max(variance, 0.0));
+        }
+        log_info("m_tx = %d, %s: min = %f ns [%s], max = %f ns [%s], mean = %f ns, stdev = %f ns (n = %d)", m_tx, label, minDuration, bufMin, maxDuration, bufMax, sumDuration / numSamples, stdev, numSamples);
 
         // Histogram bucketed by upper bound in ms. Distinguishes "one freak
         // outlier" (a lone hit in a high bucket) from "a real cluster of
