@@ -874,10 +874,9 @@ freedv_set_test_pass_criteria(ut_file_recording "PASS: file input and output")
 add_test(NAME rade_loss
          COMMAND sh -c "${CMAKE_CURRENT_SOURCE_DIR}/test/test_rade_loss.sh")
 
-# For sanitizers, we're just seeing if there are any errors from the sanitizer.
-if(NOT SANITIZERS_ENABLED)
+# (With sanitizers, this only checks that none of them reported anything:
+# see freedv_set_test_pass_criteria().)
 freedv_set_test_pass_criteria(rade_loss "PASS")
-endif(NOT SANITIZERS_ENABLED)
 
 add_test(NAME rade_reporting_clean COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test/test_rade_reporting.sh)
 freedv_set_test_pass_criteria(rade_reporting_clean "Reporting callsign ZZ0ZZZ @ SNR")

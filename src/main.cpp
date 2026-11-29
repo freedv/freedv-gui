@@ -1480,7 +1480,7 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV 
     // fully optimized for real-time use yet (i.e. it dynamically allocates
     // memory while processing audio).
     SNR_FORMAT_STR("%ddB"),
-    // TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV1, 700D).
+    // TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV2, 700D).
     MODE_FORMAT_STR(_("Mode: %s")),
     MODE_RADE_FORMAT_STR(wxString::Format(MODE_FORMAT_STR, "RADEV2")),
     NO_SNR_LABEL("--"),
@@ -1515,6 +1515,7 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV 
     closingReporterDialog_ = false;
     realigned_ = false;
     syncState_ = false;
+    lastReportedFrequency_ = 0;
     tabLayoutPersistenceEnabledAtStartup_ = false;
     txChangeoverOccurring_ = false;
 
@@ -2363,7 +2364,10 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
         // b) We detect a valid format callsign in the text (see https://en.wikipedia.org/wiki/Amateur_radio_call_signs).
         // c) We don't currently have a pending report to add to the outbound list for the active callsign.
         // When the above is true, capture the callsign and current SNR and add to the PSK Reporter object's outbound list.
-        std::string lastReportedCallsign = (const char*)m_cboLastReportedCallsigns->GetValue().ToUTF8();
+        if (!syncState)
+        {
+            syncedCallsign_.clear();
+        }
         if (wxGetApp().m_reporters.size() > 0 && wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled)
         {
             const char* text = freedvInterface.getReliableText();
@@ -2397,7 +2401,6 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                         freqString = wxNumberFormatter::ToString(freq, 4);
                     }
 
-                    bool addedCallsign = lastReportedCallsign != rxCallsign;
                     if ((m_lastReportedCallsignListView->GetItemCount() == 0 || 
                         m_lastReportedCallsignListView->GetItemText(0, 0) != rxCallsign ||
                         m_lastReportedCallsignListView->GetItemText(0, 1) != freqString) ||
@@ -2420,8 +2423,6 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                         m_lastReportedCallsignListView->SetColumnWidth(0, getIdealStationsHeardColumnLength_(0));
                         m_lastReportedCallsignListView->SetColumnWidth(1, getIdealStationsHeardColumnLength_(1));
                         m_lastReportedCallsignListView->SetColumnWidth(2, getIdealStationsHeardColumnLength_(2));
-
-                        addedCallsign = true;
                     }
                     
                     wxString snrAsString;
@@ -2455,8 +2456,21 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                             pendingSnr,
                             freqLongLong);
         
-                        if (!g_playFileFromRadio.load(std::memory_order_acquire) && addedCallsign)
+                        // (A new callsign, or the same one on another frequency,
+                        // is a new report; the same one again is only passed
+                        // to FreeDV Reporter, to keep the station highlighted
+                        // there. Neither while playing a recording through
+                        // ourselves, which would be a false report.)
+                        bool newReport = pendingCallsign != lastReportedCallsign_ || freq != lastReportedFrequency_;
+                        syncedCallsign_ = pendingCallsign;
+                        if (g_playFileFromRadio.load(std::memory_order_acquire))
                         {
+                            // Nothing reported.
+                        }
+                        else if (newReport)
+                        {
+                            lastReportedCallsign_ = pendingCallsign;
+                            lastReportedFrequency_ = freq;
                             for (auto& obj : wxGetApp().m_reporters)
                             {
                                 obj->addReceiveRecord(
@@ -2466,10 +2480,8 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                                     pendingSnr);
                             }
                         }
-                        else if (addedCallsign && wxGetApp().m_sharedReporterObject)
+                        else if (wxGetApp().m_sharedReporterObject)
                         {
-                            // Special case: toggle highlight on FreeDV Reporter but do not
-                            // report to other services as we've already done so earlier.
                             wxGetApp().m_sharedReporterObject->addReceiveRecord(
                                 pendingCallsign,
                                 freedvInterface.getCurrentModeStr(),
@@ -2484,9 +2496,9 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                 wxGetApp().m_sharedReporterObject && 
                 syncState)
             {               
-                // Special case for RADE--report '--' for callsign so we can
-                // at least report that we're receiving *something*. Only do this
-                // if we haven't gotten a callsign yet.
+                // Special case for RADE: report that we're receiving *something*
+                // while there's sync but no new callsign - as the station
+                // decoded since sync was gained, or '--' if none has been yet.
                 int64_t freq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency;
 
                 // Only report if there's a valid reporting frequency and if we're not playing 
@@ -2498,7 +2510,7 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                     if (!g_playFileFromRadio.load(std::memory_order_acquire))
                     {                
                         wxGetApp().m_sharedReporterObject->addReceiveRecord(
-                            lastReportedCallsign,
+                            syncedCallsign_,
                             freedvInterface.getCurrentModeStr(),
                             freq,
                             pendingSnr
@@ -2829,6 +2841,9 @@ void MainFrame::performFreeDVOn_()
     
     m_timeSinceSyncLoss = 0;
     syncState_ = false;
+    lastReportedCallsign_.clear();
+    lastReportedFrequency_ = 0;
+    syncedCallsign_.clear();
 
     executeOnUiThreadAndWait_([&]() 
     {
