@@ -588,10 +588,12 @@ bool inputDestroysCleanlyRightAfterDisconnect()
 }
 
 // How many descriptors the process holds: how a port left unreachable by a
-// second open of the same one shows up.
+// second open of the same one shows up. (/proc/self/fd on Linux, /dev/fd on
+// macOS.)
 int openDescriptors()
 {
     DIR* dir = opendir("/proc/self/fd");
+    if (dir == nullptr) dir = opendir("/dev/fd");
     if (dir == nullptr) return -1;
 
     int count = 0;
