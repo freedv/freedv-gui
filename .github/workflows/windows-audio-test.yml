@@ -26,9 +26,13 @@ on:
         type: boolean
         default: false
       loss-threshold:
-        description: 'RADE loss threshold to pass to TestFreeDVRadeLoss.ps1'
-        required: true
+        description: >
+          RADE loss threshold to pass to TestFreeDVRadeLoss.ps1 (from
+          rade-loss-baseline). Empty (e.g. that job failed) leaves the script
+          to use its own fallback threshold.
+        required: false
         type: string
+        default: ''
       mode-to-test:
         description: 'FreeDV mode passed to TestFreeDVFullDuplex.ps1 -ModeToTest'
         required: false
@@ -159,8 +163,18 @@ jobs:
       if: ${{ !cancelled() }}
       continue-on-error: ${{ inputs['sanitizer-mode'] }}
       timeout-minutes: ${{ inputs['sanitizer-mode'] && 15 || 10 }}
+      env:
+        LOSS_THRESHOLD: ${{ inputs['loss-threshold'] }}
       run: |
-          .\TestFreeDVRadeLoss.ps1 -RadioToComputerDevice "${{env.RADIO_TO_COMPUTER_DEVICE}}" -ComputerToRadioDevice "${{env.COMPUTER_TO_RADIO_DEVICE}}" -MicrophoneToComputerDevice "${{env.MICROPHONE_TO_COMPUTER_DEVICE}}" -ComputerToSpeakerDevice "${{env.COMPUTER_TO_SPEAKER_DEVICE}}" -LossThreshold ${{ inputs['loss-threshold'] }} *>&1 | Tee-Object -FilePath rade_loss.log
+          # (Without a threshold from rade-loss-baseline, -LossThreshold is left
+          # out, so the script uses its fallback.)
+          $thresholdArgs = @{}
+          if ($env:LOSS_THRESHOLD) {
+              $thresholdArgs["LossThreshold"] = $env:LOSS_THRESHOLD
+          } else {
+              Write-Host "No loss threshold from rade-loss-baseline; TestFreeDVRadeLoss.ps1 will use its fallback"
+          }
+          .\TestFreeDVRadeLoss.ps1 -RadioToComputerDevice "${{env.RADIO_TO_COMPUTER_DEVICE}}" -ComputerToRadioDevice "${{env.COMPUTER_TO_RADIO_DEVICE}}" -MicrophoneToComputerDevice "${{env.MICROPHONE_TO_COMPUTER_DEVICE}}" -ComputerToSpeakerDevice "${{env.COMPUTER_TO_SPEAKER_DEVICE}}" @thresholdArgs *>&1 | Tee-Object -FilePath rade_loss.log
 
     # Assemble the RADE integration verification report from the run above.
     # Once per OS (x86_64 leg only); the baseline comes from the
@@ -170,7 +184,7 @@ jobs:
     - name: Generate RADE verification report
       shell: pwsh
       working-directory: ${{github.workspace}}\FreeDV-Install-Location\bin
-      if: ${{ !inputs['sanitizer-mode'] && !cancelled() && matrix.arch == 'x86_64' }}
+      if: ${{ !inputs['sanitizer-mode'] && !cancelled() && matrix.arch == 'x86_64' && inputs['loss-baseline'] != '' }}
       continue-on-error: true
       run: |
           .\RadeVerificationReport.ps1 `
@@ -188,7 +202,7 @@ jobs:
 
     - name: Upload RADE verification report
       uses: actions/upload-artifact@v7
-      if: ${{ !inputs['sanitizer-mode'] && !cancelled() && matrix.arch == 'x86_64' }}
+      if: ${{ !inputs['sanitizer-mode'] && !cancelled() && matrix.arch == 'x86_64' && inputs['loss-baseline'] != '' }}
       with:
         name: rade-verification-report-windows
         path: ${{github.workspace}}/rade_verification_report.md

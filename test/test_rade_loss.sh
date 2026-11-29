@@ -109,7 +109,9 @@ sox test_stripped.wav test.wav silence 1 0.1 1% reverse
 # rade_c build under test, measure the feature loss with loss.py, and require the
 # hardware round trip to stay within +10% of that baseline. This keeps the test
 # tracking the model/build actually being exercised rather than a stale constant.
-FALLBACK_LOSS_THRESHOLD=0.0891
+# (The fallback is the threshold from the commits .github/workflows/rade-loss-baseline.yml
+# pins: baseline loss 0.113 x 1.10. Keep the two in step.)
+FALLBACK_LOSS_THRESHOLD=0.1243
 LOSS_TOLERANCE=1.10
 
 # Locate rade_tx_wav / rade_rx_wav from the rade_c build. Overridable via

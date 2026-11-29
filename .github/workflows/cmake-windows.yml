@@ -495,65 +495,12 @@ jobs:
   # derived on the Windows runners. Compute the software-only baseline here on Linux
   # and hand the resulting threshold to the Windows RADE loss test. See
   # https://github.com/drowe67/radae/blob/dr-tx-bpf/doc/verification/verification_procedure.md
+  # (See rade-loss-baseline.yml. Without it, TestFreeDVRadeLoss.ps1 uses its
+  # fallback threshold.)
   rade-loss-baseline:
     needs: [scope]
     if: ${{ needs.scope.outputs.tier != 'none' }}
-    runs-on: ubuntu-22.04
-    outputs:
-      baseline: ${{ steps.baseline.outputs.baseline }}
-      threshold: ${{ steps.baseline.outputs.threshold }}
-      rade_c_commit: ${{ steps.baseline.outputs.rade_c_commit }}
-      radae_commit: ${{ steps.baseline.outputs.radae_commit }}
-
-    steps:
-    - uses: actions/checkout@v6
-
-    - name: Install required packages
-      shell: bash
-      run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake autoconf automake libtool libltdl-dev pkg-config sox
-
-    - name: Build rade_c wav tools
-      shell: bash
-      working-directory: ${{github.workspace}}
-      run: |
-          set -eux
-          git clone -b dr-tx-bpf --depth 1 https://github.com/freedv/rade_c rade_c
-          cmake -S rade_c -B rade_c/build -DCMAKE_BUILD_TYPE=Release \
-              -DOPUS_URL=https://github.com/xiph/opus/archive/940d4e5af64351ca8ba8390df3f555484c567fbb.zip
-          cmake --build rade_c/build -j$(nproc)
-
-    - name: Compute RADE loss threshold
-      id: baseline
-      shell: bash
-      working-directory: ${{github.workspace}}
-      run: |
-          set -eux
-          git clone -b main --depth 1 https://github.com/drowe67/radae.git rade_src
-          python3 -m venv rade-venv
-          . ./rade-venv/bin/activate
-          pip3 install torch --index-url https://download.pytorch.org/whl/cpu
-          pip3 install matplotlib
-
-          TOOLS="$PWD/rade_c/build/src"
-          # rade_tx_wav requires 16 kHz mono 16-bit PCM (all.wav already is).
-          # --v2: FreeDV opens RADE with RADE_MODE_V2 unconditionally on this branch.
-          sox rade_src/wav/all.wav -r 16000 -c 1 -b 16 -e signed-integer baseline_in.wav
-          LD_LIBRARY_PATH="$TOOLS" "$TOOLS/rade_tx_wav" --v2 -f baseline_txfeatures.f32 baseline_in.wav baseline_tx.wav
-          LD_LIBRARY_PATH="$TOOLS" "$TOOLS/rade_rx_wav" --v2 -f baseline_rxfeatures.f32 baseline_tx.wav baseline_decoded.wav
-
-          BASELINE_OUTPUT=$(PYTHONPATH="$PWD/rade_src" python3 rade_src/loss.py \
-              baseline_txfeatures.f32 baseline_rxfeatures.f32 --clip_start 100 --clip_end 300)
-          echo "$BASELINE_OUTPUT"
-          BASELINE_LOSS=$(printf '%s\n' "$BASELINE_OUTPUT" | sed -n 's/.*loss: *\([0-9][0-9.]*\).*/\1/p' | head -1)
-          # Verification procedure: allow the round trip to be within +10% of baseline.
-          THRESHOLD=$(awk -v b="$BASELINE_LOSS" 'BEGIN { if (b + 0 <= 0) exit 1; printf "%.4f\n", b * 1.10 }')
-          echo "Software-only baseline loss: $BASELINE_LOSS -> threshold (x1.10): $THRESHOLD"
-          echo "baseline=$BASELINE_LOSS" >> "$GITHUB_OUTPUT"
-          echo "threshold=$THRESHOLD" >> "$GITHUB_OUTPUT"
-          echo "rade_c_commit=$(git -C rade_c rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "radae_commit=$(git -C rade_src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+    uses: ./.github/workflows/rade-loss-baseline.yml
 
   collect-pgo-profile:
     strategy:
@@ -763,7 +710,7 @@ jobs:
   # installer instead of the PGO-optimised ones.
   test:
     needs: [build-installer, build-pgo-use-profile, rade-loss-baseline, scope]
-    if: ${{ !cancelled() && needs.rade-loss-baseline.result == 'success' && (needs.build-pgo-use-profile.result == 'success' || (needs.scope.outputs.tier == 'pr' && needs.build-installer.result == 'success')) }}
+    if: ${{ !cancelled() && (needs.build-pgo-use-profile.result == 'success' || (needs.scope.outputs.tier == 'pr' && needs.build-installer.result == 'success')) }}
     uses: ./.github/workflows/windows-audio-test.yml
     with:
       matrix-json: >-
@@ -784,7 +731,7 @@ jobs:
   # log), not whether a loss threshold was met under instrumentation overhead.
   test-sanitizer:
     needs: [build-sanitizer, rade-loss-baseline, scope]
-    if: ${{ needs.scope.outputs.tier == 'full' }}
+    if: ${{ !cancelled() && needs.build-sanitizer.result == 'success' && needs.scope.outputs.tier == 'full' }}
     uses: ./.github/workflows/windows-audio-test.yml
     with:
       matrix-json: |

@@ -72,7 +72,9 @@ param (
 
 # Fallback threshold used only when -LossThreshold is not supplied and the software-only
 # baseline cannot be computed (e.g. rade_tx_wav / rade_rx_wav unavailable).
-$FallbackLossThreshold = 0.0891
+# (It's the threshold from the commits .github/workflows/rade-loss-baseline.yml pins:
+# baseline loss 0.113 x 1.10. Keep the two in step.)
+$FallbackLossThreshold = 0.1243
 $LossTolerance = 1.10
 
 <#
