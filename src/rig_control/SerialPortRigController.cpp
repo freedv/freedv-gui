@@ -131,6 +131,14 @@ void SerialPortRigController::lowerRTS_(void)
 
 void SerialPortRigController::connectImpl_()
 {
+    // Connecting again while already connected would open the port a second
+    // time and lose the first descriptor, and for PTT input start a second
+    // polling thread on top of the running one.
+    if (serialPortHandle_ != COM_HANDLE_INVALID)
+    {
+        return;
+    }
+
 #ifdef _WIN32
     {
         COMMTIMEOUTS timeouts;
