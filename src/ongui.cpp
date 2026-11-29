@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "main.h"
+#include "defines.h"
 
 #include "git_version.h"
 #include "build_date.h"
@@ -1543,12 +1544,13 @@ void MainFrame::togglePTT(void) {
         // Trigger end of TX processing. This causes us to wait for the remaining samples
         // to flow through the system before toggling PTT. Any mic audio still waiting
         // in infifo2 gets encoded (gated on space in outfifo1) before the EOO, so the
-        // timeout covers that in addition to a fixed backup amount.
+        // timeout covers that in addition to a fixed backup amount -- but no more of it
+        // than the TX thread sends once TX is ending (MAX_TX_TAIL_MS; it drops the rest).
         //
         // g_eoo_enqueued may still be set from the end of the previous over, so clear
         // it first to avoid treating the stale value as this over's EOO.
         int eooTimeoutMs = 2000 +
-            fifoDurationMs(g_rxUserdata->infifo2, audioConfig.soundCard2In.sampleRate) +
+            std::min(fifoDurationMs(g_rxUserdata->infifo2, audioConfig.soundCard2In.sampleRate), MAX_TX_TAIL_MS) +
             fifoDurationMs(g_rxUserdata->outfifo1, audioConfig.soundCard1Out.sampleRate);
         log_info("Waiting for EOO to be queued (timeout = %d ms)", eooTimeoutMs);
         g_eoo_enqueued.store(false, std::memory_order_release);

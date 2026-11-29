@@ -853,6 +853,7 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
             clearFifos_();
             pendingEooCount_ = 0;
             reachedMinimumTxInput_ = false;
+            trimmedTxTail_ = false;
             coveredInputSamples_ = 0;
 
             // return out and begin processing on the next loop
@@ -895,6 +896,43 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
             (int)(((long)nsam_one_modem_frame * inputSampleRate_) / outputSampleRate_) + nsam_in_48;
 
         int             nout;
+
+        // Once transmit is ending, only the last MAX_TX_TAIL_MS of queued mic
+        // audio is still sent: everything queued is encoded before the EOO
+        // (see below), at the radio's real-time rate, so a large backlog
+        // would otherwise hold PTT for as long again. What's dropped is the
+        // oldest, already late by more than that. (This thread is infifo2's
+        // only reader, so it's the one to drop it.)
+        if (endingTx.load(std::memory_order_acquire))
+        {
+            if (!trimmedTxTail_)
+            {
+                trimmedTxTail_ = true;
+                int maxTailSamples = (MAX_TX_TAIL_MS * inputSampleRate_) / MS_TO_SEC;
+                int excess = cbData->infifo2->numUsed() - maxTailSamples;
+                int dropped = 0;
+                while (excess > 0)
+                {
+                    // (inputSamples_ holds a second of audio.)
+                    int chunk = std::min(excess, inputSampleRate_);
+                    if (cbData->infifo2->read(inputSamples_.get(), chunk) != 0) break;
+                    excess -= chunk;
+                    dropped += chunk;
+                }
+                if (dropped > 0)
+                {
+                    FREEDV_BEGIN_VERIFIED_SAFE
+                    log_warn("Ending TX with %d ms of mic audio still queued; dropped the oldest %d ms",
+                             (int)(((int64_t)(dropped + maxTailSamples) * MS_TO_SEC) / inputSampleRate_),
+                             (int)(((int64_t)dropped * MS_TO_SEC) / inputSampleRate_));
+                    FREEDV_END_VERIFIED_SAFE
+                }
+            }
+        }
+        else
+        {
+            trimmedTxTail_ = false;
+        }
 
         // Tracks whether this wake cycle managed to read *any* real mic
         // audio at all. Running dry after successfully draining what was

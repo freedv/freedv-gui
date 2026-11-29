@@ -31,6 +31,7 @@
 #include <sndfile.h>
 
 #include "../TxRxThread.h"
+#include "../../defines.h"
 #include "pipeline/LinkStep.h"
 #include "pipeline/RADEReceiveStep.h"
 #include "pipeline/RADETransmitStep.h"
@@ -2243,6 +2244,52 @@ public:
         return result;
     }
 
+    // Ends an over with the given amount of mic audio still waiting to be
+    // encoded, and returns how many samples were sent for the radio, the end
+    // of over included (it's all sent in one turn: there's room for it).
+    static int samplesSentEndingWith(int queuedMicSamples, int* micSamplesLeft)
+    {
+        resetGlobals();
+        g_tx = true;
+        FifoGuard fifos;
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(true, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr, makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+        FakeRealtimeHelper helper;
+
+        seedSine(g_rxUserdata->infifo2, queuedMicSamples);
+        endingTx = true;
+        thread.txProcessing_(&helper);
+        *micSamplesLeft = g_rxUserdata->infifo2->numUsed();
+        int sent = (int)drain(g_rxUserdata->outfifo1).size();
+        endingTx = false;
+        return g_eoo_enqueued.load() ? sent : -1;
+    }
+
+    static bool onlyTheLastSecondOfQueuedMicAudioIsSentWhenTransmitEnds()
+    {
+        // Everything still queued is encoded before the end of over, at the
+        // radio's real-time rate, so a backlog from a sound card's burst
+        // would hold PTT for as long again. Only the last MAX_TX_TAIL_MS of
+        // it is sent: more than that is sent as if that much were queued.
+        const int tail = MAX_TX_TAIL_MS * TEST_SAMPLE_RATE / MS_TO_SEC;
+        bool result = true;
+        int left = 0;
+
+        int sentForTail = samplesSentEndingWith(tail, &left);
+        result &= checkBetween("samples sent ending with a second queued", sentForTail, 1, FIFO_CAPACITY);
+
+        int sentForMore = samplesSentEndingWith(FIFO_CAPACITY * 95 / 100, &left);
+        result &= check("samples sent ending with nearly two seconds queued", sentForMore, sentForTail);
+        result &= checkBetween("mic samples left unsent", left, 0, TEST_SAMPLE_RATE * FRAME_DURATION_MS / MS_TO_SEC - 1);
+
+        // Less than that is all sent.
+        int sentForLess = samplesSentEndingWith(tail / 2, &left);
+        result &= checkBetween("samples sent ending with half a second queued", sentForLess, 1, sentForTail - 1);
+        return result;
+    }
+
     // ---------------------------------------------------------------------
     // A transmission in a digital mode with the cards kept in step, 20 ms a
     // turn, except where micBlocks says otherwise: how many 20 ms blocks the
@@ -3633,6 +3680,7 @@ int main()
     executeTestCase("noiseReductionQuietensNoise", &TxRxThreadTest::noiseReductionQuietensNoise);
     executeTestCase("stopsProcessingWhenToldTimeIsUp", &TxRxThreadTest::stopsProcessingWhenToldTimeIsUp);
     executeTestCase("endOfOverIsSentOnceWhenTransmitEnds", &TxRxThreadTest::endOfOverIsSentOnceWhenTransmitEnds);
+    executeTestCase("onlyTheLastSecondOfQueuedMicAudioIsSentWhenTransmitEnds", &TxRxThreadTest::onlyTheLastSecondOfQueuedMicAudioIsSentWhenTransmitEnds);
     executeTestCase("startStopRunsRealTimeHelperLifecycle", &TxRxThreadTest::startStopRunsRealTimeHelperLifecycle);
     executeTestCase("transmitterPrimesWithSpeechBeforeItsFirstFrame", &TxRxThreadTest::transmitterPrimesWithSpeechBeforeItsFirstFrame);
     executeTestCase("transmitterSendsOnlyWhatTheMicrophoneMade", &TxRxThreadTest::transmitterSendsOnlyWhatTheMicrophoneMade);
