@@ -44,7 +44,9 @@ ReportingConfiguration::ReportingConfiguration()
         
     , freedvReporterEnabled("/Reporting/FreeDV/Enable", true, ConfigChange::RESTARTS_REPORTING)
     , freedvReporterForcedOff("/Reporting/FreeDV/ForcedOff", false)
-    , freedvReporterHostname("/Reporting/FreeDV/Hostname3.0", wxT("reporter-radev2.k6aq.net"), ConfigChange::RESTARTS_REPORTING | ConfigChange::RECONNECTS_FREEDV_REPORTER) //wxT(FREEDV_REPORTER_DEFAULT_HOSTNAME))
+    // (RADE V2 pilot: the default is the pilot reporter, not FREEDV_REPORTER_DEFAULT_HOSTNAME,
+    // so test stations don't land on the production server. Restore the macro afterwards.)
+    , freedvReporterHostname("/Reporting/FreeDV/Hostname", wxT("reporter-radev2.k6aq.net"), ConfigChange::RESTARTS_REPORTING | ConfigChange::RECONNECTS_FREEDV_REPORTER)
     , freedvReporterUseTls("/Reporting/FreeDV/UseTls", true, ConfigChange::RESTARTS_REPORTING | ConfigChange::RECONNECTS_FREEDV_REPORTER)
     , freedvReporterBandFilter("/Reporting/FreeDV/CurrentBandFilter", 0)
     , useMetricDistances("/Reporting/FreeDV/UseMetricDistances", true)

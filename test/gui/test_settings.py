@@ -1228,7 +1228,7 @@ def test_reporting():
     needs_reporting = ["txt_callsign", "txt_grid_square", "ckboxManualFrequencyReporting", "ckboxPskReporterEnable",
                        "ckboxFreeDVReporterEnable", "ckboxUDPReportingEnable", "ckboxUDPBroadcastEnable"]
 
-    with freedvtest.start(settings={"/Reporting/FreeDV/Hostname3.0": NOWHERE, "/Reporting/FreeDV/UseTls": False}) as app:
+    with freedvtest.start(settings={"/Reporting/FreeDV/Hostname": NOWHERE, "/Reporting/FreeDV/UseTls": False}) as app:
         app.wait_for_window("main")
 
         # Without reporting, the main window just has somewhere to show the
@@ -1306,7 +1306,7 @@ def test_reporting():
         check_saved(app, {
             "/Reporting/Enable": 1, "/Reporting/Callsign": "AA1ZZZ", "/Reporting/GridSquare": "DM12",
             "/Reporting/ManualFrequencyReporting": 1, "/Reporting/PSKReporter/Enable": 0,
-            "/Reporting/FreeDV/Enable": 1, "/Reporting/FreeDV/Hostname3.0": NOWHERE, "/Reporting/FreeDV/UseTls": 0,
+            "/Reporting/FreeDV/Enable": 1, "/Reporting/FreeDV/Hostname": NOWHERE, "/Reporting/FreeDV/UseTls": 0,
             "/Reporting/FreeDV/UseMetricDistances": 0, "/Reporting/DirectionAsCardinal": 1,
             "/Reporting/FreeDV/ForceReceiveOnly": 1, "/Reporting/UDP/Enable": 1,
             "/Reporting/UDP/Hostname": "192.0.2.1", "/Reporting/UDP/Port": 2238,
@@ -1535,7 +1535,7 @@ def test_invalid_numbers():
     # from the start, pointed at addresses nothing answers on.
     settings.update({"/Reporting/Enable": True, "/Reporting/Callsign": "AA1ZZZ", "/Reporting/GridSquare": "DM12",
                      "/Reporting/UDP/Enable": True, "/Reporting/UDP/Hostname": "192.0.2.1",
-                     "/Reporting/UDPBroadcast/Enable": True, "/Reporting/FreeDV/Hostname3.0": NOWHERE,
+                     "/Reporting/UDPBroadcast/Enable": True, "/Reporting/FreeDV/Hostname": NOWHERE,
                      "/Reporting/FreeDV/UseTls": False})
     with audio_devices():
         with freedvtest.start(settings=settings) as app:
@@ -1661,7 +1661,7 @@ def test_saved_invalid_grid_square():
     replaces it."""
     with freedvtest.start(settings={"/Reporting/Enable": True, "/Reporting/Callsign": "AA1ZZZ",
                                     "/Reporting/GridSquare": "ZZ12ZZ",
-                                    "/Reporting/FreeDV/Hostname3.0": NOWHERE,
+                                    "/Reporting/FreeDV/Hostname": NOWHERE,
                                     "/Reporting/FreeDV/UseTls": False}) as app:
         open_settings(app, "Reporting")
         check_values(app, {"txt_grid_square": "ZZ12ZZ"})
@@ -1700,7 +1700,7 @@ def test_invalid_grid_square():
     needs one."""
     settings = audio_settings()
     settings.update({"/Reporting/Enable": True, "/Reporting/Callsign": "AA1ZZZ",
-                     "/Reporting/GridSquare": "DM12", "/Reporting/FreeDV/Hostname3.0": NOWHERE,
+                     "/Reporting/GridSquare": "DM12", "/Reporting/FreeDV/Hostname": NOWHERE,
                      "/Reporting/FreeDV/UseTls": False, "/Reporting/ManualFrequencyReporting": True,
                      "/Reporting/Frequency": 14236000})
     with audio_devices():
@@ -1770,7 +1770,7 @@ def test_out_of_range_config():
     settings = audio_settings()
     settings.update({"/Reporting/Enable": True, "/Reporting/Callsign": "AA1ZZZ", "/Reporting/GridSquare": "DM12",
                      "/Reporting/UDP/Enable": True, "/Reporting/UDP/Hostname": "192.0.2.1",
-                     "/Reporting/FreeDV/Hostname3.0": NOWHERE, "/Reporting/FreeDV/UseTls": False,
+                     "/Reporting/FreeDV/Hostname": NOWHERE, "/Reporting/FreeDV/UseTls": False,
                      "/Reporting/UDP/Port": 70000,
                      "/Audio/fifoSize_ms": 40000000,
                      "/Audio/TxRxDelayMilliseconds": 99999,
@@ -1874,7 +1874,7 @@ def test_auto_start():
         config = os.path.join(config_dir, "freedv.conf")
         # (Once running, FreeDV looks for its FreeDV Reporter server; keep it
         # away from the public one.)
-        freedvtest.write_config(config, dict(audio_settings(), **{"/Reporting/FreeDV/Hostname3.0": NOWHERE,
+        freedvtest.write_config(config, dict(audio_settings(), **{"/Reporting/FreeDV/Hostname": NOWHERE,
                                                                   "/Reporting/FreeDV/UseTls": False}))
         with audio_devices():
             with freedvtest.start(config=config) as app:
@@ -1947,7 +1947,7 @@ def test_while_running():
     settings = audio_settings()
     settings.update({
         "/Reporting/Enable": True, "/Reporting/Callsign": "AA1ZZZ", "/Reporting/GridSquare": "DM12",
-        "/Reporting/PSKReporter/Enable": False, "/Reporting/FreeDV/Hostname3.0": NOWHERE,
+        "/Reporting/PSKReporter/Enable": False, "/Reporting/FreeDV/Hostname": NOWHERE,
         "/Reporting/FreeDV/UseTls": False,
     })
     with audio_devices():

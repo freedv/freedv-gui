@@ -923,7 +923,7 @@ def test_saved_invalid_grid_square():
     # (Reporting is turned on below; keep FreeDV away from the public FreeDV
     # Reporter server.)
     with freedvtest.start(settings={"/Reporting/Callsign": "AA1ZZZ", "/Reporting/GridSquare": "ZZ12ZZ",
-                                    "/Reporting/FreeDV/Hostname3.0": "127.0.0.1:9",
+                                    "/Reporting/FreeDV/Hostname": "127.0.0.1:9",
                                     "/Reporting/FreeDV/UseTls": False}) as app:
         app.wait_for_window("main")
         reopen_wizard(app)
