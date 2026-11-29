@@ -716,9 +716,9 @@ def test_idle_filter():
             # VK5DGR has been on just as long, but it has transmitted, so
             # it isn't idle: the idle time counts from the last transmission
             # or, for a station that hasn't transmitted yet, from joining.
-            vk5dgr.transmit("RADEV1", True)
+            vk5dgr.transmit("RADEV2", True)
             wait_for_cell(app, "VK5DGR", STATUS, "TX")
-            vk5dgr.transmit("RADEV1", False)
+            vk5dgr.transmit("RADEV2", False)
             wait_for_cell(app, "VK5DGR", STATUS, "RX")
             app.activate("reporter")
             app.select_row(LIST, (CALLSIGN, "K1ABC"))
@@ -1591,9 +1591,9 @@ def test_tied_and_missing_times():
                 open_reporter(app)
                 app.wait_until(lambda: sorted(callsigns(app)) == ["K1ABC", "VK5DGR", "W6XYZ"],
                                timeout=15, description="the three stations to be listed")
-                k1abc.transmit("RADEV1", True)
+                k1abc.transmit("RADEV2", True)
                 wait_for_cell(app, "K1ABC", STATUS, "TX")
-                k1abc.transmit("RADEV1", False)
+                k1abc.transmit("RADEV2", False)
                 wait_for_cell(app, "K1ABC", STATUS, "RX")
 
                 # Only K1ABC has transmitted, so it's the only one with a last
@@ -1848,12 +1848,12 @@ def test_updates_while_sorted():
 
             # Who's transmitting: saying the same thing again changes nothing.
             sort_by(STATUS)
-            k1abc.transmit("RADEV1", True)
+            k1abc.transmit("RADEV2", True)
             wait_for_cell(app, "K1ABC", STATUS, "TX")
-            k1abc.transmit("RADEV1", True)  # the same as before
+            k1abc.transmit("RADEV2", True)  # the same as before
             time.sleep(1)
             check_equal(row_for(app, "K1ABC")[STATUS], "TX", "K1ABC's status after saying TX again")
-            k1abc.transmit("RADEV1", False)
+            k1abc.transmit("RADEV2", False)
             wait_for_cell(app, "K1ABC", STATUS, "RX")
             k1abc.transmit("8PSK", False)  # a new mode while still receiving
             wait_for_cell(app, "K1ABC", TX_MODE, "8PSK")
@@ -1867,15 +1867,15 @@ def test_updates_while_sorted():
             wait_for_cell(app, "K1ABC", TX_MODE, "700D")
             k1abc.transmit("700D", False)
             wait_for_cell(app, "K1ABC", STATUS, "RX")
-            k1abc.transmit("RADEV1", False)  # a new mode, status unchanged again
-            wait_for_cell(app, "K1ABC", TX_MODE, "RADEV1")
+            k1abc.transmit("RADEV2", False)  # a new mode, status unchanged again
+            wait_for_cell(app, "K1ABC", TX_MODE, "RADEV2")
 
             # When they last transmitted: rows with a time and rows without,
             # sorted in both directions.
             sort_by(LAST_TX)
             k1abc.transmit("700D", True)
             wait_for_cell(app, "K1ABC", STATUS, "TX")
-            w6xyz.transmit("RADEV1", True)
+            w6xyz.transmit("RADEV2", True)
             wait_for_cell(app, "W6XYZ", STATUS, "TX")
             time.sleep(1.1)
             k1abc.transmit("700D", False)
@@ -1887,25 +1887,25 @@ def test_updates_while_sorted():
             # Who they last received, and how well: the same reception again
             # changes nothing; receiving nothing clears both.
             sort_by(RX_CALLSIGN)
-            k1abc.receive("ZL1ZZ", "RADEV1", 20)
+            k1abc.receive("ZL1ZZ", "RADEV2", 20)
             wait_for_cell(app, "K1ABC", RX_CALLSIGN, "ZL1ZZ")
-            k1abc.receive("ZL1ZZ", "RADEV1", 20)  # the same as before
+            k1abc.receive("ZL1ZZ", "RADEV2", 20)  # the same as before
             check_equal(row_for(app, "K1ABC")[RX_CALLSIGN], "ZL1ZZ", "K1ABC's RX callsign after hearing it again")
-            vk5dgr.receive("K1ABC", "RADEV1", 5)
+            vk5dgr.receive("K1ABC", "RADEV2", 5)
             wait_for_cell(app, "VK5DGR", RX_CALLSIGN, "K1ABC")
             k1abc.receive("ZL1ZZ", "8PSK", 20)  # same callsign and SNR, new mode
             time.sleep(1)
             check_equal(row_for(app, "K1ABC")[RX_CALLSIGN], "ZL1ZZ",
                         "K1ABC's RX callsign after a mode-only reception")
-            tie2.receive("K1ABC", "RADEV1", -2)  # T2E hearing someone for the first time
+            tie2.receive("K1ABC", "RADEV2", -2)  # T2E hearing someone for the first time
             wait_for_cell(app, "T2E", RX_CALLSIGN, "K1ABC")
 
             sort_by(SNR)
-            k1abc.receive("ZL1ZZ", "RADEV1", 20)  # the same SNR again
+            k1abc.receive("ZL1ZZ", "RADEV2", 20)  # the same SNR again
             time.sleep(1)
             check(row_for(app, "K1ABC")[SNR].strip() in ("20", "20.0"),
                   "K1ABC's SNR after hearing it again: %r" % row_for(app, "K1ABC")[SNR])
-            k1abc.receive("ZL1ZZ", "RADEV1", 25)  # the same callsign, better SNR
+            k1abc.receive("ZL1ZZ", "RADEV2", 25)  # the same callsign, better SNR
             wait_for_cell(app, "K1ABC", SNR, lambda text: text.strip() in ("25", "25.0"))
             k1abc.receive("", "", 0)
             wait_for_cell(app, "K1ABC", RX_CALLSIGN, lambda text: text.strip() != "ZL1ZZ")
@@ -1939,7 +1939,7 @@ def test_updates_while_sorted():
             # When they last updated: even an update that changes nothing
             # else moves the row to the end when the list is sorted by recency.
             sort_by(LAST_UPDATE)
-            vk5dgr.receive("K1ABC", "RADEV1", 5)  # the same reception, freshly reported
+            vk5dgr.receive("K1ABC", "RADEV2", 5)  # the same reception, freshly reported
             app.wait_until(lambda: callsigns(app)[-1] == "VK5DGR", timeout=15,
                            description="VK5DGR to be the most recently updated")
 
@@ -1980,8 +1980,8 @@ def test_updates_while_sorted():
             # Updates to a hidden station appear when the filter lets it back.
             k1abc.set_frequency(21074000)
             k1abc.set_message("While hidden")
-            k1abc.transmit("RADEV1", True)
-            vk5dgr.receive("ZL1ZZ", "RADEV1", 10)
+            k1abc.transmit("RADEV2", True)
+            vk5dgr.receive("ZL1ZZ", "RADEV2", 10)
             time.sleep(1)
             app.set_value("reporter.cbBandFilter", "All")
             app.wait_until(lambda: sorted(callsigns(app)) == sorted(everyone), timeout=15,
@@ -1989,7 +1989,7 @@ def test_updates_while_sorted():
             wait_for_cell(app, "K1ABC", FREQUENCY, "21.0740")
             wait_for_cell(app, "K1ABC", MESSAGE, "While hidden")
             wait_for_cell(app, "K1ABC", STATUS, "TX")
-            k1abc.transmit("RADEV1", False)
+            k1abc.transmit("RADEV2", False)
             wait_for_cell(app, "K1ABC", STATUS, "RX")
 
             # Stations leaving and rejoining in quick succession.

@@ -2708,7 +2708,7 @@ def test_receive_reports():
         # instead of merely being added to the front of the list.
         with open(csv_log, "w") as f:
             f.write("date,time,callsign,mode,frequency_hz,snr_db\n")
-            f.write("2026-10-23,12:00:00,%s,RADEV1,14236000,10\n" % CALLSIGN)
+            f.write("2026-10-23,12:00:00,%s,RADEV2,14236000,10\n" % CALLSIGN)
         extra = dict(Rig__HalfDuplex=False, Reporting__Enable=True, Reporting__Callsign=CALLSIGN,
                      Reporting__GridSquare="DM12", Reporting__Frequency=14236000, Reporting__FrequencyAsKHz=True,
                      Reporting__ManualFrequencyReporting=True, Reporting__FreeDV__Enable=False,

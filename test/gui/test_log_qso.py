@@ -336,7 +336,7 @@ def test_no_udp():
         csv_log = os.path.join(folder, "heard.csv")
         with open(csv_log, "w") as f:
             f.write("date,time,callsign,mode,frequency_hz,snr_db\n")
-            f.write("2026-03-04,05:06:07,K1ABC/P,RADEV1,14236000,7\n")
+            f.write("2026-03-04,05:06:07,K1ABC/P,RADEV2,14236000,7\n")
         with audio_devices():
             with freedvtest.start(settings=settings(
                     Reporting__Enable=True, Reporting__Callsign=CALLSIGN, Reporting__GridSquare=GRID_SQUARE,

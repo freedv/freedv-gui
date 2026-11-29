@@ -33,7 +33,7 @@ on:
         description: 'FreeDV mode passed to TestFreeDVFullDuplex.ps1 -ModeToTest'
         required: false
         type: string
-        default: 'RADEV1'
+        default: 'RADEV2'
       loss-baseline:
         description: >
           Software-only baseline RADE loss (from rade-loss-baseline), used
