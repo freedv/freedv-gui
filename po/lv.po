@@ -7,15 +7,15 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv 3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-11-16 22:04-0800\n"
+"POT-Creation-Date: 2026-11-27 23:12-0800\n"
 "PO-Revision-Date: 2026-11-07 20:35+0200\n"
 "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
 "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
 "Language: lv\n"
-"X-Bugs: Report translation errors to the Language-Team address.\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"X-Bugs: Report translation errors to the Language-Team address.\n"
 "Plural-Forms: nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 0 : n%10==1 && n%100!=11 ? 1 : 2);\n"
 "X-Generator: Poedit 3.10\n"
 
@@ -795,6 +795,14 @@ msgstr "Frekvence (Hz):"
 msgid "Amplitude (pk): "
 msgstr "Amplitūda (pk): "
 
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or FN31pr). Enter them, or turn off reporting, and try again."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
+msgid "Settings"
+msgstr "Iestatījumi"
+
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Voice Keyer file location"
 msgstr "Balss manipulatora faila atrašanās vieta"
@@ -888,10 +896,6 @@ msgstr "Lūdzu, vispirms atlasiet audio ievades ierīci."
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Recording"
 msgstr "Ieraksta"
-
-#: src/gui/dialogs/dlg_options.h
-msgid "Settings"
-msgstr "Iestatījumi"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "FreeDV Setup Wizard"
@@ -1062,6 +1066,11 @@ msgid "grid square"
 msgstr "režģa kvadrāts"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
+#, c-format
+msgid "grid square (%s is not a valid grid square/locator)"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "reporting enabled"
 msgstr "ziņošana iespējota"
 
@@ -1087,6 +1096,11 @@ msgstr "Nav importēts: %s."
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Review each page before clicking Finish."
 msgstr "Pārskatiet katru lapu, pirms noklikšķināt uz „Pabeigt”."
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+#, fuzzy
+msgid "Setup Wizard"
+msgstr "Iestatīšanas &vednis..."
 
 #: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
 msgid "Callsign"
@@ -1585,6 +1599,10 @@ msgstr "R"
 msgid "WNW"
 msgstr "RZR"
 
+#: src/gui/util/GridSquareEntry.h
+msgid "Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."
+msgstr ""
+
 #: src/main.cpp
 msgid "Use different configuration file instead of the default."
 msgstr "Izmantot citu konfigurācijas failu noklusējuma vietā."
@@ -2006,13 +2024,13 @@ msgid "Switch to A&nalog"
 msgstr "Pārslēgt uz a&nalogo"
 
 #: src/ongui.cpp
+msgid "&Add frequency to list"
+msgstr "&Pievienot frekvenci sarakstam"
+
+#: src/ongui.cpp
 #, c-format
 msgid "&Add %s%s to list"
 msgstr "&Pievienot %s%s sarakstam"
-
-#: src/ongui.cpp
-msgid "&Add frequency to list"
-msgstr "&Pievienot frekvenci sarakstam"
 
 #: src/ongui.cpp
 msgid "&Cut"
