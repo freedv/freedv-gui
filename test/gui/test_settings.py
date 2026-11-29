@@ -928,8 +928,11 @@ def test_frequency_list():
         set_value(app, "txtCtrlNewFrequency", "10.136")
         press_apply(app)
         check_equal(frequencies(app), ["3.6250", "7.1770", "14.2360"], "Frequencies listed")
-        # Something that isn't a frequency can't be added.
-        for text in ["abc", "0", "-5"]:
+        # Something that isn't a frequency can't be added. Nor can one too
+        # small for the list to show as a frequency: it would be listed as
+        # "0.0000", which isn't a frequency, so nothing could find it there
+        # to remove it again.
+        for text in ["abc", "0", "-5", "0.000001", "0.00004", "0.000049"]:
             set_value(app, "txtCtrlNewFrequency", text)
             check_buttons(app, False, False)
 
@@ -1032,6 +1035,21 @@ def test_frequency_list():
         check_values(app, {"waterfallColorScheme1": False, "waterfallColorScheme2": False,
                            "waterfallColorScheme3": True})
         press_cancel(app)
+        quit_and_check_log(app)
+
+    # An entry an older version left in the configuration that the list can
+    # only show as no frequency at all is still one the user can get rid of.
+    with freedvtest.start(settings={"/Reporting/FrequencyList": "0.000000,14.236000"}) as app:
+        open_settings(app, "Rig Control")
+        check_equal(frequencies(app), ["0.0000", "14.2360"], "Frequencies listed")
+        set_value(app, "freqList", "0.0000")
+        check_values(app, {"txtCtrlNewFrequency": "0.0000"})
+        check_buttons(app, False, True)
+        app.click(name("freqListRemove"))
+        check_equal(frequencies(app), ["14.2360"], "Frequencies listed with 0.0000 removed")
+        press_ok(app)
+        check_equal([item["label"] for item in app.get("main.lbReportFrequencies")["items"]],
+                    ["14.2360"], "Frequencies offered in the main window")
         quit_and_check_log(app)
 
 
