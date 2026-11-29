@@ -7,15 +7,15 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv-3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-11-16 22:04-0800\n"
+"POT-Creation-Date: 2026-11-27 23:12-0800\n"
 "PO-Revision-Date: 2026-11-03 18:10+0100\n"
 "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
 "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
 "Language: sv\n"
-"X-Bugs: Report translation errors to the Language-Team address.\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
+"X-Bugs: Report translation errors to the Language-Team address.\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #: src/gui/controls/MsgListPopup.cpp
@@ -794,6 +794,14 @@ msgstr "Frekvens (Hz):"
 msgid "Amplitude (pk): "
 msgstr "Amplitud (pk): "
 
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or FN31pr). Enter them, or turn off reporting, and try again."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
+msgid "Settings"
+msgstr "Inställningar"
+
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Voice Keyer file location"
 msgstr "Plats för fil för röstnycklare"
@@ -887,10 +895,6 @@ msgstr "Välj en ljudingångsenhet först."
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Recording"
 msgstr "Inspelning"
-
-#: src/gui/dialogs/dlg_options.h
-msgid "Settings"
-msgstr "Inställningar"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "FreeDV Setup Wizard"
@@ -1061,6 +1065,11 @@ msgid "grid square"
 msgstr "lokatorruta"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
+#, c-format
+msgid "grid square (%s is not a valid grid square/locator)"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "reporting enabled"
 msgstr "rapportering aktiverad"
 
@@ -1086,6 +1095,11 @@ msgstr "Ej importerad: %s."
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Review each page before clicking Finish."
 msgstr "Granska varje sida innan du klickar på Slutför."
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+#, fuzzy
+msgid "Setup Wizard"
+msgstr "Konfigurera &guide..."
 
 #: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
 msgid "Callsign"
@@ -1583,6 +1597,10 @@ msgstr "W"
 msgid "WNW"
 msgstr "VNV"
 
+#: src/gui/util/GridSquareEntry.h
+msgid "Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."
+msgstr ""
+
 #: src/main.cpp
 msgid "Use different configuration file instead of the default."
 msgstr "Använd en annan konfigurationsfil istället för standardfilen."
@@ -2004,13 +2022,13 @@ msgid "Switch to A&nalog"
 msgstr "Växla till A&nalog"
 
 #: src/ongui.cpp
+msgid "&Add frequency to list"
+msgstr "&Lägg till frekvens i listan"
+
+#: src/ongui.cpp
 #, c-format
 msgid "&Add %s%s to list"
 msgstr "&Lägg till %s%s i listan"
-
-#: src/ongui.cpp
-msgid "&Add frequency to list"
-msgstr "&Lägg till frekvens i listan"
 
 #: src/ongui.cpp
 msgid "&Cut"
