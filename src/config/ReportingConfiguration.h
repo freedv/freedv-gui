@@ -75,6 +75,9 @@ public:
 
     ConfigurationDataElement<bool> useUTCForReporting;
     
+    // Older versions kept this as /Reporting/FrequencyList, 3 kHz high for
+    // everything below 10 MHz; load() shifts one of those over when nothing
+    // is saved here yet.
     ConfigurationDataElement<std::vector<wxString> > reportingFrequencyList;
 
     ConfigurationDataElement<wxString> freedvReporterTxRowBackgroundColor;
