@@ -237,6 +237,21 @@ class MainApp : public wxApp
         
         std::vector<std::shared_ptr<IReporter> > m_reporters;
         
+        // RADE V2's centre frequency, above the dial (V2 is USB only).
+        static constexpr int64_t RADE_V2_CENTRE_OFFSET_HZ = 1500;
+
+        // What's added to a dial frequency to show it in the GUI: the centre
+        // offset when centre frequencies are to be shown, except in analog,
+        // where the radio's SSB dial frequency is shown. Display only: FreeDV
+        // keeps, sends and logs dial frequencies.
+        int64_t frequencyDisplayOffsetHz();
+
+        // Whether the GUI's showing centre frequencies right now.
+        bool showingCentreFrequency() { return frequencyDisplayOffsetHz() != 0; }
+
+        // A dial frequency as the GUI shows it.
+        wxString dialToDisplayedFrequency(uint64_t dialHz);
+
         bool                loadConfig();
         bool                saveConfig();
 
@@ -733,6 +748,10 @@ class MainFrame : public TopFrame
         
         void updateReportingFreqList_();
         wxString reportFrequencyListString_(wxString const& text);
+        wxString listDialString_(wxString const& shown);
+        void updateFreqBoxLabel_();
+        void updateFreqBoxTooltip_();
+        void updatePlotFrequencyLabels_();
         void addReportFrequencyToList_(wxString const& freq);
         
         void initializeFreeDVReporter_();

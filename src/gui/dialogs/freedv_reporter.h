@@ -384,6 +384,7 @@ class FreeDVReporterDialog : public wxFrame
                 wxString version;
                 uint64_t frequency;
                 wxString freqString;
+                wxString centreFreqString;
                 wxString status;
                 wxString txMode;
                 bool transmitting;
@@ -529,6 +530,11 @@ class FreeDVReporterDialog : public wxFrame
         bool isSelectionPossible_ = false;
 
         void createColumn_(int col, bool visible);
+
+        // Shows the Centre Freq. column, and its Show menu item, only while
+        // centre frequencies are shown.
+        void updateCentreFrequencyColumn_();
+        wxMenuItem* centreFreqMenuItem_ = nullptr;
         wxDataViewColumn* getColumnForModelColId_(unsigned int col);
 
         wxColour msgRowBackgroundColor;

@@ -771,6 +771,26 @@ void MainApp::UnitTest_()
     });
 }
 
+int64_t MainApp::frequencyDisplayOffsetHz()
+{
+    if (!appConfiguration.reportingConfiguration.reportingFrequencyAsCentre ||
+        g_analog.load(std::memory_order_relaxed) != 0)
+    {
+        return 0;
+    }
+    return RADE_V2_CENTRE_OFFSET_HZ;
+}
+
+wxString MainApp::dialToDisplayedFrequency(uint64_t dialHz)
+{
+    bool asKhz = appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    if (dialHz == 0)
+    {
+        return ReportingConfiguration::HzToDisplayedFrequency(0, asKhz);
+    }
+    return ReportingConfiguration::HzToDisplayedFrequency(dialHz + frequencyDisplayOffsetHz(), asKhz);
+}
+
 void MainApp::OnInitCmdLine(wxCmdLineParser& parser)
 {
     wxApp::OnInitCmdLine(parser);
@@ -1274,14 +1294,14 @@ void MainFrame::loadConfiguration_()
     // Adjust frequency entry labels
     wxListItem colInfo;
     m_lastReportedCallsignListView->GetColumn(1, colInfo);
+    updateFreqBoxLabel_();
+    updatePlotFrequencyLabels_();
     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
     {
-        m_freqBox->SetLabel(_("Radio Freq. (kHz)"));
         colInfo.SetText(_("kHz"));
     }
     else
     {
-        m_freqBox->SetLabel(_("Radio Freq. (MHz)"));
         colInfo.SetText(_("MHz"));
     }
     m_lastReportedCallsignListView->SetColumn(1, colInfo);
@@ -1322,25 +1342,9 @@ void MainFrame::loadConfiguration_()
     // wxString::Format() doesn't respect locale but C++ iomanip should. Use the latter instead.
     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency > 0)
     {
-        double freqFactor = 1000.0;
-        
-        if (!wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-        {
-            freqFactor *= 1000.0;
-        }
-        
-        double freq =  ((double)wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency) / freqFactor;
-
-        wxString sVal;
-        if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-        {
-            sVal = wxNumberFormatter::ToString(freq, 1);
-        }
-        else
-        {
-            sVal = wxNumberFormatter::ToString(freq, 4);
-        }
-        m_cboReportFrequency->SetValue(sVal);
+        m_cboReportFrequency->SetValue(wxGetApp().dialToDisplayedFrequency(
+            wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency));
+        updateFreqBoxTooltip_();
     }
 
     m_textBits->SetLabel(BITS_UNK_LABEL);
@@ -4762,27 +4766,17 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
     std::string message = args->message;
     delete args;
 
-    double freqFactor = 1000.0;
     // TRANSLATORS: First %s is a callsign, second %s is a frequency.
     wxString fmtMsg = _("%s has requested that you QSY to %s kHz.");
         
     if (!wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
     {
-        freqFactor *= 1000.0;
         // TRANSLATORS: First %s is a callsign, second %s is a frequency.
         fmtMsg = _("%s has requested that you QSY to %s MHz.");
     }
         
-    double frequencyReadable = freqHz / freqFactor;
-    wxString freqString;
-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-    {
-        freqString = wxNumberFormatter::ToString(frequencyReadable, 1);
-    }
-    else
-    {
-        freqString = wxNumberFormatter::ToString(frequencyReadable, 4);
-    }
+    // (As the frequency box shows it, dial or centre: it's put there below.)
+    wxString freqString = wxGetApp().dialToDisplayedFrequency(freqHz);
     
     wxString fullMessage = wxString::Format(fmtMsg, callsign, freqString);
     int dialogStyle = wxOK | wxICON_INFORMATION | wxCENTRE;
