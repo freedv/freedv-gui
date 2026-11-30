@@ -8,6 +8,7 @@
 #include <thread>
 #include <vector>
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <termios.h>
 #include <unistd.h>
@@ -551,6 +552,72 @@ bool inputDestroysCleanlyRightAfterDisconnect()
     return true;
 }
 
+// How many descriptors the process holds: how a port left unreachable by a
+// second open of the same one shows up. (/proc/self/fd on Linux, /dev/fd on
+// macOS.)
+int openDescriptors()
+{
+    DIR* dir = opendir("/proc/self/fd");
+    if (dir == nullptr) dir = opendir("/dev/fd");
+    if (dir == nullptr) return -1;
+
+    int count = 0;
+    while (readdir(dir) != nullptr) count++;
+    closedir(dir);
+    return count;
+}
+
+// Connecting again without disconnecting first has to leave the first
+// connection alone. It didn't: the port was opened a second time and the
+// first descriptor lost, and the PTT input controller started a second
+// polling thread on top of the one still running -- assigning to a joinable
+// std::thread calls std::terminate, taking the whole process down.
+bool secondConnectLeavesTheFirstConnectionAlone()
+{
+    bool ok = true;
+
+    PttOutput output;
+    if (!output.connect()) return false;
+
+    int descriptorsBefore = openDescriptors();
+
+    output.controller.connect();
+
+    // The controller's work queue is FIFO, so a PTT change means the connect
+    // queued ahead of it has already been dealt with.
+    output.controller.ptt(true);
+    if (!output.events.waitFor([&]() { return output.events.pttChanges.size() >= 1; })) return false;
+
+    if (output.events.numConnects != 1)
+    {
+        std::cout << "[" << output.events.numConnects << " connections; expected 1] ";
+        ok = false;
+    }
+    if (!output.events.noErrors()) ok = false;
+
+    int descriptorsAfter = openDescriptors();
+    if (descriptorsBefore >= 0 && descriptorsAfter != descriptorsBefore)
+    {
+        std::cout << "[" << descriptorsAfter - descriptorsBefore << " more descriptor(s) open] ";
+        ok = false;
+    }
+
+    // The input controller is the one that used to abort the process here.
+    PttInput input(true);
+    if (!input.connect()) return false;
+    input.controller.connect();
+    std::this_thread::sleep_for(SEVERAL_POLLS);
+
+    if (input.events.numConnects != 1)
+    {
+        std::cout << "[" << input.events.numConnects << " input connections; expected 1] ";
+        ok = false;
+    }
+    if (!input.events.noErrors()) ok = false;
+
+    return ok;
+}
+
 }
 
 int main()
@@ -581,5 +648,6 @@ int main()
     executeTestCase("inputDisconnectWithoutConnectingIsHarmless", inputDisconnectWithoutConnectingIsHarmless);
     executeTestCase("inputDestroysCleanlyWhileConnected", inputDestroysCleanlyWhileConnected);
     executeTestCase("inputDestroysCleanlyRightAfterDisconnect", inputDestroysCleanlyRightAfterDisconnect);
+    executeTestCase("secondConnectLeavesTheFirstConnectionAlone", secondConnectLeavesTheFirstConnectionAlone);
     return testResult();
 }
