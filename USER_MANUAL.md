@@ -923,7 +923,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
-    * Shift the Predefined Frequencies list down by 3 kHz for frequencies below 10 MHz (the 60 m band and everything from 10 MHz up stay where they are, and 7.1770 becomes 7.1750 so US General class still has a 40 m frequency). (PR #1663)
+    * Move the default Predefined Frequencies below 10 MHz down by 3 kHz, in existing configurations too (the 60 m band stays where it is, and 7.1770 becomes 7.1750 so US General class still has a 40 m frequency). Frequencies you added aren't changed. (PR #1663)
 2. Bugfixes:
     * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
     * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)

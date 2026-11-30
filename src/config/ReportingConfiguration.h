@@ -75,9 +75,9 @@ public:
 
     ConfigurationDataElement<bool> useUTCForReporting;
     
-    // Older versions kept this as /Reporting/FrequencyList, 3 kHz high for
-    // everything below 10 MHz; load() shifts one of those over when nothing
-    // is saved here yet.
+    // Older versions kept this as /Reporting/FrequencyList, with default
+    // frequencies below 10 MHz that are now 3 kHz lower; load() copies one of
+    // those over, with those defaults moved, when nothing is saved here yet.
     ConfigurationDataElement<std::vector<wxString> > reportingFrequencyList;
 
     ConfigurationDataElement<wxString> freedvReporterTxRowBackgroundColor;
@@ -109,6 +109,15 @@ public:
     // user, or read back from a list of them, goes through this before it
     // becomes a frequency, rather than having a made-up one cast out of it.
     static uint64_t DisplayedFrequencyToHz(wxString const& text, bool asKhz);
+
+    // The frequency, in Hz, that a frequency list entry gives as stored in
+    // the configuration -- always MHz in US format ("7.177000"), whatever the
+    // user's locale -- or false if it isn't one.
+    static bool StoredFrequencyToHz(wxString const& text, uint64_t& hz);
+
+    // Where a default frequency of older versions now is (some defaults below
+    // 10 MHz moved down 3 kHz), or hz itself if it isn't one of them.
+    static uint64_t ShiftedDefaultFrequency(uint64_t hz);
 };
 
 #endif // REPORTING_CONFIGURATION_H

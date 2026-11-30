@@ -25,6 +25,7 @@
 #include <wx/filename.h>
 #include <inttypes.h>
 #include <algorithm>
+#include <utility>
 #include <cmath>
 
 #include "../defines.h"
@@ -113,37 +114,15 @@ ReportingConfiguration::ReportingConfiguration()
         std::vector<uint64_t> freqs;
         for (auto& val : list)
         {
-            // Frequencies are unfortunately saved in US format (legacy behavior). We need 
-            // to manually parse and convert to Hz, then output MHz values in the user's current
-            // locale.
-            wxStringTokenizer tok(val, ".");
-            wxString wholeNumber = tok.GetNextToken();
-            wxString fraction = "0";
-            if (tok.HasMoreTokens())
-            {
-                fraction = tok.GetNextToken();
-            }
-
-            if (fraction.Length() < 6)
-            {
-                fraction += wxString('0', 6 - fraction.Length());
-            }
-
-            // Only what FreeDV writes is taken: digits on each side. Anything
-            // else written into the file (a sign, a word, a number too big
-            // to be a frequency) is dropped rather than turned into one, and
-            // digits past the sixth after the point (below 1 Hz) are ignored.
-            unsigned long long mhz = 0;
-            unsigned long long hz = 0;
-            fraction.Truncate(6);
-            if (!wholeNumber.IsNumber() || !fraction.IsNumber() ||
-                wholeNumber.StartsWith("-") || fraction.StartsWith("-") ||
-                !wholeNumber.ToULongLong(&mhz) || !fraction.ToULongLong(&hz) ||
-                mhz > MAX_FREQUENCY_HZ / 1000000)
+            // Frequencies are unfortunately saved in US format (legacy
+            // behavior), so they're parsed by hand rather than in the user's
+            // locale, then output as MHz (or kHz) values in that locale below.
+            uint64_t hz = 0;
+            if (!StoredFrequencyToHz(val, hz))
             {
                 continue;
             }
-            freqs.push_back(mhz * 1000000 + hz);
+            freqs.push_back(hz);
         }
 
         // Shown in ascending order, whatever order an older config has them in.
@@ -239,33 +218,38 @@ void ReportingConfiguration::load(wxConfigBase* config)
     // we get the values formatted as kHz (if so configured).
     load_(config, reportingFrequencyAsKhz);
     
-    // Migration: an older version's list, kept as /Reporting/FrequencyList,
-    // is 3 kHz high for everything below 10 MHz. Shifted over, it becomes the
-    // default for the new name, so anything already saved under that name
-    // wins (as with the equalizer keys) and nothing is shifted twice. The old
-    // entry is left in the file unread.
+    // Migration: older versions kept the list as /Reporting/FrequencyList,
+    // with default frequencies below 10 MHz that are now 3 kHz lower. Copied
+    // over with those defaults moved (see ShiftedDefaultFrequency()), it
+    // becomes the default for the new name, so anything already saved under
+    // that name wins (as with the equalizer keys) and nothing is moved twice.
+    // Frequencies the user added stay as they are. The old entry is left in
+    // the file unread.
+    //
+    // A configuration with the old name and not the new one was last saved
+    // by an older version, so its reporting frequency is moved too (at the
+    // end of load()). After the first save the new name is always there, so
+    // that happens once; and a configuration with neither -- a new one, or
+    // one written by hand -- keeps the frequency it gives.
     wxString legacyList = config->Read(wxT("/Reporting/FrequencyList"), wxT(""));
+    bool firstLoadSinceShift =
+        !legacyList.IsEmpty() && !config->HasEntry(reportingFrequencyList.getElementName());
     if (!legacyList.IsEmpty())
     {
         std::vector<wxString> shifted;
         for (auto& val : generateStrArrayFromString_(legacyList))
         {
-            uint64_t hz = DisplayedFrequencyToHz(val, false);
-            if (hz < 3000 || hz >= 10000000 || (hz >= 5000000 && hz < 6000000))
+            // Parsed as stored (US format), not in the user's locale.
+            uint64_t hz = 0;
+            uint64_t newHz = 0;
+            if (StoredFrequencyToHz(val, hz) && (newHz = ShiftedDefaultFrequency(hz)) != hz)
             {
-                // The 60 m band, everything from 10 MHz up, and anything
-                // that isn't a frequency stay where they are.
+                shifted.push_back(wxString::Format("%" PRIu64 ".%06" PRIu64, newHz / 1000000, newHz % 1000000));
+            }
+            else
+            {
                 shifted.push_back(val);
-                continue;
             }
-
-            hz -= 3000;
-            if (hz == 7174000)
-            {
-                // 7.174 would leave US General class with nothing on 40 m.
-                hz = 7175000;
-            }
-            shifted.push_back(wxString::Format("%" PRIu64 ".%06" PRIu64, hz / 1000000, hz % 1000000));
         }
         reportingFrequencyList.setDefaultVal(shifted);
     }
@@ -316,7 +300,13 @@ void ReportingConfiguration::load(wxConfigBase* config)
 
     // Special load handling for reporting below.
     wxString freqStr = config->Read(reportingFrequency.getElementName(), oldFreqStr);
-    reportingFrequency.setWithoutProcessing(atoll(freqStr.ToUTF8()));
+    uint64_t freq = atoll(freqStr.ToUTF8());
+    if (firstLoadSinceShift)
+    {
+        // Moved along with the list it was probably picked from, once.
+        freq = ShiftedDefaultFrequency(freq);
+    }
+    reportingFrequency.setWithoutProcessing(freq);
 }
 
 void ReportingConfiguration::save(wxConfigBase* config)
@@ -380,6 +370,64 @@ void ReportingConfiguration::save(wxConfigBase* config)
     // to date by the main window rather than edited in Settings.)
     wxString tempFreqStr = wxString::Format(wxT("%" PRIu64), reportingFrequency.getWithoutProcessing());
     config->Write(reportingFrequency.getElementName(), tempFreqStr);
+}
+
+bool ReportingConfiguration::StoredFrequencyToHz(wxString const& text, uint64_t& hz)
+{
+    wxStringTokenizer tok(text, ".");
+    wxString wholeNumber = tok.GetNextToken();
+    wxString fraction = "0";
+    if (tok.HasMoreTokens())
+    {
+        fraction = tok.GetNextToken();
+    }
+
+    if (fraction.Length() < 6)
+    {
+        fraction += wxString('0', 6 - fraction.Length());
+    }
+
+    // Only what FreeDV writes is taken: digits on each side. Anything
+    // else written into the file (a sign, a word, a number too big
+    // to be a frequency) is rejected rather than turned into one, and
+    // digits past the sixth after the point (below 1 Hz) are ignored.
+    unsigned long long mhz = 0;
+    unsigned long long fractionHz = 0;
+    fraction.Truncate(6);
+    if (!wholeNumber.IsNumber() || !fraction.IsNumber() ||
+        wholeNumber.StartsWith("-") || fraction.StartsWith("-") ||
+        !wholeNumber.ToULongLong(&mhz) || !fraction.ToULongLong(&fractionHz) ||
+        mhz > MAX_FREQUENCY_HZ / 1000000)
+    {
+        return false;
+    }
+    hz = mhz * 1000000 + fractionHz;
+    return true;
+}
+
+uint64_t ReportingConfiguration::ShiftedDefaultFrequency(uint64_t hz)
+{
+    // The defaults below 10 MHz, other than 60 m, as older versions had them
+    // and as they are now. 7.177 goes to 7.175 rather than 7.174, which would
+    // leave US General class with nothing on 40 m.
+    static constexpr std::pair<uint64_t, uint64_t> SHIFTED_DEFAULTS[] = {
+        { 1870000, 1867000 },
+        { 3625000, 3622000 },
+        { 3643000, 3640000 },
+        { 3693000, 3690000 },
+        { 3697000, 3694000 },
+        { 3803000, 3800000 },
+        { 7177000, 7175000 },
+        { 7197000, 7194000 },
+    };
+    for (auto const& entry : SHIFTED_DEFAULTS)
+    {
+        if (entry.first == hz)
+        {
+            return entry.second;
+        }
+    }
+    return hz;
 }
 
 uint64_t ReportingConfiguration::DisplayedFrequencyToHz(wxString const& text, bool asKhz)
