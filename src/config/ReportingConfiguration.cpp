@@ -73,17 +73,17 @@ ReportingConfiguration::ReportingConfiguration()
 
     , useUTCForReporting("/CallsignList/UseUTCTime", false)
 
-    , reportingFrequencyList("/Reporting/FrequencyList", {
-        wxT("1.8700"),
-        wxT("3.6250"),
-        wxT("3.6430"),
-        wxT("3.6930"),
-        wxT("3.6970"),
-        wxT("3.8030"),
+    , reportingFrequencyList("/Reporting/FrequencyListShifted3kHz", {
+        wxT("1.8670"),
+        wxT("3.6220"),
+        wxT("3.6400"),
+        wxT("3.6900"),
+        wxT("3.6940"),
+        wxT("3.8000"),
         wxT("5.4035"),
         wxT("5.3685"),
-        wxT("7.1770"),
-        wxT("7.1970"),
+        wxT("7.1750"),
+        wxT("7.1940"),
         wxT("14.2360"),
         wxT("14.2400"),
         wxT("18.1180"),
@@ -239,6 +239,37 @@ void ReportingConfiguration::load(wxConfigBase* config)
     // we get the values formatted as kHz (if so configured).
     load_(config, reportingFrequencyAsKhz);
     
+    // Migration: an older version's list, kept as /Reporting/FrequencyList,
+    // is 3 kHz high for everything below 10 MHz. Shifted over, it becomes the
+    // default for the new name, so anything already saved under that name
+    // wins (as with the equalizer keys) and nothing is shifted twice. The old
+    // entry is left in the file unread.
+    wxString legacyList = config->Read(wxT("/Reporting/FrequencyList"), wxT(""));
+    if (!legacyList.IsEmpty())
+    {
+        std::vector<wxString> shifted;
+        for (auto& val : generateStrArrayFromString_(legacyList))
+        {
+            uint64_t hz = DisplayedFrequencyToHz(val, false);
+            if (hz < 3000 || hz >= 10000000 || (hz >= 5000000 && hz < 6000000))
+            {
+                // The 60 m band, everything from 10 MHz up, and anything
+                // that isn't a frequency stay where they are.
+                shifted.push_back(val);
+                continue;
+            }
+
+            hz -= 3000;
+            if (hz == 7174000)
+            {
+                // 7.174 would leave US General class with nothing on 40 m.
+                hz = 7175000;
+            }
+            shifted.push_back(wxString::Format("%" PRIu64 ".%06" PRIu64, hz / 1000000, hz % 1000000));
+        }
+        reportingFrequencyList.setDefaultVal(shifted);
+    }
+
     load_(config, reportingFrequencyList);
     
     load_(config, manualFrequencyReporting);

@@ -347,12 +347,12 @@ bool frequencyListLoadsInConfiguredUnits()
 {
     // The units have to be known before the list can be presented. The list
     // is also shown in ascending order, whatever order the config has it in.
-    auto config = makeTestConfig("[Reporting]\nFrequencyAsKHz=1\nFrequencyList=14.236000,7.177000\n");
+    auto config = makeTestConfig("[Reporting]\nFrequencyListShifted3kHz=14.236000,7.177000\nFrequencyAsKHz=1\n");
     ReportingConfiguration reporting;
     reporting.load(config.get());
     if (!check("list in kHz", reporting.reportingFrequencyList.get(), StringList { "7177.0", "14236.0" })) return false;
 
-    config = makeTestConfig("[Reporting]\nFrequencyAsKHz=0\nFrequencyList=14.236000,7.177000\n");
+    config = makeTestConfig("[Reporting]\nFrequencyListShifted3kHz=14.236000,7.177000\nFrequencyAsKHz=0\n");
     ReportingConfiguration reportingInMhz;
     reportingInMhz.load(config.get());
     return check("list in MHz", reportingInMhz.reportingFrequencyList.get(), StringList { "7.1770", "14.2360" });
@@ -375,7 +375,7 @@ bool frequencyListSurvivesRestart()
         reporting.save(config.get());
 
         // Always stored as MHz regardless of what's displayed.
-        if (!check("stored list", config->Read("/Reporting/FrequencyList", ""), "14.236000,2.002000,7.177500")) return false;
+        if (!check("stored list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), "14.236000,2.002000,7.177500")) return false;
 
         // Comes back sorted in ascending order.
         StringList sortedList =
@@ -388,6 +388,33 @@ bool frequencyListSurvivesRestart()
         if (!check("list", reportingAfterRestart.reportingFrequencyList.get(), sortedList)) return false;
     }
     return true;
+}
+
+// What an older version's list becomes: 3 kHz down below 10 MHz, with the 60 m
+// band and everything from 10 MHz up left where they are. 7.177 goes to 7.175
+// rather than 7.174, which is outside what US General class may use.
+bool frequencyListShiftsDown3kHzOnce()
+{
+    auto config = makeTestConfig(
+        "[Reporting]\nFrequencyList=1.870000,3.803000,5.403500,7.177000,14.236000,10489.640000,0.001000,abc\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+
+    StringList shifted { "0.0010", "1.8670", "3.8000", "5.4035", "7.1750", "14.2360", "10489.6400" };
+    if (!check("list", reporting.reportingFrequencyList.get(), shifted)) return false;
+
+    // Saved under the new name, and the old entry, which is left as it was,
+    // isn't read again once there's anything under the new one.
+    reporting.save(config.get());
+    if (!check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""),
+               "1.867000,3.800000,5.403500,7.175000,14.236000,10489.640000,0.001000,abc")) return false;
+    if (!check("old list left alone", config->Read("/Reporting/FrequencyList", ""),
+               "1.870000,3.803000,5.403500,7.177000,14.236000,10489.640000,0.001000,abc")) return false;
+
+    auto reloaded = reload(*config);
+    ReportingConfiguration afterRestart;
+    afterRestart.load(reloaded.get());
+    return check("list after restart", afterRestart.reportingFrequencyList.get(), shifted);
 }
 
 bool hamlibPttPortDefaultsToSerialPort()
@@ -606,6 +633,7 @@ int main()
     executeTestCase("reportingFrequencySurvivesRestart", reportingFrequencySurvivesRestart);
     executeTestCase("frequencyListLoadsInConfiguredUnits", frequencyListLoadsInConfiguredUnits);
     executeTestCase("frequencyListSurvivesRestart", frequencyListSurvivesRestart);
+    executeTestCase("frequencyListShiftsDown3kHzOnce", frequencyListShiftsDown3kHzOnce);
     executeTestCase("hamlibPttPortDefaultsToSerialPort", hamlibPttPortDefaultsToSerialPort);
     executeTestCase("voiceKeyerFileMigratesFromFullPath", voiceKeyerFileMigratesFromFullPath);
     executeTestCase("voiceKeyerFileWithoutExtensionMigrates", voiceKeyerFileWithoutExtensionMigrates);

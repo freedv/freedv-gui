@@ -906,7 +906,7 @@ def test_frequency_list():
         for button, expected in zip(buttons, [add, remove]):
             check_equal(app.get(name(button))["enabled"], expected, button + " enabled")
 
-    settings = {"/Reporting/FrequencyList": "3.625000,7.177000,14.236000"}
+    settings = {"/Reporting/FrequencyListShifted3kHz": "3.625000,7.177000,14.236000"}
     with freedvtest.start(settings=settings) as app:
         open_settings(app, "Rig Control")
         check_equal(frequencies(app), ["3.6250", "7.1770", "14.2360"], "Frequencies listed")
@@ -1022,7 +1022,7 @@ def test_frequency_list():
 
     # What's read as the window is first built: the units of the frequency
     # list, and which waterfall colours were chosen.
-    with freedvtest.start(settings={"/Reporting/FrequencyList": "3.625000,14.236000",
+    with freedvtest.start(settings={"/Reporting/FrequencyListShifted3kHz": "3.625000,14.236000",
                                     "/Reporting/FrequencyAsKHz": True,
                                     "/Waterfall/Color": 2}) as app:
         open_settings(app, "Rig Control")
@@ -1055,7 +1055,7 @@ def test_frequency_list_from_main_window():
     def list_shown(app):
         return app.get("main.lbReportFrequencies")["shown"]
 
-    settings = {"/Reporting/FrequencyList": "3.625000,7.177000,14.236000",
+    settings = {"/Reporting/FrequencyListShifted3kHz": "3.625000,7.177000,14.236000",
                 "/Reporting/Frequency": "14236000"}
     with freedvtest.start(settings=settings) as app:
         check_equal(offered(app), ["3.6250", "7.1770", "14.2360"], "Frequencies offered")
@@ -1177,7 +1177,7 @@ def test_frequency_list_from_main_window():
 
     # In kHz mode, the box and the list show the list's frequencies in kHz,
     # to one decimal place, and the box is read as kHz too.
-    settings = {"/Reporting/FrequencyList": "3.6,14.2", "/Reporting/FrequencyAsKHz": True,
+    settings = {"/Reporting/FrequencyListShifted3kHz": "3.6,14.2", "/Reporting/FrequencyAsKHz": True,
                 "/Reporting/Frequency": "14200000"}
     with freedvtest.start(settings=settings) as app:
         check_equal(offered(app), ["3600.0", "14200.0"], "Frequencies offered in kHz")
