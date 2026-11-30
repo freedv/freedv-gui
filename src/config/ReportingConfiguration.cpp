@@ -143,7 +143,16 @@ ReportingConfiguration::ReportingConfiguration()
             {
                 continue;
             }
-            freqs.push_back(mhz * 1000000 + hz);
+            // (One under 50 Hz would be shown as no frequency at all,
+            // "0.0000" or "0.0", which nothing could select to remove. A
+            // list entry that isn't a frequency is saved as 0, and this is
+            // where it's dropped again.)
+            uint64_t freq = mhz * 1000000 + hz;
+            if (freq < 50)
+            {
+                continue;
+            }
+            freqs.push_back(freq);
         }
 
         // Shown in ascending order, whatever order an older config has them in.
@@ -368,6 +377,16 @@ uint64_t ReportingConfiguration::DisplayedFrequencyToHz(wxString const& text, bo
         return 0;
     }
     return (uint64_t)std::llround(hz);
+}
+
+wxString ReportingConfiguration::ListedFrequency(wxString const& text, bool asKhz)
+{
+    uint64_t hz = (DisplayedFrequencyToHz(text, asKhz) + 50) / 100 * 100;
+    if (hz == 0)
+    {
+        return wxEmptyString;
+    }
+    return asKhz ? wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000000.0, 4);
 }
 
 size_t ReportingConfiguration::SortedFrequencyIndex(std::vector<wxString> const& list, double freq)

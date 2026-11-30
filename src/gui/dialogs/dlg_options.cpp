@@ -2476,12 +2476,6 @@ void OptionsDlg::DisplayFifoPACounters() {
     }
 }
 
-// A frequency written as the frequency list shows it.
-static wxString ShownFrequency(uint64_t hz, bool asKhz)
-{
-    return asKhz ? wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000000.0, 4);
-}
-
 void OptionsDlg::OnReportingFreqSelectionChange(wxCommandEvent&)
 {
     auto sel = m_freqList->GetSelection();
@@ -2497,10 +2491,10 @@ void OptionsDlg::OnReportingFreqSelectionChange(wxCommandEvent&)
 
 void OptionsDlg::OnReportingFreqTextChange(wxCommandEvent&)
 {
-    // (A frequency FreeDV can use: not just a number, but not a negative
-    // or one too big for one either.)
-    bool validFrequency = ReportingConfiguration::DisplayedFrequencyToHz(
-        m_txtCtrlNewFrequency->GetValue(), wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz) > 0;
+    // (A frequency the list can hold: not just a number, but not a negative,
+    // one too big for one, or one too small for the list to show one either.)
+    bool listable = !ReportingConfiguration::ListedFrequency(
+        m_txtCtrlNewFrequency->GetValue(), wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz).IsEmpty();
 
     auto idx = findFrequency_(m_txtCtrlNewFrequency->GetValue());
     if (idx != wxNOT_FOUND)
@@ -2508,7 +2502,7 @@ void OptionsDlg::OnReportingFreqTextChange(wxCommandEvent&)
         m_freqListAdd->Enable(false);
         m_freqListRemove->Enable(true);
     }
-    else if (validFrequency)
+    else if (listable)
     {
         m_freqListAdd->Enable(true);
         m_freqListRemove->Enable(false);
@@ -2522,18 +2516,16 @@ void OptionsDlg::OnReportingFreqTextChange(wxCommandEvent&)
 
 void OptionsDlg::OnReportingFreqAdd(wxCommandEvent&)
 {
-    auto val = m_txtCtrlNewFrequency->GetValue();
-
-    // (Only a frequency goes into the list, whatever got here.)
+    // (Only a frequency the list can show goes into it, whatever got here.)
     bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
-    uint64_t hz = ReportingConfiguration::DisplayedFrequencyToHz(val, asKhz);
-    if (hz == 0)
+    wxString val = ReportingConfiguration::ListedFrequency(m_txtCtrlNewFrequency->GetValue(), asKhz);
+    if (val.IsEmpty())
     {
         return;
     }
 
+    uint64_t hz = ReportingConfiguration::DisplayedFrequencyToHz(val, asKhz);
     double dVal = asKhz ? hz / 1000.0 : hz / 1000000.0;
-    val = ShownFrequency(hz, asKhz);
     // Keep the list in ascending order: a new entry goes straight into its
     // place rather than at the end.
     auto strings = m_freqList->GetStrings();
@@ -2548,13 +2540,9 @@ int OptionsDlg::findFrequency_(wxString const& text) const
     // written that way (by Add, or by the configuration as it loads the
     // list), so "10.136" finds the "10.1360" there -- as does "10.13604",
     // which would be listed as that too.
-    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
-    uint64_t hz = ReportingConfiguration::DisplayedFrequencyToHz(text, asKhz);
-    if (hz == 0)
-    {
-        return wxNOT_FOUND;
-    }
-    return m_freqList->FindString(ShownFrequency(hz, asKhz));
+    wxString shown = ReportingConfiguration::ListedFrequency(
+        text, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
+    return shown.IsEmpty() ? wxNOT_FOUND : m_freqList->FindString(shown);
 }
 
 void OptionsDlg::OnReportingFreqRemove(wxCommandEvent&)
