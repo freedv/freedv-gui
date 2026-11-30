@@ -752,8 +752,14 @@ yyjson_mut_val* TestAgent::describeWindow_(yyjson_mut_doc* doc, wxWindow* window
     }
     // (A text colour FreeDV gave the control, e.g. the red of a grid square
     // box holding what won't be saved, as "#RRGGBB". Left out when it's the
-    // usual one.)
-    if (window->UseForegroundColour())
+    // usual one. wxWidgets 3.0, as packaged by older distributions, can't
+    // say whether one was given, so there it's whether it's the default.)
+#if wxCHECK_VERSION(3, 2, 0)
+    bool hasForeground = window->UseForegroundColour();
+#else
+    bool hasForeground = window->GetForegroundColour() != window->GetDefaultAttributes().colFg;
+#endif
+    if (hasForeground)
     {
         AddString_(doc, obj, "foreground", window->GetForegroundColour().GetAsString(wxC2S_HTML_SYNTAX));
     }
