@@ -1,4 +1,5 @@
 #include <wx/init.h>
+#include <wx/intl.h>
 #include <wx/stdpaths.h>
 #include <wx/dir.h>
 
@@ -390,31 +391,83 @@ bool frequencyListSurvivesRestart()
     return true;
 }
 
-// What an older version's list becomes: 3 kHz down below 10 MHz, with the 60 m
-// band and everything from 10 MHz up left where they are. 7.177 goes to 7.175
-// rather than 7.174, which is outside what US General class may use.
-bool frequencyListShiftsDown3kHzOnce()
+// What an older version's list becomes: its default frequencies below 10 MHz,
+// other than 60 m, move down 3 kHz (7.177 to 7.175 rather than 7.174, which is
+// outside what US General class may use). Frequencies the user added -- here
+// 1.997, 3.950 and 7.200 -- and everything else stay as they are.
+static const char* LEGACY_LIST =
+    "1.870000,1.997000,3.803000,3.950000,5.403500,7.177000,7.200000,14.236000,10489.640000,0.001000,abc";
+static const char* SHIFTED_LIST =
+    "1.867000,1.997000,3.800000,3.950000,5.403500,7.175000,7.200000,14.236000,10489.640000,0.001000,abc";
+
+bool frequencyListShiftsDefaultsDown3kHzOnce()
 {
-    auto config = makeTestConfig(
-        "[Reporting]\nFrequencyList=1.870000,3.803000,5.403500,7.177000,14.236000,10489.640000,0.001000,abc\n");
+    auto config = makeTestConfig(wxString("[Reporting]\nFrequencyList=") + LEGACY_LIST + "\n");
     ReportingConfiguration reporting;
     reporting.load(config.get());
 
-    StringList shifted { "0.0010", "1.8670", "3.8000", "5.4035", "7.1750", "14.2360", "10489.6400" };
+    StringList shifted { "0.0010", "1.8670", "1.9970", "3.8000", "3.9500", "5.4035", "7.1750", "7.2000",
+                         "14.2360", "10489.6400" };
     if (!check("list", reporting.reportingFrequencyList.get(), shifted)) return false;
 
     // Saved under the new name, and the old entry, which is left as it was,
     // isn't read again once there's anything under the new one.
     reporting.save(config.get());
-    if (!check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""),
-               "1.867000,3.800000,5.403500,7.175000,14.236000,10489.640000,0.001000,abc")) return false;
-    if (!check("old list left alone", config->Read("/Reporting/FrequencyList", ""),
-               "1.870000,3.803000,5.403500,7.177000,14.236000,10489.640000,0.001000,abc")) return false;
+    if (!check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), SHIFTED_LIST)) return false;
+    if (!check("old list left alone", config->Read("/Reporting/FrequencyList", ""), LEGACY_LIST)) return false;
 
     auto reloaded = reload(*config);
     ReportingConfiguration afterRestart;
     afterRestart.load(reloaded.get());
     return check("list after restart", afterRestart.reportingFrequencyList.get(), shifted);
+}
+
+// The stored list is always US format ("7.177000"), whatever the user's
+// locale. In German, where '.' groups thousands, reading it in the locale
+// gives 7,177,000 MHz -- not a frequency -- and the list used to be copied
+// over unshifted.
+bool frequencyListShiftIgnoresLocale()
+{
+    wxLocale german;
+    if (!german.Init(wxLANGUAGE_GERMAN, wxLOCALE_DONT_LOAD_DEFAULT))
+    {
+        std::cout << "(German locale not available here; skipped) ";
+        return true;
+    }
+
+    auto config = makeTestConfig(wxString("[Reporting]\nFrequencyList=") + LEGACY_LIST + "\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    reporting.save(config.get());
+    return check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), SHIFTED_LIST);
+}
+
+// The reporting frequency moves with the list it was probably picked from, but
+// only the first time a configuration from an older version is loaded: after
+// that, 7.177 is a frequency the user chose.
+bool reportingFrequencyShiftsWithDefaultsOnce()
+{
+    auto config = makeTestConfig(wxString("[Reporting]\nFrequency=7177000\nFrequencyList=") + LEGACY_LIST + "\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    if (!check("moved", reporting.reportingFrequency.get(), (uint64_t)7175000)) return false;
+
+    // Once saved, the list is under its new name, and a frequency set back to
+    // an old default stays there.
+    reporting.reportingFrequency = (uint64_t)7177000;
+    reporting.save(config.get());
+    auto reloaded = reload(*config);
+    ReportingConfiguration afterRestart;
+    afterRestart.load(reloaded.get());
+    if (!check("not moved again", afterRestart.reportingFrequency.get(), (uint64_t)7177000)) return false;
+
+    // One that wasn't a default doesn't move. (Nor does any frequency in a
+    // configuration without the old list: see
+    // reportingCurrentSettingsTakePrecedence.)
+    config = makeTestConfig(wxString("[Reporting]\nFrequency=7200000\nFrequencyList=") + LEGACY_LIST + "\n");
+    ReportingConfiguration notDefault;
+    notDefault.load(config.get());
+    return check("not a default", notDefault.reportingFrequency.get(), (uint64_t)7200000);
 }
 
 bool hamlibPttPortDefaultsToSerialPort()
@@ -633,7 +686,9 @@ int main()
     executeTestCase("reportingFrequencySurvivesRestart", reportingFrequencySurvivesRestart);
     executeTestCase("frequencyListLoadsInConfiguredUnits", frequencyListLoadsInConfiguredUnits);
     executeTestCase("frequencyListSurvivesRestart", frequencyListSurvivesRestart);
-    executeTestCase("frequencyListShiftsDown3kHzOnce", frequencyListShiftsDown3kHzOnce);
+    executeTestCase("frequencyListShiftsDefaultsDown3kHzOnce", frequencyListShiftsDefaultsDown3kHzOnce);
+    executeTestCase("frequencyListShiftIgnoresLocale", frequencyListShiftIgnoresLocale);
+    executeTestCase("reportingFrequencyShiftsWithDefaultsOnce", reportingFrequencyShiftsWithDefaultsOnce);
     executeTestCase("hamlibPttPortDefaultsToSerialPort", hamlibPttPortDefaultsToSerialPort);
     executeTestCase("voiceKeyerFileMigratesFromFullPath", voiceKeyerFileMigratesFromFullPath);
     executeTestCase("voiceKeyerFileWithoutExtensionMigrates", voiceKeyerFileWithoutExtensionMigrates);
