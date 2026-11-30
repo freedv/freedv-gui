@@ -73,4 +73,22 @@ runs:
       if: ${{ inputs['install-freedv'] == 'true' }}
       shell: pwsh
       run: |
-           choco install sox.portable
+           # (choco can fail to reach the community feed and still exit 0,
+           # having "installed 0/0 packages", which only showed up later as
+           # the tests not finding sox.exe. So try a few times, and fail here
+           # if there's still no SoX.)
+           for ($attempt = 1; $attempt -le 3; $attempt++) {
+               choco install sox.portable -y --no-progress
+               if (Get-Command sox.exe -ErrorAction SilentlyContinue) {
+                   break
+               }
+               if ($attempt -lt 3) {
+                   Write-Host "SoX isn't installed after attempt $attempt (choco exit code $LASTEXITCODE); retrying"
+                   Start-Sleep -Seconds (30 * $attempt)
+               }
+           }
+           if (-not (Get-Command sox.exe -ErrorAction SilentlyContinue)) {
+               Write-Error "Couldn't install SoX (sox.portable) from Chocolatey after 3 attempts"
+               exit 1
+           }
+           sox.exe --version

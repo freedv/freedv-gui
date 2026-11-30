@@ -58,7 +58,8 @@ jobs:
   #   in one configuration per platform (plus one with ASan and UBSan on
   #   Linux). Enough to catch most problems in under an hour without holding
   #   up everything else. For every other pull request.
-  # - none: a label other than full-ci was added, which needs no new run.
+  # - none: nothing new to build or test: a label other than full-ci was
+  #   added, or a push to a pull request changed only documentation.
   scope:
     runs-on: ubuntu-slim
     outputs:
@@ -67,7 +68,32 @@ jobs:
     - id: scope
       env:
         TIER: ${{ (github.event.action == 'labeled' && github.event.label.name != 'full-ci') && 'none' || (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.tier != 'pr') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && 'full' || 'pr' }}
-      run: echo "tier=$TIER" >> "$GITHUB_OUTPUT"
+        ACTION: ${{ github.event.action }}
+        BEFORE: ${{ github.event.before }}
+        AFTER: ${{ github.event.after }}
+        REPO: ${{ github.repository }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+          # paths-ignore can't skip a pull request push that only changes
+          # documentation: for pull requests it looks at everything the pull
+          # request changes, not at what the push changed. So look here. When
+          # that can't be told (the API fails, a force push to unrelated
+          # history, 300 or more files), run as usual.
+          if [ "$ACTION" = synchronize ] && [ "$TIER" != none ]; then
+              if files=$(gh api "repos/$REPO/compare/$BEFORE...$AFTER" --jq '.files[].filename') \
+                  && [ -n "$files" ] && [ "$(printf '%s\n' "$files" | wc -l)" -lt 300 ]; then
+                  echo "Changed by this push:"
+                  printf '%s\n' "$files" | sed 's/^/  /'
+                  # (The same files paths-ignore skips: **.md and **/README.)
+                  if ! printf '%s\n' "$files" | grep -qvE '(\.md|(^|/)README)$'; then
+                      echo "Only documentation changed, so there's nothing new to build or test."
+                      TIER=none
+                  fi
+              else
+                  echo "Couldn't tell what this push changed, so running as usual."
+              fi
+          fi
+          echo "tier=$TIER" >> "$GITHUB_OUTPUT"
 
   lint:
     needs: [scope]
