@@ -2252,14 +2252,8 @@ wxString MainFrame::reportFrequencyString_(uint64_t hz)
 
 wxString MainFrame::reportFrequencyListString_(wxString const& text)
 {
-    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
-    uint64_t hz = ReportingConfiguration::DisplayedFrequencyToHz(text, asKhz);
-    hz = (hz + 50) / 100 * 100;
-    if (hz == 0)
-    {
-        return wxEmptyString;
-    }
-    return asKhz ? wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000.0 / 1000.0, 4);
+    return ReportingConfiguration::ListedFrequency(
+        text, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
 }
 
 // Adds a frequency (as reportFrequencyListString_() gives it) to the

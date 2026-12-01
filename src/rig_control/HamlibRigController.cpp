@@ -300,18 +300,30 @@ std::string HamlibRigController::RigIndexToName(unsigned int rigIndex)
 int HamlibRigController::GetMinimumSerialBaudRate(unsigned int rigIndex)
 {
     InitializeHamlibLibrary();
+    if (rigIndex >= RigList_.size())
+    {
+        return 0;
+    }
     return RigList_[rigIndex]->serial_rate_min;
 }
 
 int HamlibRigController::GetMaximumSerialBaudRate(unsigned int rigIndex)
 {
     InitializeHamlibLibrary();
+    if (rigIndex >= RigList_.size())
+    {
+        return 0;
+    }
     return RigList_[rigIndex]->serial_rate_max;
 }
 
 HamlibRigController::PortType HamlibRigController::GetRigPortType(unsigned int rigIndex)
 {
     InitializeHamlibLibrary();
+    if (rigIndex >= RigList_.size())
+    {
+        return PORT_OTHER;
+    }
     switch (RigList_[rigIndex]->port_type)
     {
         case RIG_PORT_SERIAL:
@@ -331,6 +343,10 @@ HamlibRigController::PortType HamlibRigController::GetRigPortType(unsigned int r
 std::string HamlibRigController::GetDefaultRigPathname(unsigned int rigIndex)
 {
     InitializeHamlibLibrary();
+    if (rigIndex >= RigList_.size())
+    {
+        return "";
+    }
 
     std::string pathname;
     auto tmpRig = rig_init(RigList_[rigIndex]->rig_model);

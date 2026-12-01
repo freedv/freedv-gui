@@ -118,6 +118,14 @@ public:
     // Where a default frequency of older versions now is (some defaults below
     // 10 MHz moved down 3 kHz), or hz itself if it isn't one of them.
     static uint64_t ShiftedDefaultFrequency(uint64_t hz);
+
+    // Text typed as a frequency (as for DisplayedFrequencyToHz), written as
+    // the predefined frequency list holds it: to the nearest 100 Hz, which is
+    // what it shows (four decimals in MHz, one in kHz). Empty if it isn't a
+    // frequency, or rounds to none (under 50 Hz), so that the list never has
+    // an entry it shows as "0.0000" -- one nothing could select to remove.
+    // Settings and the main window both add to the list through this.
+    static wxString ListedFrequency(wxString const& text, bool asKhz);
 };
 
 #endif // REPORTING_CONFIGURATION_H

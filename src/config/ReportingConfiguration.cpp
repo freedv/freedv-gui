@@ -122,6 +122,12 @@ ReportingConfiguration::ReportingConfiguration()
             {
                 continue;
             }
+
+            if (hz < 50)
+            {
+                continue;
+            }
+
             freqs.push_back(hz);
         }
 
@@ -447,6 +453,16 @@ uint64_t ReportingConfiguration::DisplayedFrequencyToHz(wxString const& text, bo
         return 0;
     }
     return (uint64_t)std::llround(hz);
+}
+
+wxString ReportingConfiguration::ListedFrequency(wxString const& text, bool asKhz)
+{
+    uint64_t hz = (DisplayedFrequencyToHz(text, asKhz) + 50) / 100 * 100;
+    if (hz == 0)
+    {
+        return wxEmptyString;
+    }
+    return asKhz ? wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000000.0, 4);
 }
 
 size_t ReportingConfiguration::SortedFrequencyIndex(std::vector<wxString> const& list, double freq)

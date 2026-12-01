@@ -1258,8 +1258,16 @@ it isn’t added a second time and can be removed. (PR #1646)</li>
 <li>Settings and Setup Wizard: with reporting on, require a callsign and
 a valid grid square/locator before saving, and show a grid square that
 isn’t one in red. The Setup Wizard says when a grid square imported from
+another program isn’t one, instead of importing it. (PR #1655)</li>
+<li>Rig control: bounds-check the Hamlib model list, and make a second
+serial connect a no-op. (PR #1661)</li>
+<li>Settings and Setup Wizard: with reporting on, require a callsign and
+a valid grid square/locator before saving, and show a grid square that
+isn’t one in red. The Setup Wizard says when a grid square imported from
 another program isn’t one, instead of importing it. (PR #1655,
 #1659)</li>
+<li>Settings: don’t list a frequency too small to show, and let a stuck
+one be removed. (PR #1660)</li>
 </ul></li>
 <li>Build system:
 <ul>

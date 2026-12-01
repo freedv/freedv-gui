@@ -179,6 +179,44 @@ bool loadDropsWhatIsNotAFrequency()
     return listIs(config.reportingFrequencyList.get(), { "3.6250", "14.2360" });
 }
 
+// Nor does a frequency too small for the list to show as one (under 50 Hz,
+// shown as "0.0000" or "0.0"), which nothing could select to remove: the
+// 0.000000 an entry that isn't a frequency is saved as, or one an older
+// version let in. From 50 Hz it rounds to the 100 Hz the list can show.
+bool loadDropsWhatTheListCannotShow(bool asKhz)
+{
+    ReportingConfiguration config;
+    config.reportingFrequencyAsKhz = asKhz;
+    config.reportingFrequencyList.setWithoutProcessing(
+        { "0.000000", "0.000001", "0.000049", "0.000050", "14.236000" });
+    return asKhz ?
+        listIs(config.reportingFrequencyList.get(), { "0.1", "14236.0" }) :
+        listIs(config.reportingFrequencyList.get(), { "0.0001", "14.2360" });
+}
+
+// Settings and the main window both add to the list through ListedFrequency:
+// a frequency to the nearest 100 Hz, as the list shows it, and nothing for
+// one that rounds to no frequency at all.
+bool listedFrequency()
+{
+    auto listed = [](const char* text, bool asKhz) { return ReportingConfiguration::ListedFrequency(text, asKhz); };
+    bool result = true;
+    result &= listed("14.236", false) == "14.2360";
+    result &= listed("14.23604", false) == "14.2360";
+    result &= listed("14.23605", false) == "14.2361";   // 14236050 Hz, rounded up
+    result &= listed("14236.04", true) == "14236.0";
+    result &= listed("14236.05", true) == "14236.1";
+    result &= listed("0.0001", false) == "0.0001";
+    result &= listed("0.00005", false) == "0.0001";
+    result &= listed("0.05", true) == "0.1";
+    for (auto text : { "0.000049", "0.00004", "0.000001", "0", "-5", "abc", "" })
+    {
+        result &= listed(text, false).IsEmpty();
+    }
+    result &= listed("0.049", true).IsEmpty();
+    return result;
+}
+
 // Entries that aren't a positive frequency (a cleared field, a stray zero,
 // something negative or blank) store as zero rather than as a garbage
 // frequency.
@@ -214,5 +252,8 @@ int main()
     executeTestCase("nonPositiveEntriesStoreAsZero", nonPositiveEntriesStoreAsZero);
     executeTestCase("displayedFrequencyToHz", displayedFrequencyToHz);
     executeTestCase("loadDropsWhatIsNotAFrequency", loadDropsWhatIsNotAFrequency);
+    executeTestCase("loadDropsWhatTheListCannotShow (MHz)", []() { return loadDropsWhatTheListCannotShow(false); });
+    executeTestCase("loadDropsWhatTheListCannotShow (kHz)", []() { return loadDropsWhatTheListCannotShow(true); });
+    executeTestCase("listedFrequency", listedFrequency);
     return testResult();
 }
