@@ -252,9 +252,14 @@ int FreeDVInterface::getSync() const
     return sync_.load(std::memory_order_acquire);
 }
 
-FreeDVInterface::MistuneState FreeDVInterface::getMistuneState() const
+MistuneState FreeDVInterface::getMistuneState() const
 {
-    return (FreeDVInterface::MistuneState)mistuneState_.load(std::memory_order_acquire);
+    switch (mistuneState_.load(std::memory_order_acquire))
+    {
+        case -1: return MistuneState::TOO_LOW;
+        case 1: return MistuneState::TOO_HIGH;
+        default: return MistuneState::UNKNOWN;
+    }
 }
 
 int FreeDVInterface::getTxModemSampleRate() const FREEDV_NONBLOCKING

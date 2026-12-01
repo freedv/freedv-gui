@@ -61,7 +61,6 @@ PlotSpectrum::PlotSpectrum(wxWindow* parent, float *magdB, int n_magdB,
 {
     WXWIDGETS_SET_LAYOUT_DIRECTION;
     
-    m_mistuneState = PlotSpectrum::UNKNOWN;
     m_greyscale     = 0;
     m_Bufsz         = GetMaxClientSize();
     m_newdata       = false;
@@ -327,7 +326,6 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
 //-------------------------------------------------------------------------
 void PlotSpectrum::drawGraticuleFast(wxGraphicsContext* ctx, bool repaintDataOnly)
 {
-    int      x;
     float    freq_hz_to_px;
 
 #if wxCHECK_VERSION(3,2,0)
@@ -396,56 +394,7 @@ void PlotSpectrum::drawGraticuleFast(wxGraphicsContext* ctx, bool repaintDataOnl
     if (!repaintDataOnly)
     {
         if (m_rxFreq != 0.0) {
-            float verticalBarLength = PLOT_BORDER + YBOTTOM_TEXT_OFFSET + 5;
-            float sum = 0.0;
-            for (auto& f : rxOffsets_)
-            {
-                sum += f;
-            }
-
-            float averageOffset = rxOffsets_.size() == 0 ? 0 : sum / rxOffsets_.size();
-   
-            // get average offset and draw sync tuning line
-            ctx->SetPen(wxPen(sync_ ? GREEN_COLOR : ORANGE_COLOR, 3));
-            x = (m_rxFreq + averageOffset) * freq_hz_to_px;
-            x += PLOT_BORDER + leftOffset_;
-            ctx->StrokeLine(x, 0, x, verticalBarLength);
-
-            // Get mistune state. If too high/low, draw respective symbol next to the tuning line.
-            wxString tuneSymbol;
-            wxDouble width = 0;
-            wxDouble height = 0;
-            wxDouble descent = 0;
-            wxDouble externalLeading = 0;
-
-            ctx->SetFont(ctx->CreateFont(GetFont(), sync_ ? GREEN_COLOR : ORANGE_COLOR));
-            switch (m_mistuneState)
-            {
-                case TOO_HIGH:
-                    tuneSymbol = ">>>";
-                    
-                    // Make sure symbol doesn't overlap the tuning line
-                    ctx->GetTextExtent(tuneSymbol, &width, &height, &descent, &externalLeading);
-                    x -= 10 + width;
-                    break;
-                case TOO_LOW:
-                    tuneSymbol = "<<<";
-                    x += 10;
-                    break; 
-                default:
-                    break;
-            }
-
-            if (tuneSymbol != "")
-            {
-                ctx->DrawText(tuneSymbol, x, 0);
-            }
-   
-            // red rx tuning line
-            ctx->SetPen(wxPen(RED_COLOR, 3));
-            x = m_rxFreq*freq_hz_to_px;
-            x += PLOT_BORDER + leftOffset_;
-            ctx->StrokeLine(x, 0, x, 2 * verticalBarLength / 3);
+            drawTuningIndicator_(ctx, m_rxFreq, freq_hz_to_px, PLOT_BORDER + leftOffset_);
         }
     }
 }

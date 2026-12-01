@@ -34,6 +34,8 @@
 #include <future>
 #include <atomic>
 
+#include "mistune_state.h"
+
 extern "C" 
 {
     #include "fargan_config.h"
@@ -64,12 +66,6 @@ class RADEReceiveStep;
 class FreeDVInterface
 {
 public:
-    enum MistuneState {
-        TOO_LOW = -1, 
-        UNKNOWN = 0, 
-        TOO_HIGH = 1
-    };
-
     FreeDVInterface();
     virtual ~FreeDVInterface();
     
