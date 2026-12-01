@@ -2167,7 +2167,7 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
               m_panelWaterfall->m_newdata = true;
               m_panelWaterfall->setColor(wxGetApp().appConfiguration.waterfallColor);
               m_panelWaterfall->addOffset(freedvInterface.getCurrentRxModemOffset());
-              m_panelWaterfall->setMistuneState((PlotWaterfall::MistuneState)freedvInterface.getMistuneState());
+              m_panelWaterfall->setMistuneState(freedvInterface.getMistuneState());
               m_panelWaterfall->setSync(syncState ? true : false);
               m_panelWaterfall->Refresh();
           }
@@ -2181,7 +2181,7 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
           m_panelSpectrum->setNumAveraging(wxGetApp().appConfiguration.currentSpectrumAveraging + 1);
           m_panelSpectrum->addOffset(freedvInterface.getCurrentRxModemOffset());
           m_panelSpectrum->setSync(syncState ? true : false);
-          m_panelSpectrum->setMistuneState((PlotSpectrum::MistuneState)freedvInterface.getMistuneState());
+          m_panelSpectrum->setMistuneState(freedvInterface.getMistuneState());
           m_panelSpectrum->m_newdata = true;
           m_panelSpectrum->Refresh();
       }
@@ -2366,7 +2366,11 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
         // When the above is true, capture the callsign and current SNR and add to the PSK Reporter object's outbound list.
         if (!syncState)
         {
+            // The over has ended (or sync was lost): the next decode, even of
+            // the same callsign on the same frequency, is a new report.
             syncedCallsign_.clear();
+            lastReportedCallsign_.clear();
+            lastReportedFrequency_ = 0;
         }
         if (wxGetApp().m_reporters.size() > 0 && wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled)
         {
@@ -2457,8 +2461,9 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                             freqLongLong);
         
                         // (A new callsign, or the same one on another frequency,
-                        // is a new report; the same one again is only passed
-                        // to FreeDV Reporter, to keep the station highlighted
+                        // is a new report, as is the first decode of each over;
+                        // the same one again within an over is only passed to
+                        // FreeDV Reporter, to keep the station highlighted
                         // there. Neither while playing a recording through
                         // ourselves, which would be a false report.)
                         bool newReport = pendingCallsign != lastReportedCallsign_ || freq != lastReportedFrequency_;

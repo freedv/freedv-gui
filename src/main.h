@@ -683,9 +683,11 @@ class MainFrame : public TopFrame
 
         // The callsign last reported to the reporting services, and on what
         // frequency: a decode of the same callsign on the same frequency
-        // isn't reported to them again. Kept here rather than read back from
-        // the "stations heard" controls, which the user can change or clear.
-        // Reset when the modem starts.
+        // isn't reported to them again during the same over (PSK Reporter
+        // gets one report per callsign and frequency per over). Kept here
+        // rather than read back from the "stations heard" controls, which
+        // the user can change or clear. Reset when sync is lost (the over
+        // has ended) and when the modem starts.
         std::string lastReportedCallsign_;
         int64_t lastReportedFrequency_;
 

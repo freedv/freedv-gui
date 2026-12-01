@@ -938,8 +938,11 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
         // audio at all. Running dry after successfully draining what was
         // buffered is the loop's normal, designed exit condition (it happens
         // on effectively every wake cycle) -- that's not starvation. Getting
-        // zero frames of new mic data for the *entire* wake cycle is the
-        // actual anomaly worth counting.
+        // zero frames of new mic data for the *entire* wake cycle, while
+        // less than a frame is waiting, is the actual anomaly worth counting.
+        // (The loop can also stop with mic audio waiting -- the radio's queue
+        // is full, or covering a late mic with silence isn't needed -- and
+        // that isn't starvation either.)
         bool gotAnyMicData = false;
 
         while(!helper->mustStopWork() && (unsigned)cbData->outfifo1->numFree() >= nsam_one_modem_frame) {
@@ -1101,7 +1104,8 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
         // A quiet mic during the deliberate end-of-transmission tail is
         // expected, not starvation -- only count it when we were otherwise
         // expecting a steady stream of mic audio.
-        if (!gotAnyMicData && !endingTx.load(std::memory_order_acquire))
+        if (!gotAnyMicData && cbData->infifo2->numUsed() < nsam_in_48 &&
+            !endingTx.load(std::memory_order_acquire))
         {
             g_infifo2_empty.fetch_add(1, std::memory_order_relaxed);
         }
@@ -1165,7 +1169,9 @@ void TxRxThread::rxProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
     // effectively every wake cycle) -- that's not starvation. Getting zero
     // frames of new RF-in audio for the *entire* wake cycle is the actual
     // anomaly worth counting, since it means the demodulator went hungry
-    // long enough to potentially cost it sync.
+    // long enough to potentially cost it sync -- but only if less than a
+    // frame is waiting: with the output FIFO full, the loop doesn't read at
+    // all, and that's back-pressure, not starvation.
     bool gotAnyRxData = false;
 
     // while we have enough space in the output FIFO ...
@@ -1198,7 +1204,7 @@ void TxRxThread::rxProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
 #endif // defined(ENABLE_PROCESSING_STATS)
     }
 
-    if (!gotAnyRxData)
+    if (!gotAnyRxData && cbData->infifo1->numUsed() < nsam)
     {
         g_infifo1_empty.fetch_add(1, std::memory_order_relaxed);
     }
