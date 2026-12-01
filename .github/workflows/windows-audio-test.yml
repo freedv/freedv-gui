@@ -25,14 +25,6 @@ on:
         required: false
         type: boolean
         default: false
-      loss-threshold:
-        description: >
-          RADE loss threshold to pass to TestFreeDVRadeLoss.ps1 (from
-          rade-loss-baseline). Empty (e.g. that job failed) leaves the script
-          to use its own fallback threshold.
-        required: false
-        type: string
-        default: ''
       mode-to-test:
         description: 'FreeDV mode passed to TestFreeDVFullDuplex.ps1 -ModeToTest'
         required: false
@@ -40,9 +32,10 @@ on:
         default: 'RADEV2'
       loss-baseline:
         description: >
-          Software-only baseline RADE loss (from rade-loss-baseline), used
-          for the RADE verification report. Only needed when sanitizer-mode
-          is false; leave unset otherwise.
+          Software-only baseline RADE loss (from rade-loss-baseline), passed
+          to TestFreeDVRadeLoss.ps1, which allows baseline x 1.10. Empty (e.g.
+          that job failed) leaves the script to use its own fallback baseline.
+          The verification report quotes whichever the test used.
         required: false
         type: string
         default: ''
@@ -164,27 +157,27 @@ jobs:
       continue-on-error: ${{ inputs['sanitizer-mode'] }}
       timeout-minutes: ${{ inputs['sanitizer-mode'] && 15 || 10 }}
       env:
-        LOSS_THRESHOLD: ${{ inputs['loss-threshold'] }}
+        LOSS_BASELINE: ${{ inputs['loss-baseline'] }}
       run: |
-          # (Without a threshold from rade-loss-baseline, -LossThreshold is left
+          # (Without a baseline from rade-loss-baseline, -BaselineLoss is left
           # out, so the script uses its fallback.)
           $thresholdArgs = @{}
-          if ($env:LOSS_THRESHOLD) {
-              $thresholdArgs["LossThreshold"] = $env:LOSS_THRESHOLD
+          if ($env:LOSS_BASELINE) {
+              $thresholdArgs["BaselineLoss"] = $env:LOSS_BASELINE
           } else {
-              Write-Host "No loss threshold from rade-loss-baseline; TestFreeDVRadeLoss.ps1 will use its fallback"
+              Write-Host "No loss baseline from rade-loss-baseline; TestFreeDVRadeLoss.ps1 will use its fallback"
           }
           .\TestFreeDVRadeLoss.ps1 -RadioToComputerDevice "${{env.RADIO_TO_COMPUTER_DEVICE}}" -ComputerToRadioDevice "${{env.COMPUTER_TO_RADIO_DEVICE}}" -MicrophoneToComputerDevice "${{env.MICROPHONE_TO_COMPUTER_DEVICE}}" -ComputerToSpeakerDevice "${{env.COMPUTER_TO_SPEAKER_DEVICE}}" @thresholdArgs *>&1 | Tee-Object -FilePath rade_loss.log
 
     # Assemble the RADE integration verification report from the run above.
-    # Once per OS (x86_64 leg only); the baseline comes from the
-    # rade-loss-baseline job. Only meaningful for the standard build --
+    # Once per OS (x86_64 leg only), with the baseline the test above used
+    # (from its log). Only meaningful for the standard build --
     # sanitizer builds are observational (see the continue-on-error note
     # below), not a fair comparison against the software-only baseline.
     - name: Generate RADE verification report
       shell: pwsh
       working-directory: ${{github.workspace}}\FreeDV-Install-Location\bin
-      if: ${{ !inputs['sanitizer-mode'] && !cancelled() && matrix.arch == 'x86_64' && inputs['loss-baseline'] != '' }}
+      if: ${{ !inputs['sanitizer-mode'] && !cancelled() && matrix.arch == 'x86_64' }}
       continue-on-error: true
       run: |
           .\RadeVerificationReport.ps1 `
@@ -193,7 +186,6 @@ jobs:
             -MicrophoneToComputerDevice "${{env.MICROPHONE_TO_COMPUTER_DEVICE}}" `
             -ComputerToSpeakerDevice "${{env.COMPUTER_TO_SPEAKER_DEVICE}}" `
             -Level1Log rade_loss.log `
-            -BaselineLoss ${{ inputs['loss-baseline'] }} `
             -RepoRoot ${{github.workspace}} `
             -RadeCCommit ${{ inputs['rade-c-commit'] }} `
             -RadaeCommit ${{ inputs['radae-commit'] }} `
@@ -202,7 +194,7 @@ jobs:
 
     - name: Upload RADE verification report
       uses: actions/upload-artifact@v7
-      if: ${{ !inputs['sanitizer-mode'] && !cancelled() && matrix.arch == 'x86_64' && inputs['loss-baseline'] != '' }}
+      if: ${{ !inputs['sanitizer-mode'] && !cancelled() && matrix.arch == 'x86_64' }}
       with:
         name: rade-verification-report-windows
         path: ${{github.workspace}}/rade_verification_report.md

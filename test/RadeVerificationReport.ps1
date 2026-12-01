@@ -51,7 +51,8 @@ param (
 
     [double]
     # Baseline loss figure. When 0 (default) the script tries to compute it with
-    # rade_tx_wav.exe / rade_rx_wav.exe.
+    # rade_tx_wav.exe / rade_rx_wav.exe. With -Level1Log, the baseline that run
+    # printed is reported instead.
     $BaselineLoss = 0,
 
     [string]
@@ -252,6 +253,24 @@ function Measure-BaselineLoss {
 }
 
 $baselineNote = ""
+
+# An existing Level 1 run already chose its baseline (TestFreeDVRadeLoss.ps1
+# prints "RADE loss baseline: <loss> (<where from>)"), and it passed or failed
+# against that baseline x 1.10. Report that one, so the report's threshold is
+# the one the test ran with.
+if (-not $SkipLevel1 -and $Level1Log -and (Test-Path $Level1Log)) {
+    $bm = [regex]::Match((Get-Content -Raw $Level1Log), '(?m)^RADE loss baseline:\s*([0-9]+\.?[0-9]*)\s*\(([^)\r\n]*)\)')
+    if ($bm.Success) {
+        $logBaseline = [double]::Parse($bm.Groups[1].Value, [cultureinfo]::InvariantCulture)
+        if (($BaselineLoss -gt 0) -and ($BaselineLoss -ne $logBaseline)) {
+            Write-Host "WARNING: -BaselineLoss $BaselineLoss, but the Level 1 run used $logBaseline; reporting $logBaseline"
+        }
+        $BaselineLoss = $logBaseline
+        $baselineNote = "The baseline the Level 1 run below used (TestFreeDVRadeLoss.ps1: $($bm.Groups[2].Value))."
+        Write-Host "  Baseline loss: $BaselineLoss (from the Level 1 log: $($bm.Groups[2].Value))"
+    }
+}
+
 if ($BaselineLoss -le 0) {
     Write-Host "Computing baseline loss with rade_tx_wav.exe / rade_rx_wav.exe ..."
     $measured = Measure-BaselineLoss -current $current -radeSrc $radeSrc -RadeCToolsDir $RadeCToolsDir -PythonBinary $PythonBinary
@@ -270,11 +289,9 @@ if ($BaselineLoss -gt 0) {
     $lo  = [math]::Round($BaselineLoss * 0.90, 4)
     $hi  = [math]::Round($BaselineLoss * 1.10, 4)
     $toleranceField  = "baseline $PM $tol  ($lo $MDASH $hi)"
-    $threshold       = $hi
 } else {
     $baselineField   = "_not determined_"
     $toleranceField  = "baseline $PM 10%"
-    $threshold       = 0
 }
 
 # ---------------------------------------------------------------------------
@@ -306,7 +323,7 @@ if (-not $SkipLevel1) {
             ComputerToRadioDevice      = $ComputerToRadioDevice
             PythonBinary               = $PythonBinary
         }
-        if ($threshold -gt 0) { $psArgs["LossThreshold"] = $threshold }
+        if ($BaselineLoss -gt 0) { $psArgs["BaselineLoss"] = $BaselineLoss }
 
         # Tee every stream to the log as it flows, so a terminating "Test failed"
         # thrown by TestFreeDVRadeLoss.ps1 at the end still leaves the loss line on disk.
@@ -338,7 +355,7 @@ if (-not $SkipLevel1) {
         default { $level1Summary = "FAIL" }
     }
 
-    $thrPart = if ($threshold -gt 0) { " -LossThreshold $threshold" } else { "" }
+    $thrPart = if ($BaselineLoss -gt 0) { " -BaselineLoss $BaselineLoss" } else { "" }
     # Single-quoted here-string: backticks and other characters are literal.
     $level1Repro = @'
 {{PARSED}}# From the FreeDV install / build directory (see

@@ -1,18 +1,18 @@
 name: RADE loss baseline
 
 # The software-only RADE loss: all.wav through rade_tx_wav and rade_rx_wav,
-# with no sound cards in between. The RADE tests allow the round trip through
-# FreeDV to lose up to 10% more than this (threshold = baseline x 1.10), and
-# the RADE verification report quotes it. Called by the Linux, macOS and
-# Windows workflows.
+# with no sound cards in between. The RADE loss tests allow the round trip
+# through FreeDV to lose up to 10% more than this (threshold = baseline x 1.10),
+# and the RADE verification report quotes the baseline the test used. Called by
+# the Linux, macOS and Windows workflows, whose test jobs have no rade_c build.
 #
 # rade_c and radae are pinned to commits, so that the threshold only moves
 # when they're deliberately moved forward here. When they are, update the
-# fallback thresholds in test/test_rade_loss.sh and test/TestFreeDVRadeLoss.ps1
-# (used when no baseline is available) to the new threshold.
+# fallback baselines in test/test_rade_loss.sh and test/TestFreeDVRadeLoss.ps1
+# (used when no baseline is available) to the new baseline.
 #
 # The tests don't depend on this job succeeding: without it, they work out
-# the threshold themselves, or use that fallback.
+# the baseline themselves, or use that fallback.
 
 on:
   workflow_call:
@@ -20,9 +20,6 @@ on:
       baseline:
         description: Software-only loss.
         value: ${{ jobs.baseline.outputs.baseline }}
-      threshold:
-        description: The most loss a RADE round trip through FreeDV may have (baseline x 1.10).
-        value: ${{ jobs.baseline.outputs.threshold }}
       rade_c_commit:
         description: The rade_c commit the baseline was computed with.
         value: ${{ jobs.baseline.outputs.rade_c_commit }}
@@ -43,7 +40,6 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       baseline: ${{ steps.baseline.outputs.baseline }}
-      threshold: ${{ steps.baseline.outputs.threshold }}
       rade_c_commit: ${{ steps.baseline.outputs.rade_c_commit }}
       radae_commit: ${{ steps.baseline.outputs.radae_commit }}
 
@@ -116,6 +112,5 @@ jobs:
           THRESHOLD=$(awk -v b="$BASELINE_LOSS" 'BEGIN { if (b + 0 <= 0) exit 1; printf "%.4f\n", b * 1.10 }')
           echo "Software-only baseline loss: $BASELINE_LOSS -> threshold (x1.10): $THRESHOLD"
           echo "baseline=$BASELINE_LOSS" >> "$GITHUB_OUTPUT"
-          echo "threshold=$THRESHOLD" >> "$GITHUB_OUTPUT"
           echo "rade_c_commit=$RADE_C_COMMIT" >> "$GITHUB_OUTPUT"
           echo "radae_commit=$RADAE_COMMIT" >> "$GITHUB_OUTPUT"

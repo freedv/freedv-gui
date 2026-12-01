@@ -493,10 +493,10 @@ jobs:
   # rade_tx_wav / rade_rx_wav are excluded from the Windows build in the rade_c
   # fork (if(NOT WIN32) in src/CMakeLists.txt), so the RADE loss threshold can't be
   # derived on the Windows runners. Compute the software-only baseline here on Linux
-  # and hand the resulting threshold to the Windows RADE loss test. See
+  # and hand the resulting baseline to the Windows RADE loss test. See
   # https://github.com/drowe67/radae/blob/dr-tx-bpf/doc/verification/verification_procedure.md
   # (See rade-loss-baseline.yml. Without it, TestFreeDVRadeLoss.ps1 uses its
-  # fallback threshold.)
+  # fallback baseline.)
   rade-loss-baseline:
     needs: [scope]
     if: ${{ needs.scope.outputs.tier != 'none' }}
@@ -716,7 +716,6 @@ jobs:
       matrix-json: >-
         ${{ needs.scope.outputs.tier == 'full' && '[{"runner": "windows-2022", "arch": "x86_64"}, {"runner": "windows-11-arm", "arch": "aarch64"}]' || '[{"runner": "windows-2022", "arch": "x86_64"}]' }}
       mode-to-test: RADEV2
-      loss-threshold: ${{ needs.rade-loss-baseline.outputs.threshold }}
       loss-baseline: ${{ needs.rade-loss-baseline.outputs.baseline }}
       rade-c-commit: ${{ needs.rade-loss-baseline.outputs.rade_c_commit }}
       radae-commit: ${{ needs.rade-loss-baseline.outputs.radae_commit }}
@@ -742,4 +741,4 @@ jobs:
         ]
       sanitizer-mode: true
       mode-to-test: RADEV2
-      loss-threshold: ${{ needs.rade-loss-baseline.outputs.threshold }}
+      loss-baseline: ${{ needs.rade-loss-baseline.outputs.baseline }}

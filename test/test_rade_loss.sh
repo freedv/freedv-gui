@@ -53,6 +53,11 @@ else
 fi
 mv $(pwd)/$FREEDV_CONF_FILE.tmp $(pwd)/$FREEDV_CONF_FILE
 
+# Nothing from an earlier run in this folder may stand in for this one's: with
+# an old rxfeatures.f32 left behind, an RX run that wrote nothing would still be
+# measured (against the old file) and could print PASS.
+rm -f tx_in.wav test.wav test_stripped.wav txfeatures.f32 rxfeatures.f32
+
 # Resample test file to 48 kHz. Needed for CI environment to reduce CPU usage.
 if [ ! -d "$(pwd)/rade_src" ]; then
     git clone -b main https://github.com/drowe67/radae.git rade_src
@@ -109,9 +114,14 @@ sox test_stripped.wav test.wav silence 1 0.1 1% reverse
 # rade_c build under test, measure the feature loss with loss.py, and require the
 # hardware round trip to stay within +10% of that baseline. This keeps the test
 # tracking the model/build actually being exercised rather than a stale constant.
-# (The fallback is the threshold from the commits .github/workflows/rade-loss-baseline.yml
-# pins: baseline loss 0.113 x 1.10. Keep the two in step.)
-FALLBACK_LOSS_THRESHOLD=0.1243
+# RADE_BASELINE_LOSS supplies the baseline instead (CI passes the one
+# .github/workflows/rade-loss-baseline.yml computes, as the test jobs there have
+# no rade_c build). The fallback is that workflow's baseline for the commits it
+# pins; keep the two in step.
+#
+# Both figures are printed ("RADE loss baseline:" / "RADE loss threshold:"), so
+# that rade_verification_report.sh can report the ones this run actually used.
+FALLBACK_BASELINE_LOSS=0.113
 LOSS_TOLERANCE=1.10
 
 # Locate rade_tx_wav / rade_rx_wav from the rade_c build. Overridable via
@@ -133,9 +143,9 @@ if [ -z "$RADE_C_TOOLS_DIR" ] || [ ! -x "$RADE_C_TOOLS_DIR/rade_tx_wav" ]; then
     fi
 fi
 
-# Run all.wav through the rade_c software-only TX/RX path and print baseline * tolerance.
+# Run all.wav through the rade_c software-only TX/RX path and print its loss (the baseline).
 # Runs in a subshell so the library-path exports don't leak into the FreeDV runs below.
-compute_loss_threshold () (
+compute_baseline_loss () (
     all_wav="$(pwd)/rade_src/wav/all.wav"
     tx_wav="$RADE_C_TOOLS_DIR/rade_tx_wav"
     rx_wav="$RADE_C_TOOLS_DIR/rade_rx_wav"
@@ -167,27 +177,32 @@ compute_loss_threshold () (
     echo "software-only baseline: $baseline_output" >&2
 
     baseline_loss=$(printf '%s\n' "$baseline_output" | sed -n 's/.*loss: *\([0-9][0-9.]*\).*/\1/p' | head -1)
-    [ -n "$baseline_loss" ] || return 1
-
-    awk -v b="$baseline_loss" -v t="$LOSS_TOLERANCE" \
-        'BEGIN { if (b + 0 <= 0) exit 1; printf "%.4f\n", b * t }'
+    awk -v b="$baseline_loss" 'BEGIN { exit !(b + 0 > 0) }' || return 1
+    echo "$baseline_loss"
 )
 
-if [ -n "$RADE_LOSS_THRESHOLD" ]; then
-    # Precomputed by the caller (e.g. CI runners that can't build the wav tools).
-    LOSS_THRESHOLD=$RADE_LOSS_THRESHOLD
-    echo "RADE loss threshold: $LOSS_THRESHOLD (supplied via RADE_LOSS_THRESHOLD)"
+if [ -n "$RADE_BASELINE_LOSS" ]; then
+    BASELINE_LOSS=$RADE_BASELINE_LOSS
+    BASELINE_SOURCE="supplied via RADE_BASELINE_LOSS"
 else
-    LOSS_THRESHOLD=$(compute_loss_threshold)
-    if [ -z "$LOSS_THRESHOLD" ]; then
-        echo "WARNING: could not compute RADE loss baseline from rade_tx_wav/rade_rx_wav; using fallback threshold $FALLBACK_LOSS_THRESHOLD" >&2
-        LOSS_THRESHOLD=$FALLBACK_LOSS_THRESHOLD
+    BASELINE_LOSS=$(compute_baseline_loss)
+    BASELINE_SOURCE="rade_tx_wav/rade_rx_wav in $RADE_C_TOOLS_DIR"
+    if [ -z "$BASELINE_LOSS" ]; then
+        echo "WARNING: could not compute RADE loss baseline from rade_tx_wav/rade_rx_wav; using fallback baseline $FALLBACK_BASELINE_LOSS" >&2
+        BASELINE_LOSS=$FALLBACK_BASELINE_LOSS
+        BASELINE_SOURCE="fallback"
     fi
-    echo "RADE loss threshold: $LOSS_THRESHOLD (software-only baseline x $LOSS_TOLERANCE)"
 fi
+LOSS_THRESHOLD=$(awk -v b="$BASELINE_LOSS" -v t="$LOSS_TOLERANCE" \
+    'BEGIN { if (b + 0 <= 0) exit 1; printf "%.4f\n", b * t }') \
+    || { echo "RADE loss baseline '$BASELINE_LOSS' is not a positive number" >&2; exit 1; }
+echo "RADE loss baseline: $BASELINE_LOSS ($BASELINE_SOURCE)"
+echo "RADE loss threshold: $LOSS_THRESHOLD (baseline x $LOSS_TOLERANCE)"
 
 run_rade_loss_attempt () {
     local playback_file="$1"
+
+    rm -f rxfeatures.f32
 
     # Tee via process substitution: FreeDV log visible in CI, $! still FreeDV's PID.
     $FREEDV_BINARY -f $(pwd)/$FREEDV_CONF_FILE -ut rx -utmode RADEV2 -txtime 70 -rxfeaturefile $(pwd)/rxfeatures.f32 > >(tee tmp.log) 2>&1 &

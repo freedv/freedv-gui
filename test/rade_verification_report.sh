@@ -40,6 +40,8 @@
 #   PYTHON_BINARY                          python with torch + matplotlib (default python3)
 #   RADE_C_TOOLS_DIR                       dir containing rade_tx_wav / rade_rx_wav
 #   RADE_BASELINE_LOSS                     use this baseline instead of running the wav tools
+#                                          (with RADE_LEVEL1_LOG, the baseline that run printed
+#                                          is reported instead)
 #   RADE_LEVEL1_LOG                        parse Level 1 from this existing test_rade_loss.sh
 #                                          log instead of running the loopback again
 #   RADE_REPO_ROOT                         FreeDV source tree (for the version / git hash);
@@ -60,7 +62,7 @@ while getopts ":o:C:h" opt; do
     case "$opt" in
         o) OUTPUT="$OPTARG" ;;
         C) WORKDIR="$OPTARG" ;;
-        h) sed -n '2,44p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        h) sed -n '2,46p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         \?) echo "unknown option: -$OPTARG" >&2; exit 2 ;;
         :) echo "option -$OPTARG requires an argument" >&2; exit 2 ;;
     esac
@@ -84,6 +86,26 @@ OPERATING_SYSTEM="$(uname -s)"
 
 echo "RADE verification report -> $OUTPUT"
 echo "Working directory: $WORKDIR"
+
+# ---------------------------------------------------------------------------
+# An existing Level 1 run already chose its baseline (test_rade_loss.sh prints
+# "RADE loss baseline: <loss> (<where from>)"), and it passed or failed against
+# that baseline x 1.10. Report that one, so the report's threshold is the one
+# the test ran with.
+# ---------------------------------------------------------------------------
+BASELINE_FROM_LOG=""
+if [ "$RADE_SKIP_LEVEL1" != "1" ] && [ -n "$RADE_LEVEL1_LOG" ] && [ -f "$RADE_LEVEL1_LOG" ]; then
+    LOG_BASELINE_LINE=$(grep -m1 '^RADE loss baseline: ' "$RADE_LEVEL1_LOG")
+    LOG_BASELINE=$(printf '%s\n' "$LOG_BASELINE_LINE" | sed -n 's/^RADE loss baseline: *\([0-9][0-9.]*\).*/\1/p')
+    if [ -n "$LOG_BASELINE" ]; then
+        if [ -n "$RADE_BASELINE_LOSS" ] && [ "$RADE_BASELINE_LOSS" != "$LOG_BASELINE" ]; then
+            echo "WARNING: RADE_BASELINE_LOSS=$RADE_BASELINE_LOSS, but the Level 1 run used $LOG_BASELINE; reporting $LOG_BASELINE" >&2
+        fi
+        RADE_BASELINE_LOSS="$LOG_BASELINE"
+        BASELINE_FROM_LOG=$(printf '%s\n' "$LOG_BASELINE_LINE" | sed -n 's/^RADE loss baseline: *[0-9][0-9.]* *(\(.*\))$/\1/p')
+        BASELINE_FROM_LOG="${BASELINE_FROM_LOG:-unknown}"
+    fi
+fi
 
 # ---------------------------------------------------------------------------
 # Locate rade_tx_wav / rade_rx_wav and the rade_c source (same discovery as
@@ -207,7 +229,11 @@ compute_baseline_loss () (
 
 BASELINE_LOSS=""
 BASELINE_NOTE=""
-if [ -n "$RADE_BASELINE_LOSS" ]; then
+if [ -n "$BASELINE_FROM_LOG" ]; then
+    BASELINE_LOSS="$RADE_BASELINE_LOSS"
+    BASELINE_NOTE="The baseline the Level 1 run below used (test_rade_loss.sh: $BASELINE_FROM_LOG)."
+    echo "  Baseline loss: $BASELINE_LOSS (from the Level 1 log: $BASELINE_FROM_LOG)"
+elif [ -n "$RADE_BASELINE_LOSS" ]; then
     BASELINE_LOSS="$RADE_BASELINE_LOSS"
     BASELINE_NOTE="Supplied via RADE_BASELINE_LOSS."
     echo "  Baseline loss: $BASELINE_LOSS (supplied)"
@@ -266,8 +292,8 @@ if [ "$RADE_SKIP_LEVEL1" != "1" ]; then
         LEVEL1_SOURCE="existing"
     else
         echo "Running Level 1 software loopback via test/test_rade_loss.sh ..."
-        if [ -n "$THRESHOLD" ]; then
-            RADE_LOSS_THRESHOLD="$THRESHOLD" PYTHON_BINARY="$PYTHON_BINARY" \
+        if [ -n "$BASELINE_LOSS" ]; then
+            RADE_BASELINE_LOSS="$BASELINE_LOSS" PYTHON_BINARY="$PYTHON_BINARY" \
                 bash "$SCRIPTPATH/test_rade_loss.sh" >"$LEVEL1_LOG" 2>&1
         else
             PYTHON_BINARY="$PYTHON_BINARY" \
@@ -309,7 +335,7 @@ FREEDV_RADIO_TO_COMPUTER_DEVICE=<device> \\
 FREEDV_COMPUTER_TO_RADIO_DEVICE=<device> \\
 FREEDV_MICROPHONE_TO_COMPUTER_DEVICE=<device> \\
 FREEDV_COMPUTER_TO_SPEAKER_DEVICE=<device> \\
-${THRESHOLD:+RADE_LOSS_THRESHOLD=$THRESHOLD }test/test_rade_loss.sh
+${BASELINE_LOSS:+RADE_BASELINE_LOSS=$BASELINE_LOSS }test/test_rade_loss.sh
 
 # loss.py invocation performed inside test_rade_loss.sh:
 python3 rade_src/loss.py txfeatures.f32 rxfeatures.f32 \\
