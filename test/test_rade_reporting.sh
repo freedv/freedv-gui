@@ -84,11 +84,7 @@ if [ ! -d $(pwd)/rade_src ]; then
 fi
 
 # Start FreeDV in test mode to record TX
-if [ "$1" == "mpp" ]; then
-    TX_ARGS="-txtime 30 -txattempts 1 "
-else
-    TX_ARGS="-txtime 30 -txattempts 1 "
-fi
+TX_ARGS="-txtime 30 -txattempts 1 "
 # Tee via process substitution (not a plain pipe) so the FreeDV log shows up in
 # CI output while $! stays FreeDV's PID -> FREEDV_EXIT_CODE below is FreeDV's, not tee's.
 $FREEDV_BINARY -f $(pwd)/$FREEDV_CONF_FILE -ut tx -utmode RADEV2 -txfile $(pwd)/rade_src/wav/all.wav $TX_ARGS > >(tee tmp.log) 2>&1 &

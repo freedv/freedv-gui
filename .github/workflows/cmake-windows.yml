@@ -491,12 +491,11 @@ jobs:
         path: ${{github.workspace}}\gui_test_logs
 
   # rade_tx_wav / rade_rx_wav are excluded from the Windows build in the rade_c
-  # fork (if(NOT WIN32) in src/CMakeLists.txt), so the RADE loss threshold can't be
+  # fork (if(NOT WIN32) in src/CMakeLists.txt), so the RADE loss baseline can't be
   # derived on the Windows runners. Compute the software-only baseline here on Linux
   # and hand the resulting baseline to the Windows RADE loss test. See
   # https://github.com/drowe67/radae/blob/dr-tx-bpf/doc/verification/verification_procedure.md
-  # (See rade-loss-baseline.yml. Without it, TestFreeDVRadeLoss.ps1 uses its
-  # fallback baseline.)
+  # (See rade-loss-baseline.yml. Without it, TestFreeDVRadeLoss.ps1 fails.)
   rade-loss-baseline:
     needs: [scope]
     if: ${{ needs.scope.outputs.tier != 'none' }}

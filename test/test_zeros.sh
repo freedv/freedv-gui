@@ -40,11 +40,13 @@ if [ "$FREEDV_TEST" == "txrx" ]; then
     if [ ! -d "$(pwd)/rade_src" ]; then
         git clone -b main https://github.com/drowe67/radae.git rade_src
     fi
+    # all.wav twice over, on purpose: it's ~50 s of speech, and the full duplex
+    # run needs audio for its whole length (the sine wave this replaced was 120 s).
     sox $(pwd)/rade_src/wav/all.wav $(pwd)/rade_src/wav/all.wav -r 48000 $(pwd)/tx_in.wav
 
     # Play input audio
     if [ "$OPERATING_SYSTEM" == "Linux" ]; then
-	paplay -d "$FREEDV_MICROPHONE_TO_COMPUTER_DEVICE" $(pwd)/tx_in.wav &
+        paplay -d "$FREEDV_MICROPHONE_TO_COMPUTER_DEVICE" $(pwd)/tx_in.wav &
     else
         sox -q --buffer 32768 $(pwd)/tx_in.wav -t $SOX_DRIVER "$FREEDV_MICROPHONE_TO_COMPUTER_DEVICE" &
     fi
@@ -94,7 +96,7 @@ if [ "$FREEDV_TEST" == "tx" ]; then
 fi
 
 # Start FreeDV in test mode
-$FREEDV_BINARY -f $(pwd)/$FREEDV_CONF_FILE -ut $FREEDV_TEST -utmode $FREEDV_MODE >tmp.log 2>&1 & #| tee tmp.log
+$FREEDV_BINARY -f $(pwd)/$FREEDV_CONF_FILE -ut $FREEDV_TEST -utmode $FREEDV_MODE >tmp.log 2>&1 &
 
 FDV_PID=$!
 

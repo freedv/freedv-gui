@@ -29,7 +29,7 @@
 #include <wx/image.h>
 #include <wx/dcbuffer.h>
 
-#include "../../mistune_state.h"
+#include "mistune_state.h"
 
 #define MAX_ZOOM            7
 #define MAX_BMP_X           (400 * MAX_ZOOM)

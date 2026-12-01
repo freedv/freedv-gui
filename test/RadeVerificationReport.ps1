@@ -256,8 +256,8 @@ $baselineNote = ""
 
 # An existing Level 1 run already chose its baseline (TestFreeDVRadeLoss.ps1
 # prints "RADE loss baseline: <loss> (<where from>)"), and it passed or failed
-# against that baseline x 1.10. Report that one, so the report's threshold is
-# the one the test ran with.
+# on coming within 10% of that baseline either way. Report that one, so the
+# report's bounds are the ones the test ran with.
 if (-not $SkipLevel1 -and $Level1Log -and (Test-Path $Level1Log)) {
     $bm = [regex]::Match((Get-Content -Raw $Level1Log), '(?m)^RADE loss baseline:\s*([0-9]+\.?[0-9]*)\s*\(([^)\r\n]*)\)')
     if ($bm.Success) {

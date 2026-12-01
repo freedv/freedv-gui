@@ -89,9 +89,9 @@ echo "Working directory: $WORKDIR"
 
 # ---------------------------------------------------------------------------
 # An existing Level 1 run already chose its baseline (test_rade_loss.sh prints
-# "RADE loss baseline: <loss> (<where from>)"), and it passed or failed against
-# that baseline x 1.10. Report that one, so the report's threshold is the one
-# the test ran with.
+# "RADE loss baseline: <loss> (<where from>)"), and it passed or failed on
+# coming within 10% of that baseline either way. Report that one, so the
+# report's bounds are the ones the test ran with.
 # ---------------------------------------------------------------------------
 BASELINE_FROM_LOG=""
 if [ "$RADE_SKIP_LEVEL1" != "1" ] && [ -n "$RADE_LEVEL1_LOG" ] && [ -f "$RADE_LEVEL1_LOG" ]; then
@@ -259,12 +259,10 @@ fi
 
 BASELINE_FIELD="_not determined_"
 TOLERANCE_FIELD="baseline ± 10%"
-THRESHOLD=""
 if [ -n "$BASELINE_LOSS" ]; then
     TOL=$(awk -v b="$BASELINE_LOSS" 'BEGIN { printf "%.4f", b * 0.10 }')
     LO=$(awk  -v b="$BASELINE_LOSS" 'BEGIN { printf "%.4f", b * 0.90 }')
     HI=$(awk  -v b="$BASELINE_LOSS" 'BEGIN { printf "%.4f", b * 1.10 }')
-    THRESHOLD="$HI"
     BASELINE_FIELD="$BASELINE_LOSS"
     TOLERANCE_FIELD="baseline ± $TOL  ($LO – $HI)"
 fi

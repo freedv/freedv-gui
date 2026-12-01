@@ -1,18 +1,16 @@
 name: RADE loss baseline
 
 # The software-only RADE loss: all.wav through rade_tx_wav and rade_rx_wav,
-# with no sound cards in between. The RADE loss tests allow the round trip
-# through FreeDV to lose up to 10% more than this (threshold = baseline x 1.10),
-# and the RADE verification report quotes the baseline the test used. Called by
-# the Linux, macOS and Windows workflows, whose test jobs have no rade_c build.
+# with no sound cards in between. The RADE loss tests require the round trip
+# through FreeDV to come within 10% of this either way, and the RADE
+# verification report quotes the baseline the test used. Called by the Linux,
+# macOS and Windows workflows, whose test jobs have no rade_c build.
 #
-# rade_c and radae are pinned to commits, so that the threshold only moves
-# when they're deliberately moved forward here. When they are, update the
-# fallback baselines in test/test_rade_loss.sh and test/TestFreeDVRadeLoss.ps1
-# (used when no baseline is available) to the new baseline.
+# rade_c and radae are pinned to commits, so that the bounds only move when
+# they're deliberately moved forward here.
 #
-# The tests don't depend on this job succeeding: without it, they work out
-# the baseline themselves, or use that fallback.
+# Without this job's baseline, the RADE loss tests fail (unless they find a
+# rade_c build to work it out with themselves); the other tests still run.
 
 on:
   workflow_call:
@@ -108,9 +106,9 @@ jobs:
               baseline_txfeatures.f32 baseline_rxfeatures.f32 --clip_start 100 --clip_end 300)
           echo "$BASELINE_OUTPUT"
           BASELINE_LOSS=$(printf '%s\n' "$BASELINE_OUTPUT" | sed -n 's/.*loss: *\([0-9][0-9.]*\).*/\1/p' | head -1)
-          # Verification procedure: allow the round trip to be within +10% of baseline.
-          THRESHOLD=$(awk -v b="$BASELINE_LOSS" 'BEGIN { if (b + 0 <= 0) exit 1; printf "%.4f\n", b * 1.10 }')
-          echo "Software-only baseline loss: $BASELINE_LOSS -> threshold (x1.10): $THRESHOLD"
+          # Verification procedure: the round trip must come within 10% of baseline either way.
+          BOUNDS=$(awk -v b="$BASELINE_LOSS" 'BEGIN { if (b + 0 <= 0) exit 1; printf "%.4f to %.4f\n", b * 0.90, b * 1.10 }')
+          echo "Software-only baseline loss: $BASELINE_LOSS -> bounds (+/- 10%): $BOUNDS"
           echo "baseline=$BASELINE_LOSS" >> "$GITHUB_OUTPUT"
           echo "rade_c_commit=$RADE_C_COMMIT" >> "$GITHUB_OUTPUT"
           echo "radae_commit=$RADAE_COMMIT" >> "$GITHUB_OUTPUT"

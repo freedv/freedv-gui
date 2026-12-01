@@ -290,7 +290,7 @@ jobs:
   # Software-only RADE feature-loss baseline for the RADE loss test and the
   # verification report, per the RADE integration verification procedure. The
   # test jobs have no rade_c build to compute it with themselves.
-  # (See rade-loss-baseline.yml. The tests below don't need it to succeed.)
+  # (See rade-loss-baseline.yml. Without it, the RADE loss test fails.)
   # Only the full tier runs the tests that use it.
   rade-loss-baseline:
     needs: [scope]
@@ -376,7 +376,7 @@ jobs:
 
     runs-on: ${{ matrix.os }}
     needs: [build-appimage, rade-loss-baseline, scope]
-    # (Without the baseline, the RADE loss test uses its fallback, so the tests still run.)
+    # (Without the baseline, the RADE loss test fails, but the other tests still run.)
     if: ${{ !cancelled() && needs.build-appimage.result == 'success' && needs.scope.outputs.tier == 'full' }}
     steps:
     - uses: actions/checkout@v6

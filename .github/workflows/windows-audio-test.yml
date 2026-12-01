@@ -33,9 +33,10 @@ on:
       loss-baseline:
         description: >
           Software-only baseline RADE loss (from rade-loss-baseline), passed
-          to TestFreeDVRadeLoss.ps1, which allows baseline x 1.10. Empty (e.g.
-          that job failed) leaves the script to use its own fallback baseline.
-          The verification report quotes whichever the test used.
+          to TestFreeDVRadeLoss.ps1, which allows baseline +/- 10%. Empty (e.g.
+          that job failed) fails the test, as Windows has no rade_c tools to
+          compute one with. The verification report quotes the baseline the
+          test used.
         required: false
         type: string
         default: ''
@@ -160,12 +161,12 @@ jobs:
         LOSS_BASELINE: ${{ inputs['loss-baseline'] }}
       run: |
           # (Without a baseline from rade-loss-baseline, -BaselineLoss is left
-          # out, so the script uses its fallback.)
+          # out, and the test fails unless it can compute one itself.)
           $thresholdArgs = @{}
           if ($env:LOSS_BASELINE) {
               $thresholdArgs["BaselineLoss"] = $env:LOSS_BASELINE
           } else {
-              Write-Host "No loss baseline from rade-loss-baseline; TestFreeDVRadeLoss.ps1 will use its fallback"
+              Write-Host "No loss baseline from rade-loss-baseline; TestFreeDVRadeLoss.ps1 will fail unless it can compute one"
           }
           .\TestFreeDVRadeLoss.ps1 -RadioToComputerDevice "${{env.RADIO_TO_COMPUTER_DEVICE}}" -ComputerToRadioDevice "${{env.COMPUTER_TO_RADIO_DEVICE}}" -MicrophoneToComputerDevice "${{env.MICROPHONE_TO_COMPUTER_DEVICE}}" -ComputerToSpeakerDevice "${{env.COMPUTER_TO_SPEAKER_DEVICE}}" @thresholdArgs *>&1 | Tee-Object -FilePath rade_loss.log
 
