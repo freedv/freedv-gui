@@ -2642,22 +2642,24 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::execQueuedAction_()
 {
     // This ensures that we handle server events in the order they're received.
     std::unique_lock<std::mutex> lk(fnQueueMtx_, std::defer_lock_t());
-    lk.lock();
-    auto size = fnQueue_.size();
-    lk.unlock();
 
-    while(size > 0)
+    while(true)
     {
+        // Take the entry off the queue before running it. A handler can pump
+        // the event loop (a modal dialog, a Yield), and the nested turn runs
+        // the rest of this queue; leaving the moved-from entry in the queue
+        // for it to pick up means calling an empty std::function.
         lk.lock();
-        auto handler = std::move(fnQueue_[0]);
+        if (fnQueue_.empty())
+        {
+            lk.unlock();
+            break;
+        }
+        auto handler = std::move(fnQueue_.front());
+        fnQueue_.pop_front();
         lk.unlock();
 
         handler.fn(handler);
-
-        lk.lock();
-        fnQueue_.pop_front();
-        size = fnQueue_.size();
-        lk.unlock();
     }
 }
 
