@@ -461,6 +461,30 @@ bool unknownRigsAreReported()
         HamlibRigController::RigIndexToName(numRadios + 1000) == "";
 }
 
+// The index accessors take an unsigned int, so RigNameToIndex()'s "not found"
+// (-1, which is also what /Hamlib/RigName is read from an old configuration
+// with) becomes an enormous index rather than a rejected one. RigIndexToName()
+// already turns that into "no such radio"; the baud rate accessors went straight to
+// RigList_[rigIndex], reading past the end of the list and then dereferencing
+// whatever came back.
+bool rigIndexesOutsideTheListAreRejected()
+{
+    unsigned int firstPastEnd = HamlibRigController::GetNumberSupportedRadios();
+    unsigned int wrappedNotFound = (unsigned int)-1;
+
+    bool ok = true;
+    for (unsigned int index : {firstPastEnd, wrappedNotFound})
+    {
+        if (HamlibRigController::GetMinimumSerialBaudRate(index) != 0 ||
+            HamlibRigController::GetMaximumSerialBaudRate(index) != 0)
+        {
+            std::cout << "[index " << index << " was accepted] ";
+            ok = false;
+        }
+    }
+    return ok;
+}
+
 bool baudRateRangesAreSane()
 {
     int numRadios = HamlibRigController::GetNumberSupportedRadios();
@@ -1541,6 +1565,7 @@ int main()
     executeTestCase("rigNamesMapBackToThemselves", rigNamesMapBackToThemselves);
     executeTestCase("rigNameLookupIgnoresTrailingWhitespace", rigNameLookupIgnoresTrailingWhitespace);
     executeTestCase("unknownRigsAreReported", unknownRigsAreReported);
+    executeTestCase("rigIndexesOutsideTheListAreRejected", rigIndexesOutsideTheListAreRejected);
     executeTestCase("baudRateRangesAreSane", baudRateRangesAreSane);
     executeTestCase("canBeConstructedFromRigIndex", canBeConstructedFromRigIndex);
     executeTestCase("connectsAndReportsCurrentFrequency", connectsAndReportsCurrentFrequency);
