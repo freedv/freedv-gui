@@ -24,6 +24,7 @@
 #include <climits>
 #include "dlg_options.h"
 #include "../util/NumberEntry.h"
+#include "../util/CallsignEntry.h"
 #include "../util/GridSquareEntry.h"
 
 extern FreeDVInterface freedvInterface;
@@ -167,8 +168,12 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     wxStaticText* labelPskCallsign = new wxStaticText(sbReporting, wxID_ANY, wxT("Callsign:"), wxDefaultPosition, wxDefaultSize, 0);
     sbSizerReportingGeneral->Add(labelPskCallsign, 0,  static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
-    m_txt_callsign = new wxTextCtrl(sbReporting, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(180,-1), 0, wxTextValidator(wxFILTER_ALPHANUMERIC));
+    m_txt_callsign = new wxTextCtrl(sbReporting, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(180,-1), 0, CallsignValidator());
     sbSizerReportingGeneral->Add(m_txt_callsign, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    m_txt_callsign->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
+        ShowCallsignValidity(m_txt_callsign);
+        event.Skip();
+    });
     
     wxStaticText* labelPskGridSquare = new wxStaticText(sbReporting, wxID_ANY, wxT("Grid Square/Locator:"), wxDefaultPosition, wxDefaultSize, 0);
     sbSizerReportingGeneral->Add(labelPskGridSquare, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
@@ -1343,7 +1348,13 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
 
         // General reporting config
         wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled = m_ckboxReportingEnable->GetValue();
-        wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign = m_txt_callsign->GetValue();
+        // (FreeDV Reporter's server refuses a callsign that isn't in the usual
+        // format, and FreeDV then can't report at all. So one like that isn't
+        // saved, and the callsign FreeDV already had is used. The box shows in
+        // red when this is about to happen.)
+        wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign =
+            Callsign::AcceptedValue(m_txt_callsign->GetValue(),
+                                    wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign);
         // (What's typed here is used as it stands for the distances and
         // headings FreeDV Reporter shows, and nothing else checks it: the
         // main window only asks whether there's one at all before reporting

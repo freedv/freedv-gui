@@ -1,0 +1,59 @@
+//==========================================================================
+// Name:            CallsignEntry.h
+// Purpose:         The dialogs' callsign boxes: what can be typed, and
+//                  whether what's there will be saved.
+//
+// License:
+//
+//  This program is free software; you can redistribute it and/or modify
+//  it under the terms of the GNU General Public License version 2.1,
+//  as published by the Free Software Foundation.  This program is
+//  distributed in the hope that it will be useful, but WITHOUT ANY
+//  WARRANTY; without even the implied warranty of MERCHANTABILITY or
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+//  for more details.
+//
+//  You should have received a copy of the GNU General Public License
+//  along with this program; if not, see <http://www.gnu.org/licenses/>.
+//
+//==========================================================================
+
+#ifndef CALLSIGN_ENTRY_H
+#define CALLSIGN_ENTRY_H
+
+#include <wx/colour.h>
+#include <wx/string.h>
+#include <wx/textctrl.h>
+#include <wx/valtext.h>
+
+#include "Callsign.h"
+
+// Lets only what a callsign can contain be typed or pasted into the box.
+// (wxFILTER_ALPHANUMERIC follows the locale, so it let in accented and
+// non-Latin letters and digits, which no callsign has.)
+inline wxTextValidator CallsignValidator()
+{
+    wxTextValidator validator(wxFILTER_INCLUDE_CHAR_LIST);
+    validator.SetCharIncludes(Callsign::ALLOWED_CHARACTERS);
+    return validator;
+}
+
+inline void ShowCallsignValidity(wxTextCtrl* callsignCtrl)
+{
+    bool valid = Callsign::IsAcceptable(callsignCtrl->GetValue());
+    callsignCtrl->SetForegroundColour(valid ? wxNullColour : *wxRED);
+    if (valid)
+    {
+        callsignCtrl->UnsetToolTip();
+    }
+    else
+    {
+        callsignCtrl->SetToolTip(
+            wxT("Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur radio callsign "
+                "has a digit after its first one to three characters and ends in a letter, optionally "
+                "followed by /P or similar (e.g. W1AW, 2E0ABC or VE3/K1ABC)."));
+    }
+    callsignCtrl->Refresh();
+}
+
+#endif // CALLSIGN_ENTRY_H

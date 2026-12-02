@@ -720,6 +720,7 @@ class MainFrame : public TopFrame
             std::string message;
         };
 
+        void onReportingRefused_(std::string reason);
         void onQsyRequest_(std::string callsign, uint64_t freqHz, std::string message);
         void onQsyRequestUIThread_(QsyRequestArgs* args);
         

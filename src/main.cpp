@@ -62,6 +62,7 @@
 #include "gui/dialogs/dlg_filter.h"
 #include "gui/dialogs/dlg_easy_setup.h"
 #include "gui/dialogs/freedv_reporter.h"
+#include "gui/util/Callsign.h"
 #include "gui/util/WindowPlacement.h"
 #include "gui/util/WindowPositionRestore.h"
 #include "gui/util/TabLayoutSerializer.h"
@@ -1409,7 +1410,9 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, _("FreeDV ")
     DECIBEL_STR("dB"),
     CURRENT_TIME_FORMAT_STR("%s %s"),
     SNR_FORMAT_STR_NO_DB("%0.1f"),
-    CALLSIGN_FORMAT_RGX("(([A-Za-z0-9]+/)?[A-Za-z0-9]{1,3}[0-9][A-Za-z0-9]*[A-Za-z](/[A-Za-z0-9]+)?)"),
+    // The whole received text has to be the callsign: unanchored, the first
+    // callsign-like part of it matched, so "109HA2376" was reported as "109HA".
+    CALLSIGN_FORMAT_RGX(wxString("^") + Callsign::FORMAT + "$"),
     BITS_FMT("Bits: %d"),
     ERRS_FMT("Errs: %d"),
     BER_FMT("BER: %4.3f"),
@@ -4431,6 +4434,10 @@ void MainFrame::initializeFreeDVReporter_()
     
     // Set up QSY request handler
     wxGetApp().m_sharedReporterObject->setOnQSYRequestFn(std::bind(&MainFrame::onQsyRequest_, this, _1, _2, _3));
+
+    // The server refusing to let us report (it doesn't accept the callsign)
+    // otherwise only shows as an empty FreeDV Reporter window.
+    wxGetApp().m_sharedReporterObject->setReportingRefusedFn(std::bind(&MainFrame::onReportingRefused_, this, _1));
     
     auto txStatus = g_tx.load(std::memory_order_acquire);
     if (!freedvInterface.isRunning())
@@ -4443,6 +4450,26 @@ void MainFrame::initializeFreeDVReporter_()
         wxGetApp().m_sharedReporterObject->freqChange(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
     }
     wxGetApp().m_sharedReporterObject->connect();
+}
+
+void MainFrame::onReportingRefused_(std::string reason)
+{
+    // Called on the reporter's thread, once per connection attempt that's
+    // refused; the reporter then reconnects to show the other stations only.
+    CallAfter([this, reason]() {
+        wxString callsign = wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign;
+        wxString message = wxString::Format(
+            _("FreeDV Reporter did not accept the callsign \"%s\", so your station won't be reported. "
+              "The other stations are still shown.\n\n"
+              "FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or VE3/K1ABC). "
+              "Check the callsign in Tools->Options."),
+            callsign);
+        if (!reason.empty())
+        {
+            message += wxString::Format(_("\n\nThe server said: %s"), wxString::FromUTF8(reason));
+        }
+        wxMessageBox(message, _("FreeDV Reporter"), wxOK | wxICON_WARNING, this);
+    });
 }
 
 void MainFrame::onQsyRequest_(std::string callsign, uint64_t freqHz, std::string message)
