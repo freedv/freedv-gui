@@ -1000,7 +1000,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Easy Setup and Audio Options: refuse a grid square or sample rate that isn't one, keeping the value the box was given; a device listing no sample rates uses its own default, and the audio Test buttons use the rate of the device being tested. (PR #1657)
     * Settings: don't list a frequency too small to show. (PR #1660)
     * Rig control: bounds-check the Hamlib model list, and make a second serial connect a no-op. (PR #1661)
-    * Reporting: refuse a callsign that FreeDV Reporter won't accept, and when its server refuses the one FreeDV has, say so and show the other stations instead of an empty list. Received callsigns are only reported when the whole text is one. (PR #XXXX)
+    * Reporting: refuse a callsign that FreeDV Reporter won't accept, and when its server refuses the one FreeDV has, say so and show the other stations instead of an empty list. Received callsigns are only reported when the whole text is one. (PR #1670)
 2. Documentation:
     * User manual: Update reference to Experimental Features section. (PR #1613)
     * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
