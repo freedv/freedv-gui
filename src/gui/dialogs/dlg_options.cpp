@@ -1867,10 +1867,10 @@ void OptionsDlg::OnReportingFreqSelectionChange(wxCommandEvent&)
 
 void OptionsDlg::OnReportingFreqTextChange(wxCommandEvent&)
 {
-    // (A frequency FreeDV can use: not just a number, but not a negative
-    // or one too big for one either.)
-    bool validFrequency = ReportingConfiguration::DisplayedFrequencyToHz(
-        m_txtCtrlNewFrequency->GetValue(), wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz) > 0;
+    // (A frequency the list can hold: not just a number, but not a negative,
+    // one too big for one, or one too small for the list to show one either.)
+    bool listable = !ReportingConfiguration::ListedFrequency(
+        m_txtCtrlNewFrequency->GetValue(), wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz).IsEmpty();
 
     auto idx = m_freqList->FindString(m_txtCtrlNewFrequency->GetValue());
     if (idx != wxNOT_FOUND)
@@ -1894,7 +1894,7 @@ void OptionsDlg::OnReportingFreqTextChange(wxCommandEvent&)
             m_freqListMoveDown->Enable(true);
         }
     }
-    else if (validFrequency)
+    else if (listable)
     {
         m_freqListAdd->Enable(true);
         m_freqListRemove->Enable(false);
@@ -1912,18 +1912,14 @@ void OptionsDlg::OnReportingFreqTextChange(wxCommandEvent&)
 
 void OptionsDlg::OnReportingFreqAdd(wxCommandEvent&)
 {
-    auto val = m_txtCtrlNewFrequency->GetValue();
-
-    // (Only a frequency goes into the list, whatever got here.)
-    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
-    uint64_t hz = ReportingConfiguration::DisplayedFrequencyToHz(val, asKhz);
-    if (hz == 0)
+    // (Only a frequency the list can show goes into it, whatever got here.)
+    wxString val = ReportingConfiguration::ListedFrequency(
+        m_txtCtrlNewFrequency->GetValue(), wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
+    if (val.IsEmpty())
     {
         return;
     }
 
-    double dVal = asKhz ? hz / 1000.0 : hz / 1000000.0;
-    val = wxNumberFormatter::ToString(dVal, asKhz ? 1 : 4);
     m_freqList->Append(val);
     m_txtCtrlNewFrequency->SetValue("");
 }
