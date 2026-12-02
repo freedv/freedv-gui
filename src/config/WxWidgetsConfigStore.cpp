@@ -95,29 +95,6 @@ void WxWidgetsConfigStore::copyFrom(WxWidgetsConfigStore& other)
     }
 }
 
-// wxWidgets by default expands anything that looks like an environment variable
-// (e.g. $HOME) when reading strings. Settings should instead come back exactly as 
-// they were saved, so this turns that off while a string is being read.
-class DisableEnvVarExpansion
-{
-public:
-    explicit DisableEnvVarExpansion(wxConfigBase* config)
-        : config_(config)
-        , wasExpanding_(config->IsExpandingEnvVars())
-    {
-        config_->SetExpandEnvVars(false);
-    }
-
-    ~DisableEnvVarExpansion()
-    {
-        config_->SetExpandEnvVars(wasExpanding_);
-    }
-
-private:
-    wxConfigBase* config_;
-    bool wasExpanding_;
-};
-
 template<>
 void WxWidgetsConfigStore::load_<wxString>(wxConfigBase* config, ConfigurationDataElement<wxString>& configElement)
 {

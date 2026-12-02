@@ -235,12 +235,16 @@ void ReportingConfiguration::load(wxConfigBase* config)
     // configuration -- it saves the list on every save -- so its reporting
     // frequency, usually picked from that list, moves too (at the end of
     // load()), once. A configuration without it is new or hand-written and
-    // keeps what it gives.
+    // keeps what it gives. Where FreeDV is told to leave the radio on its own
+    // frequency (hamlibSaveRestoreFrequency off), that frequency is the
+    // radio's from the moment it connects, moved or not.
     bool const hadLegacyList = config->HasEntry(wxT("/Reporting/FrequencyList"));
     bool const firstLoadSinceShift =
         hadLegacyList && !config->HasEntry(reportingFrequencyList.getElementName());
     if (hadLegacyList)
     {
+        // Read as saved: an entry is never meant to name an environment variable.
+        DisableEnvVarExpansion disableExpansion(config);
         std::vector<wxString> shifted;
         std::vector<uint64_t> shiftedHz;
         for (auto val : generateStrArrayFromString_(config->Read(wxT("/Reporting/FrequencyList"), wxT(""))))

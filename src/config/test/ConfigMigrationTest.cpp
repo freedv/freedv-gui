@@ -2,6 +2,7 @@
 #include <wx/intl.h>
 #include <wx/stdpaths.h>
 #include <wx/dir.h>
+#include <wx/utils.h>
 
 #include <cstdlib>
 
@@ -446,6 +447,19 @@ bool emptyLegacyFrequencyListStaysEmpty()
     return check("list", reporting.reportingFrequencyList.get(), StringList {});
 }
 
+// The old list is read as it was saved: an entry that looks like an
+// environment variable isn't expanded into whatever it names, so what the new
+// name is given is what the old one held.
+bool legacyFrequencyListIsNotEnvExpanded()
+{
+    wxSetEnv("FREEDVTEST_FREQ_LIST_VAR", "expanded");
+    auto config = makeTestConfig("[Reporting]\nFrequencyList=1.870000,$FREEDVTEST_FREQ_LIST_VAR\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    return check("list to migrate", reporting.reportingFrequencyList.getDefaultVal(),
+                 StringList { "1.867000", "$FREEDVTEST_FREQ_LIST_VAR" });
+}
+
 // The stored list is always US format ("7.177000"), whatever the user's
 // locale. In German, where '.' groups thousands, reading it in the locale
 // gives 7,177,000 MHz -- not a frequency -- and the list used to be copied
@@ -720,6 +734,7 @@ int main()
     executeTestCase("frequencyListShiftsDown3kHzOnce", frequencyListShiftsDown3kHzOnce);
     executeTestCase("frequencyListShiftKeepsOneOfTwoOnTheSameFrequency", frequencyListShiftKeepsOneOfTwoOnTheSameFrequency);
     executeTestCase("emptyLegacyFrequencyListStaysEmpty", emptyLegacyFrequencyListStaysEmpty);
+    executeTestCase("legacyFrequencyListIsNotEnvExpanded", legacyFrequencyListIsNotEnvExpanded);
     executeTestCase("frequencyListShiftIgnoresLocale", frequencyListShiftIgnoresLocale);
     executeTestCase("reportingFrequencyShiftsWithListOnce", reportingFrequencyShiftsWithListOnce);
     executeTestCase("hamlibPttPortDefaultsToSerialPort", hamlibPttPortDefaultsToSerialPort);

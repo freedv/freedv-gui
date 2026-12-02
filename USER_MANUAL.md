@@ -923,12 +923,11 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
-    * Move every Predefined Frequency below 10 MHz down by 3 kHz, yours included, in existing configurations too: they were all chosen on LSB, and the same place on USB is 3 kHz lower. The 60 m band stays where it is, and 7.1770 becomes 7.1750 so US General class still has a 40 m frequency. The frequency you're on moves with them. (PR #1663)
+    * Move every Predefined Frequency below 10 MHz down by 3 kHz, yours included, in existing configurations too: they were all chosen on LSB, and the same place on USB is 3 kHz lower. The 60 m band stays where it is, and 7.1770 becomes 7.1750 so US General class still has a 40 m frequency. The frequency you're on moves with them, unless you've turned off saving and restoring it, where the radio's own reading still wins. (PR #1663)
 2. Bugfixes:
     * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
     * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)
     * Settings: recognise a frequency that's already in the Predefined Frequencies list however it's typed (e.g. 10.136 for 10.1360), so that it isn't added a second time and can be removed. (PR #1646)
-    * Settings and Setup Wizard: with reporting on, require a callsign and a valid grid square/locator before saving, and show a grid square that isn't one in red. The Setup Wizard says when a grid square imported from another program isn't one, instead of importing it. (PR #1655)
     * Rig control: bounds-check the Hamlib model list, and make a second serial connect a no-op. (PR #1661)
     * Settings and Setup Wizard: with reporting on, require a callsign and a valid grid square/locator before saving, and show a grid square that isn't one in red. The Setup Wizard says when a grid square imported from another program isn't one, instead of importing it. (PR #1655, #1659)
     * Settings: don't list a frequency too small to show, and let a stuck one be removed. (PR #1660)
