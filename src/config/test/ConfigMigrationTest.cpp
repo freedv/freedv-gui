@@ -456,8 +456,24 @@ bool legacyFrequencyListIsNotEnvExpanded()
     auto config = makeTestConfig("[Reporting]\nFrequencyList=1.870000,$FREEDVTEST_FREQ_LIST_VAR\n");
     ReportingConfiguration reporting;
     reporting.load(config.get());
-    return check("list to migrate", reporting.reportingFrequencyList.getDefaultVal(),
-                 StringList { "1.867000", "$FREEDVTEST_FREQ_LIST_VAR" });
+    bool const ok = check("list to migrate", reporting.reportingFrequencyList.getDefaultVal(),
+                          StringList { "1.867000", "$FREEDVTEST_FREQ_LIST_VAR" });
+    wxUnsetEnv("FREEDVTEST_FREQ_LIST_VAR");
+    return ok;
+}
+
+// Likewise the old PSK Reporter settings copied over to the new names.
+bool legacyPskReporterSettingsAreNotEnvExpanded()
+{
+    wxSetEnv("FREEDVTEST_PSK_VAR", "expanded");
+    auto config = makeTestConfig(
+        "[PSKReporter]\nEnable=1\nCallsign=$FREEDVTEST_PSK_VAR\nGridSquare=$FREEDVTEST_PSK_VAR\nFrequencyHzStr=14236000\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    bool const ok = check("callsign", reporting.reportingCallsign.get(), wxString("$FREEDVTEST_PSK_VAR")) &&
+                    check("grid square", reporting.reportingGridSquare.get(), wxString("$FREEDVTEST_PSK_VAR"));
+    wxUnsetEnv("FREEDVTEST_PSK_VAR");
+    return ok;
 }
 
 // The stored list is always US format ("7.177000"), whatever the user's
@@ -735,6 +751,7 @@ int main()
     executeTestCase("frequencyListShiftKeepsOneOfTwoOnTheSameFrequency", frequencyListShiftKeepsOneOfTwoOnTheSameFrequency);
     executeTestCase("emptyLegacyFrequencyListStaysEmpty", emptyLegacyFrequencyListStaysEmpty);
     executeTestCase("legacyFrequencyListIsNotEnvExpanded", legacyFrequencyListIsNotEnvExpanded);
+    executeTestCase("legacyPskReporterSettingsAreNotEnvExpanded", legacyPskReporterSettingsAreNotEnvExpanded);
     executeTestCase("frequencyListShiftIgnoresLocale", frequencyListShiftIgnoresLocale);
     executeTestCase("reportingFrequencyShiftsWithListOnce", reportingFrequencyShiftsWithListOnce);
     executeTestCase("hamlibPttPortDefaultsToSerialPort", hamlibPttPortDefaultsToSerialPort);

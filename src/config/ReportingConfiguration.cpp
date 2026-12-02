@@ -173,10 +173,18 @@ ReportingConfiguration::ReportingConfiguration()
 void ReportingConfiguration::load(wxConfigBase* config)
 {
     // Migration: Save old parameters so that they can be copied over to the new locations.
-    auto oldPskEnable = config->ReadBool(wxT("/PSKReporter/Enable"), false); 
-    auto oldPskCallsign = config->Read(wxT("/PSKReporter/Callsign"), wxT(""));
-    auto oldGridSquare = config->Read(wxT("/PSKReporter/GridSquare"), wxT(""));
-    auto oldFreqStr = config->Read(wxT("/PSKReporter/FrequencyHzStr"), wxT("0"));
+    // (Read as saved, like every string load_() reads: nothing here is meant
+    // to name an environment variable.)
+    auto oldPskEnable = config->ReadBool(wxT("/PSKReporter/Enable"), false);
+    wxString oldPskCallsign;
+    wxString oldGridSquare;
+    wxString oldFreqStr;
+    {
+        DisableEnvVarExpansion disableExpansion(config);
+        oldPskCallsign = config->Read(wxT("/PSKReporter/Callsign"), wxT(""));
+        oldGridSquare = config->Read(wxT("/PSKReporter/GridSquare"), wxT(""));
+        oldFreqStr = config->Read(wxT("/PSKReporter/FrequencyHzStr"), wxT("0"));
+    }
     reportingEnabled.setDefaultVal(oldPskEnable);
     reportingCallsign.setDefaultVal(oldPskCallsign);
     reportingGridSquare.setDefaultVal(oldGridSquare);
@@ -254,9 +262,10 @@ void ReportingConfiguration::load(wxConfigBase* config)
             if (StoredFrequencyToHz(val, hz))
             {
                 uint64_t const newHz = ShiftedFrequency(hz);
-                // Everything moves by the same amount except 7.177, which
-                // goes to 7.175 where a user's own 7.178 also lands. The list
-                // keeps one entry for that frequency.
+                // The list keeps one entry per frequency: everything moves by
+                // the same amount except 7.177, which goes to 7.175 where a
+                // user's own 7.178 also lands, and a frequency the old list
+                // already had twice is listed once too.
                 if (std::find(shiftedHz.begin(), shiftedHz.end(), newHz) != shiftedHz.end())
                 {
                     continue;
