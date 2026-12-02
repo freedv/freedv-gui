@@ -43,6 +43,9 @@ endif(HAMLIB_ADD_DEPENDENCY)
 # Header-only.
 DefineFreeDVUnitTest(gui_util FilterFrequencyTest fdv_util)
 
+# Header-only.
+DefineFreeDVUnitTest(gui_util ActionQueueTest fdv_util)
+
 DefineFreeDVUnitTest(gui_util GridSquareTest fdv_gui_util ${FREEDV_LINK_LIBS})
 FreeDVUnitTestUsesWxWidgets(GridSquareTest)
 
