@@ -391,22 +391,23 @@ bool frequencyListSurvivesRestart()
     return true;
 }
 
-// What an older version's list becomes: its default frequencies below 10 MHz,
-// other than 60 m, move down 3 kHz (7.177 to 7.175 rather than 7.174, which is
-// outside what US General class may use). Frequencies the user added -- here
-// 1.997, 3.950 and 7.200 -- and everything else stay as they are.
+// What an older version's list becomes: every frequency below 10 MHz, other
+// than 60 m, was read off an LSB dial and moves down 3 kHz (7.177 to 7.175
+// rather than 7.174, which is outside what US General class may use). The
+// frequencies the user added -- 1.997, 3.950 and 7.200 here -- move with the
+// defaults, as they were chosen the same way; everything else stays as it is.
 static const char* LEGACY_LIST =
     "1.870000,1.997000,3.803000,3.950000,5.403500,7.177000,7.200000,14.236000,10489.640000,0.001000,abc";
 static const char* SHIFTED_LIST =
-    "1.867000,1.997000,3.800000,3.950000,5.403500,7.175000,7.200000,14.236000,10489.640000,0.001000,abc";
+    "1.867000,1.994000,3.800000,3.947000,5.403500,7.175000,7.197000,14.236000,10489.640000,0.001000,abc";
 
-bool frequencyListShiftsDefaultsDown3kHzOnce()
+bool frequencyListShiftsDown3kHzOnce()
 {
     auto config = makeTestConfig(wxString("[Reporting]\nFrequencyList=") + LEGACY_LIST + "\n");
     ReportingConfiguration reporting;
     reporting.load(config.get());
 
-    StringList shifted { "0.0010", "1.8670", "1.9970", "3.8000", "3.9500", "5.4035", "7.1750", "7.2000",
+    StringList shifted { "0.0010", "1.8670", "1.9940", "3.8000", "3.9470", "5.4035", "7.1750", "7.1970",
                          "14.2360", "10489.6400" };
     if (!check("list", reporting.reportingFrequencyList.get(), shifted)) return false;
 
@@ -420,6 +421,29 @@ bool frequencyListShiftsDefaultsDown3kHzOnce()
     ReportingConfiguration afterRestart;
     afterRestart.load(reloaded.get());
     return check("list after restart", afterRestart.reportingFrequencyList.get(), shifted);
+}
+
+// Every entry moves by the same amount except the 7.177 default, which goes to
+// 7.175 where a user's own 7.178 also lands. The list keeps one of them.
+bool frequencyListShiftKeepsOneOfTwoOnTheSameFrequency()
+{
+    auto config = makeTestConfig("[Reporting]\nFrequencyList=7.177000,7.178000,7.181000\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    if (!check("list", reporting.reportingFrequencyList.get(), StringList { "7.1750", "7.1780" })) return false;
+
+    reporting.save(config.get());
+    return check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), "7.175000,7.178000");
+}
+
+// A list the user emptied stays empty rather than picking up the new defaults:
+// the old entry is there, only empty.
+bool emptyLegacyFrequencyListStaysEmpty()
+{
+    auto config = makeTestConfig("[Reporting]\nFrequencyList=\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    return check("list", reporting.reportingFrequencyList.get(), StringList {});
 }
 
 // The stored list is always US format ("7.177000"), whatever the user's
@@ -442,10 +466,10 @@ bool frequencyListShiftIgnoresLocale()
     return check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), SHIFTED_LIST);
 }
 
-// The reporting frequency moves with the list it was probably picked from, but
-// only the first time a configuration from an older version is loaded: after
-// that, 7.177 is a frequency the user chose.
-bool reportingFrequencyShiftsWithDefaultsOnce()
+// The reporting frequency moves with the list it was picked from -- the ones
+// the user added themselves too -- but only the first time a configuration
+// from an older version is loaded: after that, 7.177 is a frequency they chose.
+bool reportingFrequencyShiftsWithListOnce()
 {
     auto config = makeTestConfig(wxString("[Reporting]\nFrequency=7177000\nFrequencyList=") + LEGACY_LIST + "\n");
     ReportingConfiguration reporting;
@@ -461,13 +485,20 @@ bool reportingFrequencyShiftsWithDefaultsOnce()
     afterRestart.load(reloaded.get());
     if (!check("not moved again", afterRestart.reportingFrequency.get(), (uint64_t)7177000)) return false;
 
-    // One that wasn't a default doesn't move. (Nor does any frequency in a
-    // configuration without the old list: see
-    // reportingCurrentSettingsTakePrecedence.)
-    config = makeTestConfig(wxString("[Reporting]\nFrequency=7200000\nFrequencyList=") + LEGACY_LIST + "\n");
-    ReportingConfiguration notDefault;
-    notDefault.load(config.get());
-    return check("not a default", notDefault.reportingFrequency.get(), (uint64_t)7200000);
+    // A frequency that wasn't one of the defaults moves too: a nightly sked
+    // on 1987 kHz is on 1984 kHz now, and staying would put listeners 3 kHz up
+    // the band from it.
+    config = makeTestConfig(wxString("[Reporting]\nFrequency=1987000\nFrequencyList=") + LEGACY_LIST + "\n");
+    ReportingConfiguration sked;
+    sked.load(config.get());
+    if (!check("user frequency moved", sked.reportingFrequency.get(), (uint64_t)1984000)) return false;
+
+    // 60 m doesn't move. (Nor does any frequency in a configuration without
+    // the old list: see reportingCurrentSettingsTakePrecedence.)
+    config = makeTestConfig(wxString("[Reporting]\nFrequency=5403500\nFrequencyList=") + LEGACY_LIST + "\n");
+    ReportingConfiguration on60m;
+    on60m.load(config.get());
+    return check("60 m not moved", on60m.reportingFrequency.get(), (uint64_t)5403500);
 }
 
 bool hamlibPttPortDefaultsToSerialPort()
@@ -686,9 +717,11 @@ int main()
     executeTestCase("reportingFrequencySurvivesRestart", reportingFrequencySurvivesRestart);
     executeTestCase("frequencyListLoadsInConfiguredUnits", frequencyListLoadsInConfiguredUnits);
     executeTestCase("frequencyListSurvivesRestart", frequencyListSurvivesRestart);
-    executeTestCase("frequencyListShiftsDefaultsDown3kHzOnce", frequencyListShiftsDefaultsDown3kHzOnce);
+    executeTestCase("frequencyListShiftsDown3kHzOnce", frequencyListShiftsDown3kHzOnce);
+    executeTestCase("frequencyListShiftKeepsOneOfTwoOnTheSameFrequency", frequencyListShiftKeepsOneOfTwoOnTheSameFrequency);
+    executeTestCase("emptyLegacyFrequencyListStaysEmpty", emptyLegacyFrequencyListStaysEmpty);
     executeTestCase("frequencyListShiftIgnoresLocale", frequencyListShiftIgnoresLocale);
-    executeTestCase("reportingFrequencyShiftsWithDefaultsOnce", reportingFrequencyShiftsWithDefaultsOnce);
+    executeTestCase("reportingFrequencyShiftsWithListOnce", reportingFrequencyShiftsWithListOnce);
     executeTestCase("hamlibPttPortDefaultsToSerialPort", hamlibPttPortDefaultsToSerialPort);
     executeTestCase("voiceKeyerFileMigratesFromFullPath", voiceKeyerFileMigratesFromFullPath);
     executeTestCase("voiceKeyerFileWithoutExtensionMigrates", voiceKeyerFileWithoutExtensionMigrates);

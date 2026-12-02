@@ -25,7 +25,6 @@
 #include <wx/filename.h>
 #include <inttypes.h>
 #include <algorithm>
-#include <utility>
 #include <cmath>
 
 #include "../defines.h"
@@ -225,37 +224,46 @@ void ReportingConfiguration::load(wxConfigBase* config)
     load_(config, reportingFrequencyAsKhz);
     
     // Migration: older versions kept the list as /Reporting/FrequencyList,
-    // with default frequencies below 10 MHz that are now 3 kHz lower. Copied
-    // over with those defaults moved (see ShiftedDefaultFrequency()), it
-    // becomes the default for the new name, so anything already saved under
-    // that name wins (as with the equalizer keys) and nothing is moved twice.
-    // Frequencies the user added stay as they are. The old entry is left in
+    // where every frequency below 10 MHz (other than 60 m) was read off an
+    // LSB dial. The same passband is 3 kHz lower on USB, so the whole list is
+    // copied over moved (see ShiftedFrequency()) and becomes the default for
+    // the new name: anything already saved under that name wins (as with the
+    // equalizer keys), so nothing is moved twice, and the old entry is left in
     // the file unread.
     //
-    // A configuration with the old name and not the new one was last saved
-    // by an older version, so its reporting frequency is moved too (at the
-    // end of load()). After the first save the new name is always there, so
-    // that happens once; and a configuration with neither -- a new one, or
-    // one written by hand -- keeps the frequency it gives.
-    wxString legacyList = config->Read(wxT("/Reporting/FrequencyList"), wxT(""));
-    bool firstLoadSinceShift =
-        !legacyList.IsEmpty() && !config->HasEntry(reportingFrequencyList.getElementName());
-    if (!legacyList.IsEmpty())
+    // The old name being there at all is what says an older version wrote the
+    // configuration -- it saves the list on every save -- so its reporting
+    // frequency, usually picked from that list, moves too (at the end of
+    // load()), once. A configuration without it is new or hand-written and
+    // keeps what it gives.
+    bool const hadLegacyList = config->HasEntry(wxT("/Reporting/FrequencyList"));
+    bool const firstLoadSinceShift =
+        hadLegacyList && !config->HasEntry(reportingFrequencyList.getElementName());
+    if (hadLegacyList)
     {
         std::vector<wxString> shifted;
-        for (auto& val : generateStrArrayFromString_(legacyList))
+        std::vector<uint64_t> shiftedHz;
+        for (auto val : generateStrArrayFromString_(config->Read(wxT("/Reporting/FrequencyList"), wxT(""))))
         {
             // Parsed as stored (US format), not in the user's locale.
             uint64_t hz = 0;
-            uint64_t newHz = 0;
-            if (StoredFrequencyToHz(val, hz) && (newHz = ShiftedDefaultFrequency(hz)) != hz)
+            if (StoredFrequencyToHz(val, hz))
             {
-                shifted.push_back(wxString::Format("%" PRIu64 ".%06" PRIu64, newHz / 1000000, newHz % 1000000));
+                uint64_t const newHz = ShiftedFrequency(hz);
+                // Everything moves by the same amount except 7.177, which
+                // goes to 7.175 where a user's own 7.178 also lands. The list
+                // keeps one entry for that frequency.
+                if (std::find(shiftedHz.begin(), shiftedHz.end(), newHz) != shiftedHz.end())
+                {
+                    continue;
+                }
+                shiftedHz.push_back(newHz);
+                if (newHz != hz)
+                {
+                    val = wxString::Format("%" PRIu64 ".%06" PRIu64, newHz / 1000000, newHz % 1000000);
+                }
             }
-            else
-            {
-                shifted.push_back(val);
-            }
+            shifted.push_back(val);
         }
         reportingFrequencyList.setDefaultVal(shifted);
     }
@@ -310,7 +318,7 @@ void ReportingConfiguration::load(wxConfigBase* config)
     if (firstLoadSinceShift)
     {
         // Moved along with the list it was probably picked from, once.
-        freq = ShiftedDefaultFrequency(freq);
+        freq = ShiftedFrequency(freq);
     }
     reportingFrequency.setWithoutProcessing(freq);
 }
@@ -411,27 +419,21 @@ bool ReportingConfiguration::StoredFrequencyToHz(wxString const& text, uint64_t&
     return true;
 }
 
-uint64_t ReportingConfiguration::ShiftedDefaultFrequency(uint64_t hz)
+uint64_t ReportingConfiguration::ShiftedFrequency(uint64_t hz)
 {
-    // The defaults below 10 MHz, other than 60 m, as older versions had them
-    // and as they are now. 7.177 goes to 7.175 rather than 7.174, which would
-    // leave US General class with nothing on 40 m.
-    static constexpr std::pair<uint64_t, uint64_t> SHIFTED_DEFAULTS[] = {
-        { 1870000, 1867000 },
-        { 3625000, 3622000 },
-        { 3643000, 3640000 },
-        { 3693000, 3690000 },
-        { 3697000, 3694000 },
-        { 3803000, 3800000 },
-        { 7177000, 7175000 },
-        { 7197000, 7194000 },
-    };
-    for (auto const& entry : SHIFTED_DEFAULTS)
+    // Below 10 MHz, other than 60 m, what an older version had was an LSB dial
+    // frequency and the same passband on USB is 3 kHz lower (as the analog
+    // switch in ongui.cpp does). The 60 m limits are the ones
+    // GetModeForFrequency() uses. 7.177 goes to 7.175 rather than 7.174, which
+    // is outside what US General class may use on 40 m.
+    constexpr uint64_t SHIFT_HZ = 3000;
+    if (hz == 7177000)
     {
-        if (entry.first == hz)
-        {
-            return entry.second;
-        }
+        return 7175000;
+    }
+    if (hz > SHIFT_HZ && hz < 10000000 && (hz < 5250000 || hz > 5450000))
+    {
+        return hz - SHIFT_HZ;
     }
     return hz;
 }
