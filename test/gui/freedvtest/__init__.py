@@ -427,6 +427,13 @@ class FreeDV:
         giving one)."""
         self.command("click", name=name, item=item, button=button)
 
+    def click_with_queued(self, name, *queued):
+        """Clicks a button with clicks on other buttons (queued) already
+        waiting behind it, as when they're clicked in quick succession: those
+        arrive whenever FreeDV's event loop next runs, which may be while the
+        first click is still being handled, after it has closed their window."""
+        self.command("click_with_queued", name=name, queued=list(queued))
+
     def set_value(self, name, value=None, data=None, index=None):
         """Sets a control's value: True/False for checkboxes and toggle
         buttons, or text for text fields and combo boxes. Items in lists can

@@ -1384,7 +1384,10 @@ void MainFrame::OnTOTWarningTimer(wxTimerEvent&)
                 this, remaining,
                 [this]() {
                     if (!m_totWarningDialog_)
+                    {
+                        log_info("Time-Out Timer warning already closed; not resetting the timer");
                         return;
+                    }
                     m_totWarningDialog_->Destroy();
                     m_totWarningDialog_ = nullptr;
                     

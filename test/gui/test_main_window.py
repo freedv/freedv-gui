@@ -2203,6 +2203,19 @@ def test_time_out_timer():
             wait_for_transmit(app, False)
             check(not app.window_exists("totWarning"), "The time-out warning is still there")
 
+            # A click on Reset Timer that's still on its way when the
+            # transmission ends arrives after the warning has been closed
+            # (but before the window's gone), and does nothing.
+            app.click("main.btnPTT")
+            wait_for_transmit(app)
+            app.wait_for_window("totWarning", timeout=10)
+            app.click_with_queued("main.btnPTT", "totWarning.btnExtend")
+            wait_for_transmit(app, False)
+            check(not app.window_exists("totWarning"), "The time-out warning is still there")
+            app.wait_until(lambda: "warning already closed" in app.log(), 5)
+            check("Time-Out Timer (TOT) extended" not in app.log().split("warning already closed")[-1],
+                  "The time-out timer was reset after the transmission ended")
+
             stop_modem(app)
             quit_and_check_log(app)
 
