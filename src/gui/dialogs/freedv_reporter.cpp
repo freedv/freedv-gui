@@ -32,6 +32,7 @@
 #include <wx/numdlg.h>
 #include <wx/textdlg.h>
 #include "../controls/MsgListPopup.h"
+#include "../util/ActionQueue.h"
 #include "../util/FrequencyOps.h"
 #include "../util/GridSquare.h"
 #include "../util/WindowPlacement.h"
@@ -2640,27 +2641,9 @@ wxString FreeDVReporterDialog::FreeDVReporterDataModel::makeValidTime_(std::stri
 
 void FreeDVReporterDialog::FreeDVReporterDataModel::execQueuedAction_()
 {
-    // This ensures that we handle server events in the order they're received.
-    std::unique_lock<std::mutex> lk(fnQueueMtx_, std::defer_lock_t());
-
-    while(true)
-    {
-        // Take the entry off the queue before running it. A handler can pump
-        // the event loop (a modal dialog, a Yield), and the nested turn runs
-        // the rest of this queue; leaving the moved-from entry in the queue
-        // for it to pick up means calling an empty std::function.
-        lk.lock();
-        if (fnQueue_.empty())
-        {
-            lk.unlock();
-            break;
-        }
-        auto handler = std::move(fnQueue_.front());
-        fnQueue_.pop_front();
-        lk.unlock();
-
-        handler.fn(handler);
-    }
+    // This ensures that we handle server events in the order they're received
+    // (and copes with a handler that pumps the event loop: see ActionQueue.h).
+    RunQueuedActions(fnQueue_, fnQueueMtx_);
 }
 
 FreeDVReporterDialog::FilterFrequency FreeDVReporterDialog::getFilterForFrequency_(uint64_t freq)
