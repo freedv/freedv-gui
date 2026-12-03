@@ -1,8 +1,11 @@
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <memory>
+#include <future>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -23,8 +26,9 @@ using namespace std::chrono_literals;
 // These controllers key the radio (or watch for the operator keying it) using
 // a serial port's control lines. A pseudo-terminal stands in for the serial
 // port. Pseudo-terminals have no control lines, so what's checked here is
-// everything around them: opening and setting up the port, the events raised
-// and the handling of errors.
+// mostly everything around them: opening and setting up the port, the events
+// raised and the handling of errors. (CtsInputController below stands in a
+// CTS line where a test needs one raised.)
 
 namespace {
 
@@ -243,6 +247,64 @@ struct PttInput
         return
             events.waitFor([this]() { return events.numConnects >= 1 || !events.errors.empty(); }) &&
             events.noErrors();
+    }
+};
+
+// A PTT input controller whose port reads CTS as the test says while it's
+// open (pseudo-terminals have no control lines), and that can be made to look
+// at its port at a given moment.
+class CtsInputController : public SerialPortInRigController
+{
+public:
+    CtsInputController(std::string serialPort, bool ctsPos)
+        : SerialPortRigController(serialPort) // (a virtual base)
+        , SerialPortInRigController(serialPort, ctsPos)
+        , cts_(false)
+    {
+        // empty
+    }
+
+    void setCts(bool raised) { cts_ = raised; }
+
+    // Looks at the port once more, after everything already queued for the
+    // controller's thread (such as a disconnect) has run, as a poll queued
+    // just before that would. Returns once it has.
+    bool pollAfterQueuedWork()
+    {
+        auto done = std::make_shared<std::promise<void>>();
+        auto finished = done->get_future();
+        enqueue_([this, done]() {
+            pollSerialPort_();
+            done->set_value();
+        });
+        return finished.wait_for(TIMEOUT) == std::future_status::ready;
+    }
+
+protected:
+    virtual bool getCTS_(void) override
+    {
+        // A closed port still reads as the real one does.
+        return serialPortHandle_ != COM_HANDLE_INVALID ? cts_.load() : SerialPortInRigController::getCTS_();
+    }
+
+private:
+    std::atomic<bool> cts_;
+};
+
+struct CtsInput
+{
+    PseudoTerminal port;
+    Events events;
+
+    // Declared last so that it's destroyed (and its thread stopped) first.
+    NeverReused<CtsInputController> controllerStorage;
+    CtsInputController& controller;
+
+    explicit CtsInput(bool ctsPos)
+        : controllerStorage(port.portName(), ctsPos)
+        , controller(*controllerStorage)
+    {
+        events.listenTo(controller);
     }
 };
 
@@ -513,6 +575,37 @@ bool inputStopsWatchingOnDisconnect()
         f.events.pttChangesAre({ false, false }) && f.events.noErrors();
 }
 
+// A poll that was queued before a disconnect, and so runs after it, finds the
+// port closed. A closed port reads as CTS low, which mustn't be reported as
+// the operator letting go of PTT: FreeDV would unkey the radio for it.
+bool inputReportsNothingFromAPollAfterDisconnect()
+{
+    CtsInput f(true);
+    if (!f.port.isValid())
+    {
+        std::cout << "[could not create a pseudo-terminal] ";
+        return false;
+    }
+    f.controller.setCts(true);
+    f.controller.connect();
+    if (!f.events.waitFor([&]() { return f.events.numConnects == 1 || !f.events.errors.empty(); }) ||
+        !f.events.noErrors() || !f.events.pttChangesAre({ true }))
+    {
+        return false;
+    }
+
+    f.controller.disconnect();
+    if (!f.controller.pollAfterQueuedWork())
+    {
+        std::cout << "[the controller's thread didn't run the poll] ";
+        return false;
+    }
+    if (!f.events.waitFor([&]() { return f.events.numDisconnects == 1; })) return false;
+
+    std::this_thread::sleep_for(SEVERAL_POLLS);
+    return f.events.pttChangesAre({ true }) && f.events.noErrors();
+}
+
 bool inputDisconnectWithoutConnectingIsHarmless()
 {
     // e.g. the port couldn't be opened and the user then stops FreeDV.
@@ -645,6 +738,7 @@ int main()
     executeTestCase("inputCannotKeyRadio", inputCannotKeyRadio);
     executeTestCase("inputReportsErrorForMissingPort", inputReportsErrorForMissingPort);
     executeTestCase("inputStopsWatchingOnDisconnect", inputStopsWatchingOnDisconnect);
+    executeTestCase("inputReportsNothingFromAPollAfterDisconnect", inputReportsNothingFromAPollAfterDisconnect);
     executeTestCase("inputDisconnectWithoutConnectingIsHarmless", inputDisconnectWithoutConnectingIsHarmless);
     executeTestCase("inputDestroysCleanlyWhileConnected", inputDestroysCleanlyWhileConnected);
     executeTestCase("inputDestroysCleanlyRightAfterDisconnect", inputDestroysCleanlyRightAfterDisconnect);

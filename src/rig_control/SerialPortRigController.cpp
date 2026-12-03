@@ -360,12 +360,15 @@ void SerialPortRigController::disconnectImpl_()
         return;
     }
 
+    // Let go of the handle before closing it, so that isConnected() on the
+    // GUI thread can't report a port that's already closed (or, worse, one
+    // whose number has been handed to somebody else).
+    com_handle_t handle = serialPortHandle_.exchange(COM_HANDLE_INVALID);
 #ifdef _WIN32
-    CloseHandle(serialPortHandle_);
+    CloseHandle(handle);
 #else
-    close(serialPortHandle_);
+    close(handle);
 #endif
-    serialPortHandle_ = COM_HANDLE_INVALID;
 
     onDisconnected_();
     onRigDisconnected(this);

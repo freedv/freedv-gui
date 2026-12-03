@@ -32,6 +32,7 @@
 #include <wx/numdlg.h>
 #include <wx/textdlg.h>
 #include "../controls/MsgListPopup.h"
+#include "../util/ActionQueue.h"
 #include "../util/FrequencyOps.h"
 #include "../util/GridSquare.h"
 #include "../util/WindowPlacement.h"
@@ -2640,25 +2641,9 @@ wxString FreeDVReporterDialog::FreeDVReporterDataModel::makeValidTime_(std::stri
 
 void FreeDVReporterDialog::FreeDVReporterDataModel::execQueuedAction_()
 {
-    // This ensures that we handle server events in the order they're received.
-    std::unique_lock<std::mutex> lk(fnQueueMtx_, std::defer_lock_t());
-    lk.lock();
-    auto size = fnQueue_.size();
-    lk.unlock();
-
-    while(size > 0)
-    {
-        lk.lock();
-        auto handler = std::move(fnQueue_[0]);
-        lk.unlock();
-
-        handler.fn(handler);
-
-        lk.lock();
-        fnQueue_.pop_front();
-        size = fnQueue_.size();
-        lk.unlock();
-    }
+    // This ensures that we handle server events in the order they're received
+    // (and copes with a handler that pumps the event loop: see ActionQueue.h).
+    RunQueuedActions(fnQueue_, fnQueueMtx_);
 }
 
 FreeDVReporterDialog::FilterFrequency FreeDVReporterDialog::getFilterForFrequency_(uint64_t freq)
