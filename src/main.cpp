@@ -4473,7 +4473,7 @@ void MainFrame::onReportingRefused_(std::string const& reason)
             callsign);
         if (!reason.empty())
         {
-            message += wxString::Format(_("\n\nThe server said: %s"), wxString::FromUTF8(reason));
+            message += wxString::Format(_("\n\nThe server said: %s"), wxString::FromUTF8(reason.c_str(), reason.size()));
         }
         wxMessageBox(message, _("FreeDV Reporter"), wxOK | wxICON_WARNING, this);
     });
