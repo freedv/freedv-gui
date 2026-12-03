@@ -36,7 +36,7 @@ LIST = "reporter.listSpots"
 
 # The list's columns, by ID.
 (CALLSIGN, LOCATOR, DISTANCE, HEADING, VERSION, FREQUENCY, TX_MODE, STATUS, MESSAGE, LAST_TX, RX_CALLSIGN, SNR,
- LAST_UPDATE) = range(13)
+ LAST_UPDATE, CENTRE_FREQUENCY) = range(14)
 
 # Who FreeDV reports as. (Not the callsign used by FreeDV's other tests, as
 # the server keeps that one to itself.)
@@ -198,7 +198,7 @@ def wait_for_color(app, callsign, expected, timeout=15):
 
 def column_titles(app, shown_only=True):
     return [column["title"] for column in app.columns(LIST)
-            if column["id"] <= LAST_UPDATE and (column["shown"] or not shown_only)]
+            if column["id"] <= CENTRE_FREQUENCY and (column["shown"] or not shown_only)]
 
 
 def sort_order(app):
@@ -1538,6 +1538,8 @@ def test_sort_every_column():
             for column in app.columns(LIST):
                 if column["title"].strip() == "":
                     continue  # what fills the space to the right of the last column
+                if not column["shown"]:
+                    continue  # e.g. the centre frequency, while dial frequencies are shown
                 column_id = column["id"]
                 app.click_column(LIST, column_id)
                 check_equal(sort_order(app), (column_id, True), "Sort order after clicking %r" % column["title"])
