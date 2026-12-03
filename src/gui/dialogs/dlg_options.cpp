@@ -49,6 +49,7 @@
 #include "audio/AudioEngineFactory.h"
 #include "audio/IAudioDevice.h"
 #include "samplerate.h"
+#include "../util/CallsignEntry.h"
 #include "../util/GridSquareEntry.h"
 
 using namespace std::chrono_literals;
@@ -404,8 +405,12 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     wxStaticText* labelPskCallsign = new wxStaticText(sbReporting, wxID_ANY, _("Callsign:"), wxDefaultPosition, wxDefaultSize, 0);
     sbSizerReportingGeneral->Add(labelPskCallsign, 0,  static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
-    m_txt_callsign = new wxTextCtrl(sbReporting, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(180,-1), 0, wxTextValidator(wxFILTER_ALPHANUMERIC));
+    m_txt_callsign = new wxTextCtrl(sbReporting, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(180,-1), 0, CallsignEntry::Validator());
     sbSizerReportingGeneral->Add(m_txt_callsign, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    m_txt_callsign->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
+        CallsignEntry::ShowValidity(m_txt_callsign);
+        event.Skip();
+    });
     
     wxStaticText* labelPskGridSquare = new wxStaticText(sbReporting, wxID_ANY, _("Grid Square/Locator:"), wxDefaultPosition, wxDefaultSize, 0);
     sbSizerReportingGeneral->Add(labelPskGridSquare, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
@@ -1860,7 +1865,13 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
 
         // General reporting config
         editedConfig_.reportingConfiguration.reportingEnabled = m_ckboxReportingEnable->GetValue();
-        editedConfig_.reportingConfiguration.reportingCallsign = m_txt_callsign->GetValue();
+        // (FreeDV Reporter's server refuses a callsign that isn't in the usual
+        // format, and FreeDV then can't report at all. So one like that isn't
+        // saved, and the callsign FreeDV already had is used. The box shows in
+        // red when this is about to happen.)
+        editedConfig_.reportingConfiguration.reportingCallsign =
+            Callsign::AcceptedValue(m_txt_callsign->GetValue(),
+                                    editedConfig_.reportingConfiguration.reportingCallsign);
         // (With reporting on, OK and Apply only get here with a grid square
         // that is one - see checkReportingSettings_(). With it off, a typo
         // like "DM1", or a non-locator an older version saved, isn't saved:
