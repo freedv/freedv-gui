@@ -3,7 +3,7 @@ include(FetchContent)
 FetchContent_Declare(
     freedv_backend
     GIT_REPOSITORY https://github.com/freedv/freedv-backend
-    GIT_TAG reporter-connect-error # TODO: back to main once freedv-backend #91 is merged
+    GIT_TAG main
 )
 
 FetchContent_MakeAvailable(freedv_backend)
