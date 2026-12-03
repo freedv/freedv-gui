@@ -1722,7 +1722,13 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
             editedConfig_.waterfallColor = 2;
         }
         
-        if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
+        // (Says "center" when the list shows centre frequencies, as set above.)
+        if (freqListOffsetHz_ != 0)
+        {
+            m_labelEnterFreq->SetLabel(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz ?
+                _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
+        }
+        else if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
         {
             m_labelEnterFreq->SetLabel(_("Enter frequency (kHz):"));
         }
