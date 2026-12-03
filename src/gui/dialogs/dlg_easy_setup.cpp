@@ -661,6 +661,12 @@ void EasySetupDialog::ExchangeReportingData(int inout)
         m_ckbox_psk_enable->SetValue(wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled);
         m_txt_callsign->SetValue(wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign);
         m_txt_grid_square->SetValue(wxGetApp().appConfiguration.reportingConfiguration.reportingGridSquare);
+        // (The two boxes are only editable with reporting on, as
+        // OnPSKReporterChecked() does on a click - SetValue() above doesn't
+        // fire that. Otherwise what's typed with reporting off is dropped on
+        // saving without anyone being told.)
+        m_txt_callsign->Enable(m_ckbox_psk_enable->GetValue());
+        m_txt_grid_square->Enable(m_ckbox_psk_enable->GetValue());
     }
     else if (inout == EXCHANGE_DATA_OUT)
     {
@@ -1125,8 +1131,8 @@ void EasySetupDialog::stopTest_()
     m_tcIcomCIVHex->Enable(true);
     m_advancedPTTSetup->Enable(true);
     m_ckbox_psk_enable->Enable(true);
-    m_txt_callsign->Enable(true);
-    m_txt_grid_square->Enable(true);
+    m_txt_callsign->Enable(m_ckbox_psk_enable->GetValue());
+    m_txt_grid_square->Enable(m_ckbox_psk_enable->GetValue());
     m_buttonOK->Enable(true);
     m_buttonCancel->Enable(true);
     m_buttonApply->Enable(true);

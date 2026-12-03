@@ -1,4 +1,3 @@
-#include <cctype>
 #include <string>
 
 #include <wx/init.h>
@@ -106,15 +105,15 @@ bool keepsThePreviousCallsignWhenWhatWasTypedIsNotOne()
     return result;
 }
 
-bool allowedCharactersAreAsciiLettersDigitsAndSlash()
+bool theCharacterSetsAreExactlyWhatTheySay()
 {
-    wxString allowed(Callsign::ALLOWED_CHARACTERS);
-    bool result = allowed.length() == 26 + 26 + 10 + 1;
-    for (auto c : allowed)
-    {
-        result &= c.IsAscii() && (std::isalnum((unsigned char)c.GetValue()) || c == '/');
-    }
-    return result;
+    // The alphabet the format accepts, and the one a box lets you type, which
+    // leaves "/" out on purpose (see Callsign.h). Pinned as strings: adding,
+    // dropping or duplicating a character changes what a dialog accepts.
+    return wxString(Callsign::ALLOWED_CHARACTERS) ==
+               "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/" &&
+           wxString(Callsign::TYPABLE_CHARACTERS) ==
+               "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 }
 
 } // namespace
@@ -132,7 +131,7 @@ int main()
     executeTestCase("rejectsWhatTheServerRejects", rejectsWhatTheServerRejects);
     executeTestCase("acceptsCallsignsAndNothingElseIgnoringSurroundingSpace", acceptsCallsignsAndNothingElseIgnoringSurroundingSpace);
     executeTestCase("keepsThePreviousCallsignWhenWhatWasTypedIsNotOne", keepsThePreviousCallsignWhenWhatWasTypedIsNotOne);
-    executeTestCase("allowedCharactersAreAsciiLettersDigitsAndSlash", allowedCharactersAreAsciiLettersDigitsAndSlash);
+    executeTestCase("theCharacterSetsAreExactlyWhatTheySay", theCharacterSetsAreExactlyWhatTheySay);
 
     return testResult();
 }

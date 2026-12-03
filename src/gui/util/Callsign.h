@@ -44,9 +44,16 @@ namespace Callsign
     // box is empty; otherwise the value that was there before.
     wxString AcceptedValue(wxString entered, wxString const& previous);
 
-    // The characters a callsign box lets you type: ASCII letters, digits
-    // and "/".
+    // The characters a callsign can contain: ASCII letters, digits and "/".
     extern const char* const ALLOWED_CHARACTERS;
+
+    // The characters a callsign box lets you type: the above without "/".
+    // The on-air text of 1600 and 700C/D/E has no code for "/" - codec2's
+    // reliable_text gives it the same six-bit value as "0" - so a portable
+    // callsign arrives at other stations as, e.g., K1ABC0P and is reported to
+    // FreeDV Reporter that way. One put in the configuration by hand still
+    // works: the server accepts it and RADE carries it.
+    extern const char* const TYPABLE_CHARACTERS;
 }
 
 #endif // CALLSIGN_H

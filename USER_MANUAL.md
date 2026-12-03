@@ -83,7 +83,7 @@ must have this enabled in order for contacts to be reported. To configure
 reporting, simply enable the feature here and enter your callsign and current 
 grid square/locator.
 
-Reporting accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or VE3/K1ABC), 
+Reporting accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or 3DA0RU), 
 so FreeDV won't save a callsign in any other format; the box turns red when it 
 won't be saved. If FreeDV Reporter's server doesn't accept the callsign FreeDV has, 
 FreeDV says so, and the FreeDV Reporter window shows the other stations without 

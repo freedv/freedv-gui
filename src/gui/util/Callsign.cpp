@@ -8,6 +8,9 @@ const char* const Callsign::FORMAT =
 const char* const Callsign::ALLOWED_CHARACTERS =
     "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/";
 
+const char* const Callsign::TYPABLE_CHARACTERS =
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+
 bool Callsign::IsValid(wxString const& callsign)
 {
     // "$" also matches before a newline at the end, so anything a callsign

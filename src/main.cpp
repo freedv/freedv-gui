@@ -4454,15 +4454,24 @@ void MainFrame::initializeFreeDVReporter_()
 
 void MainFrame::onReportingRefused_(std::string reason)
 {
-    // Called on the reporter's thread, once per connection attempt that's
-    // refused; the reporter then reconnects to show the other stations only.
+    // Called on the reporter's thread. The backend retries as a viewer after a
+    // refusal, so this runs once per connect(), not once per retry.
     CallAfter([this, reason]() {
+        // The reporter connects (and asks to report) even with reporting off,
+        // so a bad callsign left behind by an older version must not warn
+        // someone who isn't reporting at all.
+        if (!wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled ||
+            !wxGetApp().appConfiguration.reportingConfiguration.freedvReporterEnabled)
+        {
+            return;
+        }
+
         wxString callsign = wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign;
         wxString message = wxString::Format(
-            _("FreeDV Reporter did not accept the callsign \"%s\", so your station won't be reported. "
+            _("FreeDV Reporter refused to let \"%s\" report, so your station won't be reported. "
               "The other stations are still shown.\n\n"
-              "FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or VE3/K1ABC). "
-              "Check the callsign in Tools->Options."),
+              "FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or 3DA0RU). "
+              "Correct the callsign in Tools->Options and restart FreeDV."),
             callsign);
         if (!reason.empty())
         {

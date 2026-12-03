@@ -28,13 +28,14 @@
 
 #include "Callsign.h"
 
-// Lets only what a callsign can contain be typed or pasted into the box.
+// Lets only ASCII letters and digits be typed or pasted into the box.
 // (wxFILTER_ALPHANUMERIC follows the locale, so it let in accented and
-// non-Latin letters and digits, which no callsign has.)
+// non-Latin letters and digits, which no callsign has; and "/" is left out
+// on purpose, see Callsign::TYPABLE_CHARACTERS.)
 inline wxTextValidator CallsignValidator()
 {
     wxTextValidator validator(wxFILTER_INCLUDE_CHAR_LIST);
-    validator.SetCharIncludes(Callsign::ALLOWED_CHARACTERS);
+    validator.SetCharIncludes(Callsign::TYPABLE_CHARACTERS);
     return validator;
 }
 
@@ -50,8 +51,8 @@ inline void ShowCallsignValidity(wxTextCtrl* callsignCtrl)
     {
         callsignCtrl->SetToolTip(
             wxT("Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur radio callsign "
-                "has a digit after its first one to three characters and ends in a letter, optionally "
-                "followed by /P or similar (e.g. W1AW, 2E0ABC or VE3/K1ABC)."));
+                "has a digit after its first one to three characters and ends in a letter "
+                "(e.g. W1AW, 2E0ABC or 3DA0RU)."));
     }
     callsignCtrl->Refresh();
 }
