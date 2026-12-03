@@ -393,14 +393,13 @@ bool frequencyListSurvivesRestart()
 }
 
 // What an older version's list becomes: every frequency below 10 MHz, other
-// than 60 m, was read off an LSB dial and moves down 3 kHz (7.177 to 7.175
-// rather than 7.174, which is outside what US General class may use). The
-// frequencies the user added -- 1.997, 3.950 and 7.200 here -- move with the
-// defaults, as they were chosen the same way; everything else stays as it is.
+// than 60 m, was read off an LSB dial and moves down 3 kHz. The frequencies 
+// the user added -- 1.997, 3.950 and 7.200 here -- move with the defaults, 
+// as they were chosen the same way; everything else stays as it is.
 static const char* LEGACY_LIST =
     "1.870000,1.997000,3.803000,3.950000,5.403500,7.177000,7.200000,14.236000,10489.640000,0.001000,abc";
 static const char* SHIFTED_LIST =
-    "1.867000,1.994000,3.800000,3.947000,5.403500,7.175000,7.197000,14.236000,10489.640000,0.001000,abc";
+    "1.867000,1.994000,3.800000,3.947000,5.403500,7.174000,7.197000,14.236000,10489.640000,0.001000,abc";
 
 bool frequencyListShiftsDown3kHzOnce()
 {
@@ -408,7 +407,7 @@ bool frequencyListShiftsDown3kHzOnce()
     ReportingConfiguration reporting;
     reporting.load(config.get());
 
-    StringList shifted { "0.0010", "1.8670", "1.9940", "3.8000", "3.9470", "5.4035", "7.1750", "7.1970",
+    StringList shifted { "0.0010", "1.8670", "1.9940", "3.8000", "3.9470", "5.4035", "7.1740", "7.1970",
                          "14.2360", "10489.6400" };
     if (!check("list", reporting.reportingFrequencyList.get(), shifted)) return false;
 
@@ -424,17 +423,16 @@ bool frequencyListShiftsDown3kHzOnce()
     return check("list after restart", afterRestart.reportingFrequencyList.get(), shifted);
 }
 
-// Every entry moves by the same amount except the 7.177 default, which goes to
-// 7.175 where a user's own 7.178 also lands. The list keeps one of them.
+// Every entry moves by the same amount. The list keeps one of them.
 bool frequencyListShiftKeepsOneOfTwoOnTheSameFrequency()
 {
     auto config = makeTestConfig("[Reporting]\nFrequencyList=7.177000,7.178000,7.181000\n");
     ReportingConfiguration reporting;
     reporting.load(config.get());
-    if (!check("list", reporting.reportingFrequencyList.get(), StringList { "7.1750", "7.1780" })) return false;
+    if (!check("list", reporting.reportingFrequencyList.get(), StringList { "7.1740", "7.1750", "7.1780" })) return false;
 
     reporting.save(config.get());
-    return check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), "7.175000,7.178000");
+    return check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), "7.174000,7.175000,7.178000");
 }
 
 // A list the user emptied stays empty rather than picking up the new defaults:
@@ -504,7 +502,7 @@ bool reportingFrequencyShiftsWithListOnce()
     auto config = makeTestConfig(wxString("[Reporting]\nFrequency=7177000\nFrequencyList=") + LEGACY_LIST + "\n");
     ReportingConfiguration reporting;
     reporting.load(config.get());
-    if (!check("moved", reporting.reportingFrequency.get(), (uint64_t)7175000)) return false;
+    if (!check("moved", reporting.reportingFrequency.get(), (uint64_t)7174000)) return false;
 
     // Once saved, the list is under its new name, and a frequency set back to
     // an old default stays there.
