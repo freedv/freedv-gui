@@ -571,7 +571,6 @@ class MainFrame : public TopFrame
         const wxString DECIBEL_STR;
         const wxString CURRENT_TIME_FORMAT_STR;
         const wxString SNR_FORMAT_STR_NO_DB;
-        const wxString CALLSIGN_FORMAT_RGX;
         const wxString BITS_FMT;
         const wxString ERRS_FMT;
         const wxString BER_FMT;
@@ -720,7 +719,7 @@ class MainFrame : public TopFrame
             std::string message;
         };
 
-        void onReportingRefused_(std::string reason);
+        void onReportingRefused_(std::string const& reason);
         void onQsyRequest_(std::string callsign, uint64_t freqHz, std::string message);
         void onQsyRequestUIThread_(QsyRequestArgs* args);
         

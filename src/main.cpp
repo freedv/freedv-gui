@@ -1410,9 +1410,6 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, _("FreeDV ")
     DECIBEL_STR("dB"),
     CURRENT_TIME_FORMAT_STR("%s %s"),
     SNR_FORMAT_STR_NO_DB("%0.1f"),
-    // The whole received text has to be the callsign: unanchored, the first
-    // callsign-like part of it matched, so "109HA2376" was reported as "109HA".
-    CALLSIGN_FORMAT_RGX(wxString("^") + Callsign::FORMAT + "$"),
     BITS_FMT("Bits: %d"),
     ERRS_FMT("Errs: %d"),
     BER_FMT("BER: %4.3f"),
@@ -2378,10 +2375,11 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
             {
                 freedvInterface.resetReliableText();
 
-                wxRegEx callsignFormat(CALLSIGN_FORMAT_RGX);
-                if (callsignFormat.Matches(wxCallsign))
+                // The whole received text has to be the callsign: matching any
+                // callsign-like part of it reported "109HA2376" as "109HA".
+                if (Callsign::IsValid(wxCallsign))
                 {
-                    wxString rxCallsign = callsignFormat.GetMatch(wxCallsign, 1);
+                    const wxString& rxCallsign = wxCallsign;
                     std::string pendingCallsign = rxCallsign.ToStdString();
 
                     wxString freqString;
@@ -4452,7 +4450,7 @@ void MainFrame::initializeFreeDVReporter_()
     wxGetApp().m_sharedReporterObject->connect();
 }
 
-void MainFrame::onReportingRefused_(std::string reason)
+void MainFrame::onReportingRefused_(std::string const& reason)
 {
     // Called on the reporter's thread. The backend retries as a viewer after a
     // refusal, so this runs once per connect(), not once per retry.
@@ -4471,7 +4469,7 @@ void MainFrame::onReportingRefused_(std::string reason)
             _("FreeDV Reporter refused to let \"%s\" report, so your station won't be reported. "
               "The other stations are still shown.\n\n"
               "FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or 3DA0RU). "
-              "Correct the callsign in Tools->Options and restart FreeDV."),
+              "Stop FreeDV if it's running, then correct the callsign in Tools->Options."),
             callsign);
         if (!reason.empty())
         {
