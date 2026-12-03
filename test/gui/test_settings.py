@@ -2025,6 +2025,84 @@ def test_opened_while_running():
             stop_modem(app)
 
 
+def test_centre_frequency_display():
+    """The Display tab's Dial/Center choice: with Center, frequencies are
+    shown and entered 1.5kHz above the dial, but what's saved (and sent to
+    the radio and reporters) is still the dial frequency."""
+    def ungrouped(text):
+        return text.replace(",", "")
+
+    def offered(app):
+        return [ungrouped(item["label"]) for item in app.get("main.lbReportFrequencies")["items"]]
+
+    def frequencies(app):
+        return [ungrouped(item["label"]) for item in app.get(name("freqList"))["items"]]
+
+    def box(app):
+        return ungrouped(app.get("main.cboReportFrequency")["value"])
+
+    def tooltip(app):
+        return app.get("main.cboReportFrequency").get("tooltip")
+
+    def box_label(app):
+        return app.get("main.boxReportFrequency")["label"]
+
+    settings = {"/Reporting/FrequencyList": "7.177000,14.236000",
+                "/Reporting/Frequency": "14236000"}
+    with freedvtest.start(settings=settings) as app:
+        # Dial by default: nothing changes.
+        app.wait_for_window("main")
+        check_equal(box_label(app), "Radio Freq. (MHz)", "Frequency box label")
+        check_equal(box(app), "14.2360", "Frequency box")
+        check_equal(tooltip(app), None, "Frequency box tooltip")
+        check_equal(offered(app), ["7.1770", "14.2360"], "Frequencies offered")
+        open_settings(app, "Display")
+        check_values(app, {"rbFrequencyDial": True, "rbFrequencyCentre": False})
+
+        # Center.
+        app.click(name("rbFrequencyCentre"))
+        press_ok(app)
+        check_saved(app, {"/Reporting/FrequencyAsCentre": 1, "/Reporting/Frequency": 14236000,
+                          "/Reporting/FrequencyList": "7.177000,14.236000"})
+        check_equal(box_label(app), "Center Freq. (MHz)", "Frequency box label")
+        check_equal(box(app), "14.2375", "Frequency box")
+        # No radio, so its mode isn't known: USB, which the centre assumes.
+        check_equal(tooltip(app), "14.2360MHz USB dial", "Frequency box tooltip")
+        check_equal(offered(app), ["7.1785", "14.2375"], "Frequencies offered")
+
+        # A centre frequency typed into the box is kept as its dial frequency.
+        app.set_value("main.cboReportFrequency", "10.1375")
+        app.context_menu("main.cboReportFrequency", choose="Add 10.1375MHz to list")
+        check_equal(offered(app), ["7.1785", "10.1375", "14.2375"], "Frequencies offered")
+
+        # The list in Settings shows and takes centre frequencies too.
+        open_settings(app, "Rig Control")
+        check_equal(label(app, "labelEnterFreq"), "Enter center frequency (MHz):", "Frequency entry label")
+        check_equal(frequencies(app), ["7.1785", "10.1375", "14.2375"], "Frequencies listed")
+        set_value(app, "txtCtrlNewFrequency", "18.1195")
+        app.click(name("freqListAdd"))
+        check_equal(frequencies(app), ["7.1785", "10.1375", "14.2375", "18.1195"], "Frequencies listed")
+        press_ok(app)
+        check_saved(app, {"/Reporting/FrequencyList": "7.177000,10.136000,14.236000,18.118000"})
+
+        # Back to Dial: everything as it was, with the additions at their dial
+        # frequencies.
+        open_settings(app, "Display")
+        app.click(name("rbFrequencyDial"))
+        press_ok(app)
+        check_saved(app, {"/Reporting/FrequencyAsCentre": 0})
+        check_equal(box_label(app), "Radio Freq. (MHz)", "Frequency box label")
+        check_equal(box(app), "10.1360", "Frequency box")
+        check_equal(tooltip(app), None, "Frequency box tooltip")
+        check_equal(offered(app), ["7.1770", "10.1360", "14.2360", "18.1180"], "Frequencies offered")
+        open_settings(app, "Rig Control")
+        check_equal(label(app, "labelEnterFreq"), "Enter frequency (MHz):", "Frequency entry label")
+        check_equal(frequencies(app), ["7.1770", "10.1360", "14.2360", "18.1180"], "Frequencies listed")
+        press_cancel(app)
+
+        quit_and_check_log(app)
+
+
 SCENARIOS = {
     "buttons": test_buttons,
     "audio": test_audio,
@@ -2037,6 +2115,7 @@ SCENARIOS = {
     "reporting": test_reporting,
     "voice_keyer": test_voice_keyer,
     "display": test_display,
+    "centre_frequency_display": test_centre_frequency_display,
     "modem_and_debugging": test_modem_and_debugging,
     "invalid_numbers": test_invalid_numbers,
     "invalid_grid_square": test_invalid_grid_square,

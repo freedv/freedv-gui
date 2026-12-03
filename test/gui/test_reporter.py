@@ -2806,6 +2806,71 @@ def test_frequency_in_khz():
 
             quit_and_check_log(app)
 
+def test_centre_frequency_column():
+    """With centre frequencies shown (Settings, Display), the Center
+    Frequency column can be shown beside Frequency, giving each station's
+    dial frequency + 1.5kHz; with dial frequencies it isn't on offer."""
+    def centre_column(app):
+        return [column for column in app.columns(LIST) if column["id"] == CENTRE_FREQUENCY][0]
+
+    def in_show_menu(app):
+        try:
+            app.menu_checked("Show/Center Frequency", window="reporter")
+            return True
+        except freedvtest.CommandError:
+            return False
+
+    with ReporterServer() as server:
+        server.station("K1ABC", "FN42").set_frequency(14236000)
+        server.station("W6XYZ", "DM13").set_frequency(7174000)
+
+        with freedvtest.start(settings=reporter_settings(server.hostname,
+                                                         **{"/Reporting/FrequencyAsCentre": True})) as app:
+            open_reporter(app)
+            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
+            check(in_show_menu(app), "Show/Center Frequency isn't in the menu with centre frequencies shown")
+            if not centre_column(app)["shown"]:
+                app.menu("Show/Center Frequency", window="reporter")
+            check_equal(app.menu_checked("Show/Center Frequency", window="reporter"), True,
+                        "Show/Center Frequency checked")
+            check_equal(centre_column(app)["shown"], True, "Center Frequency column shown")
+            check_equal(centre_column(app)["title"].strip(), "Ctr MHz", "Center Frequency column title")
+            # Right after Frequency.
+            ids = [column["id"] for column in app.columns(LIST)]
+            check_equal(ids.index(CENTRE_FREQUENCY), ids.index(FREQUENCY) + 1, "Center Frequency column's place")
+            wait_for_cell(app, "K1ABC", CENTRE_FREQUENCY, "14.2375")
+            wait_for_cell(app, "W6XYZ", CENTRE_FREQUENCY, "7.1755")
+            # The Frequency column itself still gives the dial.
+            wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
+
+            # Sorted by it as by the dial frequency. (From another order first,
+            # so that each click changes what's listed; and not so quickly
+            # after one another that two clicks make a double-click.)
+            app.click_column(LIST, CALLSIGN)
+            wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
+            time.sleep(1)
+            app.click_column(LIST, CENTRE_FREQUENCY)
+            check_equal(sort_order(app), (CENTRE_FREQUENCY, True), "Sort order after clicking Ctr MHz")
+            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
+            time.sleep(1)
+            app.click_column(LIST, CENTRE_FREQUENCY)
+            check_equal(sort_order(app), (CENTRE_FREQUENCY, False), "Sort order after clicking Ctr MHz again")
+            wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
+            quit_and_check_log(app)
+
+        # With dial frequencies, the column and its menu item go, even though
+        # it was left shown.
+        with freedvtest.start(settings=reporter_settings(server.hostname,
+                                                         **{"/Reporting/FrequencyAsCentre": False})) as app:
+            open_reporter(app)
+            app.wait_until(lambda: sorted(callsigns(app)) == ["K1ABC", "W6XYZ"], 15,
+                           "K1ABC and W6XYZ to be listed")
+            check(not in_show_menu(app), "Show/Center Frequency is in the menu with dial frequencies shown")
+            check_equal(centre_column(app)["shown"], False, "Center Frequency column shown")
+            wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
+            quit_and_check_log(app)
+
+
 SCENARIOS = {
     "live_view": test_live_view,
     "stations": test_stations,
@@ -2828,6 +2893,7 @@ SCENARIOS = {
     "qsy_with_radio": test_qsy_with_radio,
     "new_callsign": test_new_callsign,
     "sort_every_column": test_sort_every_column,
+    "centre_frequency_column": test_centre_frequency_column,
     "tied_and_missing_times": test_tied_and_missing_times,
     "numeric_filters": test_numeric_filters,
     "dark_appearance": test_dark_appearance,
