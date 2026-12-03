@@ -514,8 +514,10 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq, 
             }
             
             m_cboReportFrequency->SetValue(freqString);
-            updateFreqBoxTooltip_();
         }
+        // (The tooltip names the radio's mode too, so it follows a mode
+        // change even when the frequency box doesn't change.)
+        updateFreqBoxTooltip_();
         m_txtModeStatus->Refresh();
 
         // Auto-save outgoing band levels, then load the new band's levels
@@ -563,6 +565,7 @@ void MainFrame::onRadioDisconnected_(IRigController*)
     CallAfter([&]() {
         m_txtModeStatus->SetLabel(_("unk"));
         m_txtModeStatus->Enable(false);
+        updateFreqBoxTooltip_();
     });
 }
 
@@ -2398,7 +2401,9 @@ void MainFrame::updateFreqBoxLabel_()
 }
 
 // With centre frequencies shown, the radio's dial frequency goes in the box's
-// tooltip.
+// tooltip, with the mode the radio reports (as the mode status beside Clear
+// shows it, e.g. a wrong "LSB"), or USB, the mode the centre is worked out
+// for, when the radio's mode isn't known.
 void MainFrame::updateFreqBoxTooltip_()
 {
     auto freq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
@@ -2415,8 +2420,14 @@ void MainFrame::updateFreqBoxTooltip_()
     // A new wxToolTip each time: wxComboCtrl only passes its tooltip on to
     // the text box and button inside it when the tooltip object is set, so
     // changing the text of the existing one would leave theirs out of date.
-    // TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
-    m_cboReportFrequency->SetToolTip(new wxToolTip(wxString::Format(_("%s SSB dial"), dialFreqString)));
+    // (Just the sideband: USB-D is still a USB dial. The mode status keeps
+    // the "-D".)
+    wxString modeString = m_txtModeStatus->IsEnabled() ? m_txtModeStatus->GetLabel() : wxString(wxT("USB"));
+    modeString.EndsWith(wxT("-D"), &modeString);
+
+    // TRANSLATORS: the first %s is a frequency with its units, e.g.
+    // 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
+    m_cboReportFrequency->SetToolTip(new wxToolTip(wxString::Format(_("%s %s dial"), dialFreqString, modeString)));
 }
 
 // The spectrum and waterfall label their frequencies from the centre while
