@@ -906,7 +906,7 @@ def test_frequency_list():
         for button, expected in zip(buttons, [add, remove]):
             check_equal(app.get(name(button))["enabled"], expected, button + " enabled")
 
-    settings = {"/Reporting/FrequencyList": "3.625000,7.177000,14.236000"}
+    settings = {"/Reporting/FrequencyListShifted3kHz": "3.625000,7.177000,14.236000"}
     with freedvtest.start(settings=settings) as app:
         open_settings(app, "Rig Control")
         check_equal(frequencies(app), ["3.6250", "7.1770", "14.2360"], "Frequencies listed")
@@ -1025,7 +1025,7 @@ def test_frequency_list():
 
     # What's read as the window is first built: the units of the frequency
     # list, and which waterfall colours were chosen.
-    with freedvtest.start(settings={"/Reporting/FrequencyList": "3.625000,14.236000",
+    with freedvtest.start(settings={"/Reporting/FrequencyListShifted3kHz": "3.625000,14.236000",
                                     "/Reporting/FrequencyAsKHz": True,
                                     "/Waterfall/Color": 2}) as app:
         open_settings(app, "Rig Control")
@@ -1040,14 +1040,16 @@ def test_frequency_list():
     # An entry an older version left in the configuration that the list could
     # only show as no frequency at all ("0.0000", which nothing can select to
     # remove) isn't listed, here or in the main window, and is gone once the
-    # list is saved again.
+    # list is saved again. (An older version saved the list under the old
+    # name, so it's saved again under the new one; the old entry is left
+    # unread.)
     with freedvtest.start(settings={"/Reporting/FrequencyList": "0.000000,0.000040,14.236000"}) as app:
         open_settings(app, "Rig Control")
         check_equal(frequencies(app), ["14.2360"], "Frequencies listed")
         press_ok(app)
         check_equal([item["label"] for item in app.get("main.lbReportFrequencies")["items"]],
                     ["14.2360"], "Frequencies offered in the main window")
-        check_saved(app, {"/Reporting/FrequencyList": "14.236000"})
+        check_saved(app, {"/Reporting/FrequencyListShifted3kHz": "14.236000"})
         quit_and_check_log(app)
 
 
@@ -1071,7 +1073,7 @@ def test_frequency_list_from_main_window():
     def list_shown(app):
         return app.get("main.lbReportFrequencies")["shown"]
 
-    settings = {"/Reporting/FrequencyList": "3.625000,7.177000,14.236000",
+    settings = {"/Reporting/FrequencyListShifted3kHz": "3.625000,7.177000,14.236000",
                 "/Reporting/Frequency": "14236000"}
     with freedvtest.start(settings=settings) as app:
         check_equal(offered(app), ["3.6250", "7.1770", "14.2360"], "Frequencies offered")
@@ -1193,7 +1195,7 @@ def test_frequency_list_from_main_window():
 
     # In kHz mode, the box and the list show the list's frequencies in kHz,
     # to one decimal place, and the box is read as kHz too.
-    settings = {"/Reporting/FrequencyList": "3.6,14.2", "/Reporting/FrequencyAsKHz": True,
+    settings = {"/Reporting/FrequencyListShifted3kHz": "3.6,14.2", "/Reporting/FrequencyAsKHz": True,
                 "/Reporting/Frequency": "14200000"}
     with freedvtest.start(settings=settings) as app:
         check_equal(offered(app), ["3600.0", "14200.0"], "Frequencies offered in kHz")
