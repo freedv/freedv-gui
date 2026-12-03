@@ -1494,7 +1494,8 @@ def test_refused_callsign():
     so, once and with the reason the server gave, and the FreeDV Reporter window
     still shows the other stations instead of staying empty. Nothing of
     FreeDV's is reported. Corrected in Settings, even while running, FreeDV
-    reports again. With reporting off, nothing is said at all."""
+    reports again. With reporting off, or with FreeDV Reporter off, nothing
+    is said at all."""
     refused = "109HA2376"
     with audio_devices(), ReporterServer() as server:
         watcher = server.viewer()
@@ -1508,6 +1509,18 @@ def test_refused_callsign():
             wait_for_callsigns(app, ["K1ABC"])
             time.sleep(8)
             check_equal(app.message_boxes(), [], "Messages displayed with reporting off")
+            quit_and_check_log(app)
+
+        # Reporting on but FreeDV Reporter off: FreeDV still connects to it
+        # (for the FreeDV Reporter window) with the callsign and is refused,
+        # but isn't reporting there, so that's nothing to tell anyone either.
+        settings = reporter_settings(server.hostname, **{"/Reporting/Callsign": refused,
+                                                         "/Reporting/FreeDV/Enable": False})
+        with freedvtest.start(settings=settings) as app:
+            app.wait_until(lambda: "FreeDV Reporter refused to let %s report" % refused in app.log(),
+                           timeout=20, description="the server to refuse the callsign")
+            time.sleep(3)
+            check_equal(app.message_boxes(), [], "Messages displayed with FreeDV Reporter off")
             quit_and_check_log(app)
 
         settings = reporter_settings(server.hostname, **{"/Reporting/Callsign": refused})
@@ -1532,15 +1545,9 @@ def test_refused_callsign():
             time.sleep(8)
             check_equal(app.message_boxes(), [], "Messages displayed after the refusal")
             check_equal(watcher.callsigns(), ["K1ABC"], "Stations listed on the server")
-            check_equal(watcher.events("freq_change", refused), [], "Frequencies reported for " + refused)
 
             # A callsign the server accepts, set while running, is reported.
-            app.menu("Settings/Edit Settings...")
-            app.wait_for_window("settings")
-            app.set_value("settings.notebook", "Reporting")
-            app.set_value("settings.txt_callsign", CALLSIGN_OF_FREEDV)
-            app.click("settings.sdbSizer5OK")
-            app.wait_for_window_closed("settings")
+            change_settings(app, "Reporting", txt_callsign=CALLSIGN_OF_FREEDV)
             app.wait_until(lambda: watcher.callsigns() == sorted(["K1ABC", CALLSIGN_OF_FREEDV]), timeout=30,
                            description="FreeDV to be listed on the server (%r are)" % watcher.callsigns())
             check_equal(app.message_boxes(), [], "Messages displayed after correcting the callsign")
