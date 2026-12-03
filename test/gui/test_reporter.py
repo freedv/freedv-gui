@@ -1491,7 +1491,7 @@ def test_new_callsign():
 def test_refused_callsign():
     """A callsign FreeDV Reporter's server won't let report, saved before
     Settings checked it - here an 11 m CB callsign, as in #1662. FreeDV says
-    so, once and with the server's reason, and the FreeDV Reporter window
+    so, once and with the reason the server gave, and the FreeDV Reporter window
     still shows the other stations instead of staying empty. Nothing of
     FreeDV's is reported. Corrected in Settings, even while running, FreeDV
     reports again. With reporting off, nothing is said at all."""
@@ -1517,7 +1517,9 @@ def test_refused_callsign():
                            description="FreeDV to say the server refused its callsign")
             messages = [box["message"] for box in app.message_boxes(clear=True)]
             check_equal(len(messages), 1, "Messages displayed (%r)" % messages)
-            check(refused in messages[0] and "callsign, version and grid_square are required" in messages[0],
+            # (The server refuses by acknowledging the connection and then
+            # disconnecting it, and the reason it gives is a generic one.)
+            check(refused in messages[0] and "The server said: Connection refused by server" in messages[0],
                   "Message displayed is %r" % messages[0])
 
             # The other stations are shown regardless.
