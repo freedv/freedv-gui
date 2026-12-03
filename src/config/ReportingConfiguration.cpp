@@ -82,7 +82,7 @@ ReportingConfiguration::ReportingConfiguration()
         wxT("3.8000"),
         wxT("5.4035"),
         wxT("5.3685"),
-        wxT("7.1750"),
+        wxT("7.1740"),
         wxT("7.1940"),
         wxT("14.2360"),
         wxT("14.2400"),
@@ -263,9 +263,8 @@ void ReportingConfiguration::load(wxConfigBase* config)
             {
                 uint64_t const newHz = ShiftedFrequency(hz);
                 // The list keeps one entry per frequency: everything moves by
-                // the same amount except 7.177, which goes to 7.175 where a
-                // user's own 7.178 also lands, and a frequency the old list
-                // already had twice is listed once too.
+                // the same amount, and a frequency the old list already had 
+		// twice is listed once too.
                 if (std::find(shiftedHz.begin(), shiftedHz.end(), newHz) != shiftedHz.end())
                 {
                     continue;
@@ -437,13 +436,8 @@ uint64_t ReportingConfiguration::ShiftedFrequency(uint64_t hz)
     // Below 10 MHz, other than 60 m, what an older version had was an LSB dial
     // frequency and the same passband on USB is 3 kHz lower (as the analog
     // switch in ongui.cpp does). The 60 m limits are the ones
-    // GetModeForFrequency() uses. 7.177 goes to 7.175 rather than 7.174, which
-    // is outside what US General class may use on 40 m.
+    // GetModeForFrequency() uses. 
     constexpr uint64_t SHIFT_HZ = 3000;
-    if (hz == 7177000)
-    {
-        return 7175000;
-    }
     if (hz > SHIFT_HZ && hz < 10000000 && (hz < 5250000 || hz > 5450000))
     {
         return hz - SHIFT_HZ;
