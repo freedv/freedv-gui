@@ -83,6 +83,12 @@ must have this enabled in order for contacts to be reported. To configure
 reporting, simply enable the feature here and enter your callsign and current 
 grid square/locator.
 
+Reporting accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or 3DA0RU), 
+so FreeDV won't save a callsign in any other format; the box turns red when it 
+won't be saved. If FreeDV Reporter's server doesn't accept the callsign FreeDV has, 
+FreeDV says so, and the FreeDV Reporter window shows the other stations without 
+reporting yours.
+
 For more information about the reporting feature, see the "FreeDV Reporting" section below.
 
 ## Advanced Setup
@@ -995,6 +1001,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: don't list a frequency too small to show. (PR #1660)
     * Rig control: bounds-check the Hamlib model list, and make a second serial connect a no-op. (PR #1661)
     * Fix PTT input, Reporter queue and Time-Out Timer callbacks that outlive their objects (PR #1668)
+    * Reporting: refuse a callsign that FreeDV Reporter won't accept, and when its server refuses the one FreeDV has, say so and show the other stations instead of an empty list. Received callsigns are only reported when the whole text is one. (PR #1670)
 2. Documentation:
     * User manual: Update reference to Experimental Features section. (PR #1613)
     * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)

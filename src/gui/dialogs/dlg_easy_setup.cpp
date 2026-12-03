@@ -30,6 +30,7 @@
 #include "../../main.h"
 #include "../util/SerialPortList.h"
 #include "../util/NumberEntry.h"
+#include "../util/CallsignEntry.h"
 #include "../util/GridSquareEntry.h"
 #include "dlg_easy_setup.h"
 #include "dlg_audiooptions.h"
@@ -274,8 +275,12 @@ EasySetupDialog::EasySetupDialog(wxWindow* parent, wxWindowID id, const wxString
     wxStaticText* labelPskCallsign = new wxStaticText(setupPskReporterBox, wxID_ANY, wxT("Callsign: "), wxDefaultPosition, wxDefaultSize, 0);
     sbSizer_psk->Add(labelPskCallsign, 0,  static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
     
-    m_txt_callsign = new wxTextCtrl(setupPskReporterBox, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(180,-1), 0, wxTextValidator(wxFILTER_ALPHANUMERIC));
+    m_txt_callsign = new wxTextCtrl(setupPskReporterBox, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(180,-1), 0, CallsignEntry::Validator());
     sbSizer_psk->Add(m_txt_callsign, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
+    m_txt_callsign->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
+        CallsignEntry::ShowValidity(m_txt_callsign);
+        event.Skip();
+    });
     
     wxStaticText* labelPskGridSquare = new wxStaticText(setupPskReporterBox, wxID_ANY, wxT("Grid Square/Locator: "), wxDefaultPosition, wxDefaultSize, 0);
     sbSizer_psk->Add(labelPskGridSquare, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
@@ -656,6 +661,12 @@ void EasySetupDialog::ExchangeReportingData(int inout)
         m_ckbox_psk_enable->SetValue(wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled);
         m_txt_callsign->SetValue(wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign);
         m_txt_grid_square->SetValue(wxGetApp().appConfiguration.reportingConfiguration.reportingGridSquare);
+        // (The two boxes are only editable with reporting on, as
+        // OnPSKReporterChecked() does on a click - SetValue() above doesn't
+        // fire that. Otherwise what's typed with reporting off is dropped on
+        // saving without anyone being told.)
+        m_txt_callsign->Enable(m_ckbox_psk_enable->GetValue());
+        m_txt_grid_square->Enable(m_ckbox_psk_enable->GetValue());
     }
     else if (inout == EXCHANGE_DATA_OUT)
     {
@@ -675,7 +686,13 @@ void EasySetupDialog::ExchangeReportingData(int inout)
             }
         }
         
-        wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign = m_txt_callsign->GetValue();
+        // (Reporting can't be on with a callsign the FreeDV Reporter server
+        // would refuse - canSaveSettings_() stops that - but with reporting
+        // off, the box can't be edited and may hold one from an older
+        // version's configuration. The callsign FreeDV had before stays then.)
+        wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign =
+            Callsign::AcceptedValue(m_txt_callsign->GetValue(),
+                                    wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign);
         // (A grid square that isn't one - a typo like "DM1", or what was in
         // another program's settings - can't be used for the distances and
         // headings FreeDV Reporter shows, so the one FreeDV had before stays.
@@ -787,7 +804,7 @@ void EasySetupDialog::OnApply(wxCommandEvent&)
     {
         wxMessageBox(
             "Some settings have not been configured. Please check your radio and audio device settings, and that "
-            "the grid square/locator is valid (e.g. FN31 or FN31pr), and try again.", 
+            "the callsign (e.g. W1AW) and grid square/locator (e.g. FN31 or FN31pr) are valid, and try again.", 
             wxT("Error"), wxOK, this);
     }
 }
@@ -1114,8 +1131,8 @@ void EasySetupDialog::stopTest_()
     m_tcIcomCIVHex->Enable(true);
     m_advancedPTTSetup->Enable(true);
     m_ckbox_psk_enable->Enable(true);
-    m_txt_callsign->Enable(true);
-    m_txt_grid_square->Enable(true);
+    m_txt_callsign->Enable(m_ckbox_psk_enable->GetValue());
+    m_txt_grid_square->Enable(m_ckbox_psk_enable->GetValue());
     m_buttonOK->Enable(true);
     m_buttonCancel->Enable(true);
     m_buttonApply->Enable(true);
@@ -1453,7 +1470,10 @@ bool EasySetupDialog::canSaveSettings_()
     bool radioSettingsValid = canTestRadioSettings_();
 
     bool isPSKReporterEnabled = m_ckbox_psk_enable->GetValue();
-    bool callsignValid = m_txt_callsign->GetValue().Length() > 0;
+    // A callsign FreeDV Reporter's server would refuse stops the save too:
+    // reporting can't work with one.
+    wxString callsign = m_txt_callsign->GetValue();
+    bool callsignValid = Callsign::IsValid(callsign.Trim(true).Trim(false));
     // (Reporting needs a grid square, and one that isn't would be dropped on
     // saving, so it stops the save instead. Without reporting the box can't
     // be edited - OnPSKReporterChecked() disables it - so whatever it holds,
