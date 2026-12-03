@@ -1376,9 +1376,18 @@ void MainFrame::OnTOTWarningTimer(wxTimerEvent&)
 
         if (!m_totWarningDialog_)
         {
+            // The TOT can expire (or TX end) while a click on this dialog is
+            // still in the queue: Destroy() only defers the delete, so the
+            // click still reaches a live dialog whose member pointer has
+            // already been cleared.
             m_totWarningDialog_ = new TotWarningDialog(
                 this, remaining,
                 [this]() {
+                    if (!m_totWarningDialog_)
+                    {
+                        log_info("Time-Out Timer warning already closed; not resetting the timer");
+                        return;
+                    }
                     m_totWarningDialog_->Destroy();
                     m_totWarningDialog_ = nullptr;
                     
