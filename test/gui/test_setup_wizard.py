@@ -818,7 +818,8 @@ def test_hamlib_start():
 
 # What Finish says when reporting is on without a callsign or a grid square
 # that is one.
-REPORTING_NEEDS = ("Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or FN31pr). "
+REPORTING_NEEDS = ("Reporting needs a callsign FreeDV Reporter accepts (an amateur radio callsign, e.g. W1AW, "
+                   "2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. FN31 or FN31pr). "
                    "Enter them, or turn off reporting, and try again.")
 
 

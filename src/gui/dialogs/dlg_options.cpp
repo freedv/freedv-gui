@@ -2028,8 +2028,8 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
 //-------------------------------------------------------------------------
 // checkReportingSettings_()
 //
-// Reporting needs a callsign and a grid square that is one, so with it on,
-// OK and Apply save nothing without both: the Reporting tab is shown with
+// Reporting needs a callsign FreeDV Reporter's server accepts and a grid
+// square that is one, so with it on, OK and Apply save nothing without both: the Reporting tab is shown with
 // the box that needs filling in, and a message says why. With reporting off
 // neither is used - and the boxes can't be edited - so whatever they hold,
 // perhaps a non-locator saved by an older version, doesn't stop the save
@@ -2048,7 +2048,7 @@ bool OptionsDlg::checkReportingSettings_()
     gridSquare.Trim(true).Trim(false);
 
     wxTextCtrl* needsFillingIn = nullptr;
-    if (callsign.IsEmpty())
+    if (!Callsign::IsValid(callsign))
     {
         needsFillingIn = m_txt_callsign;
     }
@@ -2064,7 +2064,8 @@ bool OptionsDlg::checkReportingSettings_()
     m_notebook->SetSelection(m_notebook->FindPage(m_reportingTab));
     needsFillingIn->SetFocus();
     wxMessageBox(
-        _("Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or FN31pr). "
+        _("Reporting needs a callsign FreeDV Reporter accepts (an amateur radio callsign, e.g. W1AW, "
+          "2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. FN31 or FN31pr). "
           "Enter them, or turn off reporting, and try again."),
         _("Settings"), wxOK | wxICON_WARNING, this);
     return false;

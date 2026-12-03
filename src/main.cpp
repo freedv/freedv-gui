@@ -4720,7 +4720,7 @@ void MainFrame::onReportingRefused_(std::string const& reason)
             _("FreeDV Reporter refused to let \"%s\" report, so your station won't be reported. "
               "The other stations are still shown.\n\n"
               "FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or 3DA0RU). "
-              "Stop FreeDV if it's running, then correct the callsign in Tools->Options."),
+              "Correct the callsign in Settings->Edit Settings."),
             callsign);
         if (!reason.empty())
         {
