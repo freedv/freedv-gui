@@ -2452,6 +2452,11 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                         }
                     }
                 }
+                else
+                {
+                    log_info("Received text \"%s\" is not a callsign; not reporting it",
+                             (const char*)wxCallsign.ToUTF8());
+                }
             }
             else if (
                 wxGetApp().m_sharedReporterObject && 
