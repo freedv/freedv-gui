@@ -22,6 +22,7 @@
 #define CALLSIGN_ENTRY_H
 
 #include <wx/colour.h>
+#include <wx/intl.h>
 #include <wx/string.h>
 #include <wx/textctrl.h>
 #include <wx/valtext.h>
@@ -56,9 +57,9 @@ public:
         else
         {
             callsignCtrl->SetToolTip(
-                wxT("Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur radio callsign "
-                    "has a digit after its first one to three characters and ends in a letter "
-                    "(e.g. W1AW, 2E0ABC or 3DA0RU)."));
+                _("Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur radio callsign "
+                  "has a digit after its first one to three characters and ends in a letter "
+                  "(e.g. W1AW, 2E0ABC or 3DA0RU)."));
         }
         callsignCtrl->Refresh();
     }
