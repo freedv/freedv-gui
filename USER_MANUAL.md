@@ -969,7 +969,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 ## V3.0.1 TBD 2027
 
 1. Enhancements:
-    * FreeDV Reporter: filter the list by conditions on any column (e.g. contains, starts with a number, within the last N minutes, several per column), save them as named filters chosen from the Filter menu or shared as files, and turn the filter off and on with one button. (PR #XXXX)
+    * FreeDV Reporter: filter the list by conditions on any column (e.g. contains, starts with a number, within the last N minutes, several per column), save them as named filters chosen from the Filter menu or shared as files, and turn the filter off and on with one button. (PR #1677)
 2. Other:
     * Add attribution for current FreeDV app icon. (PR #1717) - thanks @peterbmarks!
 
