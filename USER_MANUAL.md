@@ -945,7 +945,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
-    * FreeDV Reporter: filter the list by conditions on any column (e.g. contains, starts with a number, within the last N minutes, several per column), save them as named filters chosen from the Filter menu or shared as files, and turn the filter off and on with one button. (PR #XXXX)
+    * FreeDV Reporter: filter the list by conditions on any column (e.g. contains, starts with a number, within the last N minutes, several per column), save them as named filters chosen from the Filter menu or shared as files, and turn the filter off and on with one button. (PR #1677)
 2. Bugfixes:
     * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
     * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)
