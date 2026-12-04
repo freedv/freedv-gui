@@ -3299,6 +3299,8 @@ def test_frequency_in_khz():
             # Filter values are given in the column's own units.
             set_filter(FREQUENCY, ">= (Greater or equal to)", "10000")
             wait_for_callsigns(app, ["K1ABC"])
+            app.column_context_menu(LIST, FREQUENCY, choose="Clear Column Filter")
+            wait_for_callsigns(app, ["VK5DGR", "K1ABC"])
             set_filter(FREQUENCY, "<  (Less than)", "10000")
             wait_for_callsigns(app, ["VK5DGR"])
             app.column_context_menu(LIST, FREQUENCY, choose="Clear Column Filter")
