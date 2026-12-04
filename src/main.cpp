@@ -81,6 +81,7 @@ static void waitWhileTestAgentHoldsOnOff_()
 #include "gui/dialogs/dlg_setup_wizard.h"
 #include "gui/dialogs/dlg_filter.h"
 #include "gui/dialogs/freedv_reporter.h"
+#include "gui/util/Callsign.h"
 #include "gui/util/WindowPlacement.h"
 #include "gui/util/WindowPositionRestore.h"
 #include "gui/util/TabLayoutSerializer.h"
@@ -1488,7 +1489,6 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV 
     DECIBEL_STR("dB"),
     CURRENT_TIME_FORMAT_STR("%s %s"),
     SNR_FORMAT_STR_NO_DB("%0.1f"),
-    CALLSIGN_FORMAT_RGX("(([A-Za-z0-9]+/)?[A-Za-z0-9]{1,3}[0-9][A-Za-z0-9]*[A-Za-z](/[A-Za-z0-9]+)?)"),
     BITS_FMT(_("Bits: %d")),
     ERRS_FMT(_("Errs: %d")),
     BER_FMT(_("BER: %4.3f")),
@@ -2365,10 +2365,11 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
             {
                 freedvInterface.resetReliableText();
 
-                wxRegEx callsignFormat(CALLSIGN_FORMAT_RGX);
-                if (callsignFormat.Matches(wxCallsign))
+                // The whole received text has to be the callsign: matching any
+                // callsign-like part of it reported "109HA2376" as "109HA".
+                if (Callsign::IsValid(wxCallsign))
                 {
-                    wxString rxCallsign = callsignFormat.GetMatch(wxCallsign, 1);
+                    const wxString& rxCallsign = wxCallsign;
                     std::string pendingCallsign = rxCallsign.ToStdString();
 
                     wxString freqString;
@@ -2450,6 +2451,11 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                             }
                         }
                     }
+                }
+                else
+                {
+                    log_info("Received text \"%s\" is not a callsign; not reporting it",
+                             (const char*)wxCallsign.ToUTF8());
                 }
             }
             else if (
@@ -4679,6 +4685,10 @@ void MainFrame::initializeFreeDVReporter_()
     
     // Set up QSY request handler
     wxGetApp().m_sharedReporterObject->setOnQSYRequestWithSidebandFn(std::bind(&MainFrame::onQsyRequest_, this, _1, _2, _3, _4));
+
+    // The server refusing to let us report (it doesn't accept the callsign)
+    // otherwise only shows as an empty FreeDV Reporter window.
+    wxGetApp().m_sharedReporterObject->setReportingRefusedFn(std::bind(&MainFrame::onReportingRefused_, this, _1));
     
     auto txStatus = g_tx.load(std::memory_order_acquire);
     if (!freedvInterface.isRunning())
@@ -4694,6 +4704,35 @@ void MainFrame::initializeFreeDVReporter_()
         wxGetApp().m_sharedReporterObject->sidebandChange(reportedSideband_);
     }
     wxGetApp().m_sharedReporterObject->connect();
+}
+
+void MainFrame::onReportingRefused_(std::string const& reason)
+{
+    // Called on the reporter's thread. The backend retries as a viewer after a
+    // refusal, so this runs once per connect(), not once per retry.
+    CallAfter([this, reason]() {
+        // The reporter connects (and asks to report) even with reporting off,
+        // so a bad callsign left behind by an older version must not warn
+        // someone who isn't reporting at all.
+        if (!wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled ||
+            !wxGetApp().appConfiguration.reportingConfiguration.freedvReporterEnabled)
+        {
+            return;
+        }
+
+        wxString callsign = wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign;
+        wxString message = wxString::Format(
+            _("FreeDV Reporter refused to let \"%s\" report, so your station won't be reported. "
+              "The other stations are still shown.\n\n"
+              "FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or 3DA0RU). "
+              "Correct the callsign in Settings->Edit Settings."),
+            callsign);
+        if (!reason.empty())
+        {
+            message += wxString::Format(_("\n\nThe server said: %s"), wxString::FromUTF8(reason.c_str(), reason.size()));
+        }
+        wxMessageBox(message, _("FreeDV Reporter"), wxOK | wxICON_WARNING, this);
+    });
 }
 
 void MainFrame::onQsyRequest_(std::string callsign, uint64_t freqHz, std::string message, IReporter::Sideband sideband)

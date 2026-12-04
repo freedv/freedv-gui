@@ -68,6 +68,11 @@ FreeDV application to control the radio’s frequency and mode. Both sides
 of a contact must have this enabled in order for contacts to be
 reported. To configure reporting, simply enable the feature here and
 enter your callsign and current grid square/locator.</p>
+<p>Reporting accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or
+3DA0RU), so FreeDV won’t save a callsign in any other format; the box
+turns red when it won’t be saved. If FreeDV Reporter’s server doesn’t
+accept the callsign FreeDV has, FreeDV says so, and the FreeDV Reporter
+window shows the other stations without reporting yours.</p>
 <p>For more information about the reporting feature, see the “FreeDV
 Reporting” section below.</p>
 <h2 data-number="2.3" id="advanced-setup"><span
@@ -1258,16 +1263,14 @@ it isn’t added a second time and can be removed. (PR #1646)</li>
 <li>Settings and Setup Wizard: with reporting on, require a callsign and
 a valid grid square/locator before saving, and show a grid square that
 isn’t one in red. The Setup Wizard says when a grid square imported from
-another program isn’t one, instead of importing it. (PR #1655)</li>
-<li>Rig control: bounds-check the Hamlib model list, and make a second
-serial connect a no-op. (PR #1661)</li>
-<li>Settings and Setup Wizard: with reporting on, require a callsign and
-a valid grid square/locator before saving, and show a grid square that
-isn’t one in red. The Setup Wizard says when a grid square imported from
 another program isn’t one, instead of importing it. (PR #1655,
 #1659)</li>
-<li>Settings: don’t list a frequency too small to show, and let a stuck
-one be removed. (PR #1660)</li>
+<li>Settings: let a frequency too small to show, saved by an earlier
+version, be removed from the list. (PR #1660)</li>
+<li>Settings and Setup Wizard: with reporting on, require a callsign
+FreeDV Reporter accepts, and show one it won’t in red. The Setup Wizard
+says when a callsign imported from another program isn’t one, instead of
+importing it. (PR #1670, #1672)</li>
 </ul></li>
 <li>Build system:
 <ul>
@@ -1369,6 +1372,15 @@ back any that are no longer on a display. (PR #1650)</li>
 that isn’t one, keeping the value the box was given; a device listing no
 sample rates uses its own default, and the audio Test buttons use the
 rate of the device being tested. (PR #1657)</li>
+<li>Settings: don’t list a frequency too small to show. (PR #1660)</li>
+<li>Rig control: bounds-check the Hamlib model list, and make a second
+serial connect a no-op. (PR #1661)</li>
+<li>Fix PTT input, Reporter queue and Time-Out Timer callbacks that
+outlive their objects. (PR #1668)</li>
+<li>Reporting: refuse a callsign that FreeDV Reporter won’t accept, and
+when its server refuses the one FreeDV has, say so and show the other
+stations instead of an empty list. Received callsigns are only reported
+when the whole text is one. (PR #1670)</li>
 </ul></li>
 <li>Documentation:
 <ul>
