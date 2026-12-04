@@ -477,6 +477,28 @@ FreeDV will also show the callsigns of previously received signals. To view thos
 next to the last received callsign at the bottom of the window. These are in descending order by time
 of receipt (i.e. the most recently received callsign will appear at the top of the list).
 
+## Filtering the list of stations
+
+As well as by band (the drop-down list at the bottom of the window) and by how long stations have been idle
+(Filter->Idle more than), the FreeDV Reporter window can list only the stations that meet conditions you choose,
+such as "Distance less than 1000 km", "Status is not RX Only", "Last TX within the last 30 minutes" or "Message
+starts with a number". A station is listed only if it meets all of them.
+
+* **Right-click a column's heading** to add a condition on that column. Columns holding numbers (distance,
+  heading, frequency, SNR) offer comparisons like "less than", using the units shown; columns holding text offer
+  "is", "contains", "starts with" and "starts with a number" (and their opposites); Last TX and Last Update offer
+  "within the last" and "more than ... ago", in minutes. A column can have more than one condition, e.g. a range
+  of distances. A filtered column's heading ends with " *"; **Clear Column Filter** removes its conditions.
+* **Filter->Edit Filters...** shows all of the conditions as a table of column, comparison and value, where they
+  can be added, changed and removed, with a count of the stations they would leave listed.
+* Conditions can be saved under a name (**Save As...** in Filter->Edit Filters...), e.g. one for a local net and
+  one for DX, and chosen from the Filter menu. FreeDV starts with a few: hide RX only stations, stations active in
+  the last 30 minutes, and stations within 1000 km (600 miles).
+* **Export...** writes a saved filter to a file to pass on to others, and **Import...** reads one in. Distances
+  and frequencies in the file are in fixed units, so it works the same whichever units each station uses.
+* The **Filter** button at the bottom of the window (or Filter->Use Filter) turns the filter off and on with one
+  click, without losing it. It says which filter is in use, so it's always clear that stations are being hidden.
+
 # QSO Logging
 
 FreeDV supports integration with external logging utilities that support the WSJT-X logging protocol (for example,
@@ -923,6 +945,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
+    * FreeDV Reporter: filter the list by conditions on any column (e.g. contains, starts with a number, within the last N minutes, several per column), save them as named filters chosen from the Filter menu or shared as files, and turn the filter off and on with one button. (PR #XXXX)
 2. Bugfixes:
     * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
     * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)

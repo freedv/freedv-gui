@@ -3,6 +3,7 @@ add_library(fdv_gui_util STATIC
     GridSquare.cpp
     LabelOverrideAccessible.cpp
     NameOverrideAccessible.cpp
+    ReporterFilter.cpp
     SerialPortList.cpp
     TabLayoutSerializer.cpp
     wxListViewComboPopup.cpp
@@ -48,6 +49,9 @@ DefineFreeDVUnitTest(gui_util ActionQueueTest fdv_util)
 
 DefineFreeDVUnitTest(gui_util GridSquareTest fdv_gui_util ${FREEDV_LINK_LIBS})
 FreeDVUnitTestUsesWxWidgets(GridSquareTest)
+
+DefineFreeDVUnitTest(gui_util ReporterFilterTest fdv_gui_util ${FREEDV_LINK_LIBS})
+FreeDVUnitTestUsesWxWidgets(ReporterFilterTest)
 
 DefineFreeDVUnitTest(gui_util SerialPortListTest fdv_gui_util ${FREEDV_LINK_LIBS})
 FreeDVUnitTestUsesWxWidgets(SerialPortListTest)

@@ -62,8 +62,22 @@ public:
     ConfigurationDataElement<bool> freedvReporterEnableMaxIdleFilter;
     ConfigurationDataElement<int> freedvReporterMaxIdleMinutes;
 
+    // Column filters as earlier versions saved them (one per column); only
+    // read, to bring them over to freedvReporterFilterConditions.
     ConfigurationDataElement<std::vector<int> > freedvReporterColumnFilterOperators;
     ConfigurationDataElement<std::vector<wxString> > freedvReporterColumnFilterValues;
+
+    // The FreeDV Reporter window's filter (see ReporterFilter): the
+    // conditions in use, whether they're applied, the named sets of them,
+    // and which set was last chosen. Initialized is set once earlier
+    // versions' column filters have been brought over and the starter sets
+    // added.
+    ConfigurationDataElement<std::vector<wxString> > freedvReporterFilterConditions;
+    ConfigurationDataElement<bool> freedvReporterFiltersEnabled;
+    ConfigurationDataElement<std::vector<wxString> > freedvReporterFilterSetNames;
+    ConfigurationDataElement<std::vector<wxString> > freedvReporterFilterSets;
+    ConfigurationDataElement<wxString> freedvReporterActiveFilterSet;
+    ConfigurationDataElement<bool> freedvReporterFiltersInitialized;
 
     ConfigurationDataElement<bool> udpReportingEnabled;
     ConfigurationDataElement<wxString> udpReportingHostname;
