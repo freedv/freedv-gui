@@ -66,11 +66,11 @@ ReporterFiltersDialog::ReporterFiltersDialog(wxWindow* parent, std::vector<Repor
 
     // The named sets.
     auto setSizer = new wxBoxSizer(wxHORIZONTAL);
-    setSizer->Add(new wxStaticText(this, wxID_ANY, _("Saved filter:")), 0, wxALL | wxALIGN_CENTER_VERTICAL, 5);
+    setSizer->Add(new wxStaticText(this, wxID_ANY, _("Saved filter:")), 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
     setChoice_ = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxSize(200, -1));
     setChoice_->SetName("reporterFilters.cbSet");
     setChoice_->SetToolTip(_("Choosing a saved filter puts its conditions below."));
-    setSizer->Add(setChoice_, 1, wxALL | wxALIGN_CENTER_VERTICAL, 5);
+    setSizer->Add(setChoice_, 1, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
 
     saveButton_ = new wxButton(this, wxID_ANY, _("Save"));
     saveButton_->SetName("reporterFilters.btnSave");
@@ -87,23 +87,23 @@ ReporterFiltersDialog::ReporterFiltersDialog(wxWindow* parent, std::vector<Repor
     exportButton_->SetToolTip(_("Writes the chosen saved filter, with the conditions below, to a file to pass on."));
     for (auto button : {saveButton_, saveAsButton_, deleteButton_, importButton_, exportButton_})
     {
-        setSizer->Add(button, 0, wxALL | wxALIGN_CENTER_VERTICAL, 2);
+        setSizer->Add(button, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
     }
-    mainSizer->Add(setSizer, 0, wxEXPAND | wxALL, 5);
+    mainSizer->Add(setSizer, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
 
     // The conditions.
     mainSizer->Add(new wxStaticText(this, wxID_ANY, _("List only the stations that meet all of these conditions:")),
-                   0, wxLEFT | wxRIGHT | wxTOP, 10);
+                   0, static_cast<int>(wxLEFT) | static_cast<int>(wxRIGHT) | static_cast<int>(wxTOP), 10);
     rowPanel_ = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 220), wxVSCROLL);
     rowPanel_->SetScrollRate(0, 10);
     rowSizer_ = new wxFlexGridSizer(5, 2, 4);
     rowSizer_->AddGrowableCol(2, 1);
     rowPanel_->SetSizer(rowSizer_);
-    mainSizer->Add(rowPanel_, 1, wxEXPAND | wxALL, 10);
+    mainSizer->Add(rowPanel_, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 10);
 
     addButton_ = new wxButton(this, wxID_ANY, _("Add Condition"));
     addButton_->SetName("reporterFilters.btnAdd");
-    mainSizer->Add(addButton_, 0, wxLEFT | wxRIGHT, 10);
+    mainSizer->Add(addButton_, 0, static_cast<int>(wxLEFT) | static_cast<int>(wxRIGHT), 10);
 
     countText_ = new wxStaticText(this, wxID_ANY, wxEmptyString);
     countText_->SetName("reporterFilters.stCount");
@@ -120,7 +120,7 @@ ReporterFiltersDialog::ReporterFiltersDialog(wxWindow* parent, std::vector<Repor
     buttons->AddButton(cancelButton);
     buttons->AddButton(applyButton_);
     buttons->Realize();
-    mainSizer->Add(buttons, 0, wxEXPAND | wxALL, 5);
+    mainSizer->Add(buttons, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
 
     SetSizer(mainSizer);
 
@@ -207,7 +207,7 @@ void ReporterFiltersDialog::rebuildRows_()
 
         rowSizer_->Add(controls.field, 0, wxALIGN_CENTER_VERTICAL);
         rowSizer_->Add(controls.op, 0, wxALIGN_CENTER_VERTICAL);
-        rowSizer_->Add(controls.value, 1, wxEXPAND | wxALIGN_CENTER_VERTICAL);
+        rowSizer_->Add(controls.value, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALIGN_CENTER_VERTICAL));
         rowSizer_->Add(controls.unit, 0, wxALIGN_CENTER_VERTICAL);
         rowSizer_->Add(controls.remove, 0, wxALIGN_CENTER_VERTICAL);
         rowControls_.push_back(controls);
