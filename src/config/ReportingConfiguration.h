@@ -85,6 +85,11 @@ public:
     ConfigurationDataElement<wxString> freedvReporterMsgRowForegroundColor;
     
     ConfigurationDataElement<bool> reportingFrequencyAsKhz;
+
+    // Show RADE V2 centre frequencies (dial + 1.5kHz, V2 being USB only) in
+    // the GUI instead of dial frequencies. Display only: what's stored, sent
+    // to the radio, the reporters and the logs stays the dial frequency.
+    ConfigurationDataElement<bool> reportingFrequencyAsCentre;
     ConfigurationDataElement<bool> reportingDirectionAsCardinal;
 
     ConfigurationDataElement<wxString> csvLogFilePath;
@@ -114,6 +119,15 @@ public:
     // an entry it shows as "0.0000" -- one nothing could select to remove.
     // Settings and the main window both add to the list through this.
     static wxString ListedFrequency(wxString const& text, bool asKhz);
+
+    // A frequency in Hz written as the frequency list writes it (MHz to 4
+    // places, or kHz to 1).
+    static wxString HzToDisplayedFrequency(uint64_t hz, bool asKhz);
+
+    // A frequency as the frequency list writes it, moved by offsetHz (e.g.
+    // between dial and centre), written the same way; empty if it isn't a
+    // frequency, or wouldn't be one after the move.
+    static wxString OffsetDisplayedFrequency(wxString const& text, bool asKhz, int64_t offsetHz);
 };
 
 #endif // REPORTING_CONFIGURATION_H

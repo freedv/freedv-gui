@@ -300,6 +300,25 @@ FreeDV has standardized on upper sideband for RADEV2, regardless of the location
 
 Note that if in Analog mode, FreeDV will use the appropriate sideband for the band.  To ensure that the same portion of spectrum is used by both digital and analog modes FreeDV will adjust the radio frequency by +3kHz on the legacy LSB bands. i.e. 40, 80 and 160 meters. (For example, 7177 kHz becomes 7180 kHz when the Analog button is pushed.)
 
+### Dial or Center Frequency
+
+By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 is always on USB, its signal is centered
+1.5kHz above the dial, and some operators prefer to see that center frequency instead. To do this, select "Center" under
+"Frequency display" in Settings->Edit Settings->Display. With "Center" selected:
+
+* The frequency box in the main window is labeled "Center Freq." and shows and accepts center frequencies (e.g. 14.2375
+  for a dial of 14.2360). Hovering over it shows the matching dial frequency and the radio's mode, e.g. "14.2360MHz USB
+  dial" (or "LSB" if the radio is on the wrong sideband).
+* The Predefined Frequencies list in Settings->Edit Settings->Rig Control shows and accepts center frequencies.
+* The waterfall and spectrum plots are labeled relative to the center of the signal (0 at the center, 1.5kHz above the dial).
+* The Tools->FreeDV Reporter window can show an extra "Ctr" column with each station's center frequency, turned on or off
+  with Show->Center Frequency in that window like the other columns.
+
+Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
+the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
+the same frequencies, and the FreeDV Reporter website continues to show dial frequencies. In Analog mode FreeDV always
+shows the dial frequency.
+
 ## Transceiver Filters
 
 For most FreeDV use, your radio's receive and transmit filters should be set to the widest possible (typically around 3 kHz). 
@@ -922,6 +941,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
+    * Settings: optionally show RADEV2 frequencies as the center of the signal (dial + 1.5kHz) instead of the dial, with a matching column in FreeDV Reporter. Only the display changes. (PR #TBD) - thanks @barjac!
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
 2. Bugfixes:
     * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)

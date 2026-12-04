@@ -39,6 +39,10 @@ class PlotSpectrum : public PlotPanel
         void setFreqScale(int n_magdB) { m_n_magdB = n_magdB; }
 
         void setNumAveraging(int n) { m_numSampleAveraging = n; }
+
+        // Label frequencies from the centre of the passband (-1.5k..+1.5k)
+        // rather than across it (0..3k): with centre frequencies shown.
+        void setCentredLabels(bool centred);
         virtual void refreshData() override;
 
     protected:
@@ -65,6 +69,7 @@ class PlotSpectrum : public PlotPanel
         bool        m_clickTune;
         int         m_numSampleAveraging;
         int         leftOffset_;
+        bool        m_centredLabels = false;
         int         bottomOffset_;
 
 #if wxCHECK_VERSION(3,2,0)

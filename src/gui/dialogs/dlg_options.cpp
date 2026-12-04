@@ -749,6 +749,18 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     
     sbSizer_PlotSettings->Add(spectrumPanelControlSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
     sizerDisplay->Add(sbSizer_PlotSettings, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
+
+    // Frequency display: dial or centre. Display only.
+    wxStaticBox* sb_freqDisplay = new wxStaticBox(m_displayTab, wxID_ANY, _("Frequency display"));
+    wxStaticBoxSizer* sbSizer_freqDisplay = new wxStaticBoxSizer(sb_freqDisplay, wxHORIZONTAL);
+    wxString freqDisplayTip = _("Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial, and adds a Center column to FreeDV Reporter. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency.");
+    m_rbFrequencyDial = new wxRadioButton(sb_freqDisplay, wxID_ANY, _("Dial"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
+    m_rbFrequencyDial->SetToolTip(freqDisplayTip);
+    sbSizer_freqDisplay->Add(m_rbFrequencyDial, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    m_rbFrequencyCentre = new wxRadioButton(sb_freqDisplay, wxID_ANY, _("Center"), wxDefaultPosition, wxDefaultSize);
+    m_rbFrequencyCentre->SetToolTip(freqDisplayTip);
+    sbSizer_freqDisplay->Add(m_rbFrequencyCentre, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    sizerDisplay->Add(sbSizer_freqDisplay, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
     
     m_displayTab->SetSizer(sizerDisplay);
     
@@ -1223,6 +1235,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_btnSetPTTKey->SetName("settings.btnSetPTTKey");
     m_txtTxRxDelayMilliseconds->SetName("settings.txtTxRxDelayMilliseconds");
     m_ckboxFrequencyEntryAsKHz->SetName("settings.ckboxFrequencyEntryAsKHz");
+    m_rbFrequencyDial->SetName("settings.rbFrequencyDial");
+    m_rbFrequencyCentre->SetName("settings.rbFrequencyCentre");
     m_ckboxTOTTimerEnabled->SetName("settings.ckboxTOTTimerEnabled");
     m_txtTOTTimerSecs->SetName("settings.txtTOTTimerSecs");
     m_waterfallColorScheme1->SetName("settings.waterfallColorScheme1");
@@ -1530,10 +1544,22 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         m_freedvReporterMsgBackgroundColor->SetColour(msgBackgroundColor);
         m_freedvReporterMsgForegroundColor->SetColour(msgForegroundColor);
 
-        // Populate reporting frequency list.
+        // Populate reporting frequency list: kept as dial frequencies, shown
+        // as the main window shows them.
+        freqListOffsetHz_ = wxGetApp().frequencyDisplayOffsetHz();
+        bool listAsKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
         for (auto& item : editedConfig_.reportingConfiguration.reportingFrequencyList.get())
         {
-            m_freqList->Append(item);
+            wxString shown = freqListOffsetHz_ != 0 ? ReportingConfiguration::OffsetDisplayedFrequency(item, listAsKhz, freqListOffsetHz_) : item;
+            m_freqList->Append(shown.IsEmpty() ? item : shown);
+        }
+        if (freqListOffsetHz_ != 0)
+        {
+            m_labelEnterFreq->SetLabel(listAsKhz ? _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
+        }
+        else
+        {
+            m_labelEnterFreq->SetLabel(listAsKhz ? _("Enter frequency (kHz):") : _("Enter frequency (MHz):"));
         }
         
         m_ckboxEnableSpacebarForPTT->SetValue(editedConfig_.enableSpaceBarForPTT);
@@ -1557,6 +1583,8 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         m_ckboxEnableFreqChangesOnly->SetValue(editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly);
         m_ckboxNoFreqModeChanges->SetValue(!editedConfig_.rigControlConfiguration.hamlibEnableFreqModeChanges && !editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly);
         m_ckboxFrequencyEntryAsKHz->SetValue(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz);
+        m_rbFrequencyDial->SetValue(!editedConfig_.reportingConfiguration.reportingFrequencyAsCentre);
+        m_rbFrequencyCentre->SetValue(editedConfig_.reportingConfiguration.reportingFrequencyAsCentre);
         
         /* Plot settings */
         m_cbxNumSpectrumAveraging->SetSelection(editedConfig_.currentSpectrumAveraging);
@@ -1694,7 +1722,13 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
             editedConfig_.waterfallColor = 2;
         }
         
-        if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
+        // (Says "center" when the list shows centre frequencies, as set above.)
+        if (freqListOffsetHz_ != 0)
+        {
+            m_labelEnterFreq->SetLabel(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz ?
+                _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
+        }
+        else if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
         {
             m_labelEnterFreq->SetLabel(_("Enter frequency (kHz):"));
         }
@@ -1738,7 +1772,20 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         tmpList.reserve(m_freqList->GetCount());
         for (unsigned int index = 0; index < m_freqList->GetCount(); index++)
         {
-            tmpList.push_back(m_freqList->GetString(index));
+            wxString item = m_freqList->GetString(index);
+            if (freqListOffsetHz_ != 0)
+            {
+                // Back to the dial frequency it's kept as.
+                wxString dial = ReportingConfiguration::OffsetDisplayedFrequency(
+                    item, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz, -freqListOffsetHz_);
+                if (dial.IsEmpty())
+                {
+                    // (Below the offset: not a dial frequency there can be.)
+                    continue;
+                }
+                item = dial;
+            }
+            tmpList.push_back(item);
         }
         editedConfig_.reportingConfiguration.reportingFrequencyList = tmpList;
         
@@ -1990,6 +2037,7 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         // The frequency units last, as the frequency list is converted to
         // what's stored using the units it was entered in.
         editedConfig_.reportingConfiguration.reportingFrequencyAsKhz = m_ckboxFrequencyEntryAsKHz->GetValue();
+        editedConfig_.reportingConfiguration.reportingFrequencyAsCentre = m_rbFrequencyCentre->GetValue();
 
         // Into the configuration FreeDV runs with. Settings that something
         // running only reads at Start are then applied to it (see
