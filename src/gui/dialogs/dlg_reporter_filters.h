@@ -102,6 +102,9 @@ private:
     void rebuildRows_();
     void loadConditions_(ReporterFilter::Conditions const& conditions);
     void refreshRow_(int index);
+
+    // The comparisons a row can choose from.
+    std::vector<ReporterFilter::Op> opsFor_(RowState const& row) const;
     void updateState_();
 
     // The condition a row stands for; false if its value isn't usable

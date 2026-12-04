@@ -127,6 +127,10 @@ public:
     static std::vector<Op> OpsFor(Field field);
     static bool NeedsValue(Op op);
 
+    // Whether a field can have an op at all: one OpsFor() offers, or one
+    // left by an earlier version (which compared text alphabetically).
+    static bool Fits(Field field, Op op);
+
     // Labels, untranslated (pass through wxGetTranslation()).
     static const char* FieldLabel(Field field);
     static const char* OpLabel(Op op);

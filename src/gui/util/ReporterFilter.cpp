@@ -242,6 +242,11 @@ std::vector<ReporterFilter::Op> ReporterFilter::OpsFor(Field field)
     }
 }
 
+bool ReporterFilter::Fits(Field field, Op op)
+{
+    return opFitsField(op, field);
+}
+
 bool ReporterFilter::NeedsValue(Op op)
 {
     return op != Op::STARTS_WITH_NUMBER && op != Op::DOES_NOT_START_WITH_NUMBER;
