@@ -234,6 +234,7 @@ class FreeDVReporterDialog : public wxFrame
         wxMenu* idleLongerThanMenu_;
         wxMenuItem* filtersOnMenuItem_ = nullptr;
         std::vector<wxMenuItem*> filterSetMenuItems_;
+        std::map<int, wxString> filterSetMenuNames_; // by menu item ID
         
      private:
         const wxString UNKNOWN_STR;
@@ -576,6 +577,7 @@ class FreeDVReporterDialog : public wxFrame
         void applyFilter_(ReporterFilter::Conditions const& conditions, wxString const& activeSet, bool enabled);
         void saveFilterSets_();
         void rebuildFilterSetMenu_();
+        void OnFilterSetMenu_(wxCommandEvent& event);
         void updateFilterToggle_();
 };
 

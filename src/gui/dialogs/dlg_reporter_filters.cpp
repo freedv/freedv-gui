@@ -229,7 +229,7 @@ void ReporterFiltersDialog::rebuildRows_()
             updateState_();
         });
         controls.op->Bind(wxEVT_CHOICE, [this, index](wxCommandEvent&) {
-            auto ops = ReporterFilter::OpsFor(rows_[index].field);
+            auto ops = opsFor_(rows_[index]);
             int selection = rowControls_[index].op->GetSelection();
             if (selection >= 0 && selection < (int)ops.size()) rows_[index].op = ops[selection];
             refreshRow_(index);
@@ -261,6 +261,18 @@ void ReporterFiltersDialog::rebuildRows_()
     updateState_();
 }
 
+std::vector<ReporterFilter::Op> ReporterFiltersDialog::opsFor_(RowState const& row) const
+{
+    // An alphabetical comparison on text, say, from an earlier version
+    // stays as it is (and listed) until another comparison is chosen.
+    auto ops = ReporterFilter::OpsFor(row.field);
+    if (std::find(ops.begin(), ops.end(), row.op) == ops.end() && ReporterFilter::Fits(row.field, row.op))
+    {
+        ops.push_back(row.op);
+    }
+    return ops;
+}
+
 void ReporterFiltersDialog::refreshRow_(int index)
 {
     auto& row = rows_[index];
@@ -270,7 +282,7 @@ void ReporterFiltersDialog::refreshRow_(int index)
 
     // The comparisons this column offers, plus one it doesn't that a filter
     // from an earlier version may have.
-    auto ops = ReporterFilter::OpsFor(row.field);
+    auto ops = opsFor_(row);
     controls.op->Clear();
     int selected = wxNOT_FOUND;
     for (int opIndex = 0; opIndex < (int)ops.size(); opIndex++)
@@ -438,7 +450,13 @@ void ReporterFiltersDialog::onImport_(wxCommandEvent&)
     wxString text;
     wxFFile file(path, "rb");
     ReporterFilter::NamedSet set;
-    if (!file.IsOpened() || !file.ReadAll(&text, wxConvUTF8) || !ReporterFilter::Import(text, set))
+    bool usable = file.IsOpened() && file.ReadAll(&text, wxConvUTF8) && ReporterFilter::Import(text, set);
+    for (auto& condition : set.conditions)
+    {
+        // A distance of "far", say: it'd be shown, then dropped when saved.
+        usable = usable && ReporterFilter::IsUsable(condition);
+    }
+    if (!usable)
     {
         wxMessageBox(wxString::Format(_("%s isn't a FreeDV Reporter filter."), path), _("Import Filter"),
                      wxOK | wxICON_ERROR, this);

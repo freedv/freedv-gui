@@ -76,8 +76,18 @@ extern std::atomic<int> g_analog;
 
 // ReporterFilter's fields are the columns, in the same order.
 static_assert(NUM_COLS == ReporterFilter::NUM_FIELDS, "ReporterFilter::Field must match the columns");
+static_assert((int)ReporterFilter::Field::CALLSIGN == CALLSIGN_COL, "ReporterFilter::Field must match the columns");
+static_assert((int)ReporterFilter::Field::GRID_SQUARE == GRID_SQUARE_COL, "ReporterFilter::Field must match the columns");
 static_assert((int)ReporterFilter::Field::DISTANCE == DISTANCE_COL, "ReporterFilter::Field must match the columns");
+static_assert((int)ReporterFilter::Field::HEADING == HEADING_COL, "ReporterFilter::Field must match the columns");
+static_assert((int)ReporterFilter::Field::VERSION == VERSION_COL, "ReporterFilter::Field must match the columns");
+static_assert((int)ReporterFilter::Field::FREQUENCY == FREQUENCY_COL, "ReporterFilter::Field must match the columns");
+static_assert((int)ReporterFilter::Field::TX_MODE == TX_MODE_COL, "ReporterFilter::Field must match the columns");
 static_assert((int)ReporterFilter::Field::STATUS == STATUS_COL, "ReporterFilter::Field must match the columns");
+static_assert((int)ReporterFilter::Field::MESSAGE == USER_MESSAGE_COL, "ReporterFilter::Field must match the columns");
+static_assert((int)ReporterFilter::Field::LAST_TX == LAST_TX_DATE_COL, "ReporterFilter::Field must match the columns");
+static_assert((int)ReporterFilter::Field::LAST_RX_CALLSIGN == LAST_RX_CALLSIGN_COL, "ReporterFilter::Field must match the columns");
+static_assert((int)ReporterFilter::Field::SNR == SNR_COL, "ReporterFilter::Field must match the columns");
 static_assert((int)ReporterFilter::Field::LAST_UPDATE == LAST_UPDATE_DATE_COL, "ReporterFilter::Field must match the columns");
 #define RX_ONLY_STATUS "RX Only"
 #define RX_COLORING_LONG_TIMEOUT_SEC (20)
@@ -2052,9 +2062,11 @@ void FreeDVReporterDialog::rebuildFilterSetMenu_()
 
     for (auto item : filterSetMenuItems_)
     {
+        this->Unbind(wxEVT_MENU, &FreeDVReporterDialog::OnFilterSetMenu_, this, item->GetId());
         filterMenu_->Destroy(item);
     }
     filterSetMenuItems_.clear();
+    filterSetMenuNames_.clear();
 
     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
     for (auto& set : filterSets_)
@@ -2062,20 +2074,9 @@ void FreeDVReporterDialog::rebuildFilterSetMenu_()
         auto item = filterMenu_->Append(wxID_ANY, set.name, wxEmptyString, wxITEM_CHECK);
         item->Check(model->getFiltersEnabled() && set.name == activeFilterSet_ &&
                     set.conditions == model->getFilterConditions());
-        wxString name = set.name;
-        this->Bind(wxEVT_MENU, [this, name](wxCommandEvent&) {
-            for (auto& candidate : filterSets_)
-            {
-                if (candidate.name == name)
-                {
-                    // A copy: applying rebuilds this menu.
-                    auto conditions = candidate.conditions;
-                    applyFilter_(conditions, name, true);
-                    break;
-                }
-            }
-        }, item->GetId());
+        this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnFilterSetMenu_, this, item->GetId());
         filterSetMenuItems_.push_back(item);
+        filterSetMenuNames_[item->GetId()] = set.name;
     }
 
     if (filtersOnMenuItem_ != nullptr)
@@ -2130,6 +2131,24 @@ void FreeDVReporterDialog::updateFilterToggle_()
     }
 }
 
+void FreeDVReporterDialog::OnFilterSetMenu_(wxCommandEvent& event)
+{
+    auto found = filterSetMenuNames_.find(event.GetId());
+    if (found == filterSetMenuNames_.end()) return;
+
+    // Copies: applying rebuilds this menu.
+    wxString name = found->second;
+    for (auto& candidate : filterSets_)
+    {
+        if (candidate.name == name)
+        {
+            auto conditions = candidate.conditions;
+            applyFilter_(conditions, name, true);
+            break;
+        }
+    }
+}
+
 void FreeDVReporterDialog::OnFilterToggle(wxCommandEvent&)
 {
     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
@@ -2154,10 +2173,15 @@ void FreeDVReporterDialog::OnEditFilters(wxCommandEvent&)
     callbacks.currentValues = [model](ReporterFilter::Field field) {
         return model->currentValues(field);
     };
-    callbacks.apply = [this](ReporterFiltersDialog& dialog) {
+    callbacks.apply = [this, model](ReporterFiltersDialog& dialog) {
         filterSets_ = dialog.getSets();
         saveFilterSets_();
-        applyFilter_(dialog.getConditions(), dialog.getActiveSet(), true);
+
+        // A filter that's off stays off unless it's been changed.
+        auto conditions = dialog.getConditions();
+        auto activeSet = dialog.getActiveSet();
+        bool changed = conditions != model->getFilterConditions() || activeSet != activeFilterSet_;
+        applyFilter_(conditions, activeSet, changed || model->getFiltersEnabled());
     };
 
     ReporterFiltersDialog dialog(this, filterSets_, activeFilterSet_, model->getFilterConditions(),
@@ -3055,7 +3079,8 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isHiddenByBandOrIdle_(Report
 bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* data)
 {
     if (isHiddenByBandOrIdle_(data)) return true;
-    return filtersEnabled_ && !ReporterFilter::MatchesAll(filterConditions_, filterRow_(data), wxDateTime::Now());
+    if (!filtersEnabled_ || filterConditions_.empty()) return false;
+    return !ReporterFilter::MatchesAll(filterConditions_, filterRow_(data), wxDateTime::Now());
 }
 
 FreeDVReporterDialog::FreeDVReporterDataModel::FreeDVReporterDataModel(FreeDVReporterDialog* parent)

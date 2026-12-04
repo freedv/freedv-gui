@@ -136,6 +136,14 @@ bool offersWhatSuitsEachColumn()
     result &= !ReporterFilter::NeedsValue(Op::STARTS_WITH_NUMBER);
     result &= ReporterFilter::NeedsValue(Op::CONTAINS);
 
+    // Text can still have an alphabetical comparison from an earlier
+    // version; nothing else can have what it doesn't offer.
+    result &= ReporterFilter::Fits(Field::CALLSIGN, Op::AT_LEAST);
+    result &= ReporterFilter::Fits(Field::CALLSIGN, Op::IS);
+    result &= !ReporterFilter::Fits(Field::CALLSIGN, Op::WITHIN_MINUTES);
+    result &= !ReporterFilter::Fits(Field::DISTANCE, Op::CONTAINS);
+    result &= !ReporterFilter::Fits(Field::LAST_TX, Op::AT_LEAST);
+
     // What doesn't fit a column isn't used, or read back.
     result &= !ReporterFilter::IsUsable({Field::LAST_TX, Op::CONTAINS, "x"});
     result &= !ReporterFilter::IsUsable({Field::DISTANCE, Op::STARTS_WITH, "1"});

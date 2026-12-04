@@ -2309,6 +2309,13 @@ def test_filter_sets():
             wait_for_callsigns(app, everyone)
             check_equal(label(app, "reporter.btnFilter"), "Filter Off", "Filter button")
             check_equal(app.menu_checked("Filter/UK NET", window="reporter"), False, "UK NET checked when off")
+
+            # Looked at in the editor without changing anything, it stays off.
+            open_filter_editor(app)
+            close_filter_editor(app)
+            time.sleep(1)
+            check_equal(callsigns(app), everyone, "Callsigns listed after OK with the filter off")
+            check_equal(label(app, "reporter.btnFilter"), "Filter Off", "Filter button after OK")
             app.click("reporter.btnFilter")
             wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
             check_equal(label(app, "reporter.btnFilter"), "Filter: UK NET", "Filter button")
@@ -2419,6 +2426,18 @@ def test_filter_files():
                       "Messages displayed: %r" % messages)
                 check_equal(app.get("reporterFilters.cbSet")["value"], "UK NET", "Saved filter chosen")
 
+                # Nor is a filter with a value that can't be used (which
+                # would be dropped when saved).
+                with open(other, "w") as f:
+                    f.write("FreeDV Reporter filter 1\nname=Far away\ndistance|at_least|far\n")
+                app.choose_next_path(other)
+                app.click("reporterFilters.btnImport")
+                app.wait_until(lambda: app.message_boxes() != [], description="FreeDV to say it isn't a filter")
+                messages = [box["message"] for box in app.message_boxes(clear=True)]
+                check(len(messages) == 1 and "isn't a FreeDV Reporter filter" in messages[0],
+                      "Messages displayed: %r" % messages)
+                check("Far away" not in item_labels(app, "reporterFilters.cbSet"), "Far away was saved")
+
                 close_filter_editor(app)
                 wait_for_callsigns(app, ["W6XYZ"])
                 check_equal(label(app, "reporter.btnFilter"), "Filter: UK NET", "Filter button")
@@ -2436,9 +2455,12 @@ def test_filter_upgrade():
         server.station("VK5DGR", "PF95", rx_only=True).set_frequency(7177000)
         server.station("W6XYZ", "DM13").set_frequency(28330000)
 
-        # Distance at least 2000 (miles), status not equal to "RX Only".
+        # Distance at least 2000 (miles), status not equal to "RX Only", and
+        # callsign after "J" in alphabetical order (which isn't offered now,
+        # but is kept).
         ops = ["-1"] * 13
         values = [""] * 13
+        ops[CALLSIGN], values[CALLSIGN] = "1", "J"
         ops[DISTANCE], values[DISTANCE] = "0", "2000"
         ops[STATUS], values[STATUS] = "3", "RX Only"
         settings = reporter_settings(server.hostname, **{
@@ -2453,16 +2475,25 @@ def test_filter_upgrade():
             with freedvtest.start(config=config) as app:
                 open_reporter(app)
                 wait_for_callsigns(app, ["K1ABC"])
-                check_equal(label(app, "reporter.btnFilter"), "Filter: 2 conditions", "Filter button")
+                check_equal(label(app, "reporter.btnFilter"), "Filter: 3 conditions", "Filter button")
                 open_filter_editor(app)
-                check_equal(editor_rows(app), [("Distance", ">= (Greater or equal to)", "2000", "miles"),
+                check_equal(editor_rows(app), [("Callsign", ">  (Greater than)", "J", ""),
+                                               ("Distance", ">= (Greater or equal to)", "2000", "miles"),
                                                ("Status", "Is not", "RX Only", "")], "Conditions brought over")
+                check("Is" in item_labels(app, "reporterFilters.op0"),
+                      "Callsign comparisons: %r" % item_labels(app, "reporterFilters.op0"))
                 check_equal(item_labels(app, "reporterFilters.cbSet"),
                             ["Hide RX only", "Active in the last 30 minutes", "Within 600 miles"], "Saved filters")
-                close_filter_editor(app, "btnCancel")
+
+                # OK keeps them as they are.
+                close_filter_editor(app)
+                wait_for_callsigns(app, ["K1ABC"])
                 quit_and_check_log(app)
 
             saved = freedvtest.read_config(config)
+            check_equal(saved.get("/Reporting/FreeDV/Filter/Conditions"),
+                        "callsign|more_than|J,distance|at_least|3218.688996,status|is_not|RX Only",
+                        "Conditions after OK")
             check_equal(saved.get("/Reporting/FreeDV/ColumnFilterOperators", ""), "", "Old column filters")
             check_equal(saved.get("/Reporting/FreeDV/Filter/Initialized"), "1", "Brought over")
 
