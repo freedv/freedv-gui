@@ -2432,9 +2432,10 @@ def test_filter_files():
                     f.write("FreeDV Reporter filter 1\nname=Far away\ndistance|at_least|far\n")
                 app.choose_next_path(other)
                 app.click("reporterFilters.btnImport")
-                app.wait_until(lambda: app.message_boxes() != [], description="FreeDV to say it isn't a filter")
+                app.wait_until(lambda: app.message_boxes() != [], description="FreeDV to say it can't be used")
                 messages = [box["message"] for box in app.message_boxes(clear=True)]
-                check(len(messages) == 1 and "isn't a FreeDV Reporter filter" in messages[0],
+                check(len(messages) == 1 and
+                      "can't be imported: its Distance condition has \"far\", which isn't a number" in messages[0],
                       "Messages displayed: %r" % messages)
                 check("Far away" not in item_labels(app, "reporterFilters.cbSet"), "Far away was saved")
 
