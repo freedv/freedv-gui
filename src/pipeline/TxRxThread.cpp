@@ -32,7 +32,9 @@
 //
 //=========================================================================
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <sstream>
 using namespace std::chrono_literals;
@@ -74,13 +76,17 @@ using namespace std::chrono_literals;
 //   usage required to generate various plots in the user interface. (Tech note: When
 //   enabled, r8brain uses a wider transition band for the plot resampling.)
 // * ENABLE_PROCESSING_STATS: This causes execution statistics to be collected for RX and TX
-//   processing and output in the log after the user pushes Stop. (Define in .h file.)
+//   processing and output in the log after the user pushes Stop. It costs time on
+//   every block in the TX and RX threads, so it's off unless FreeDV is configured
+//   with -DENABLE_PROCESSING_STATS=ON.
 
 #define ENABLE_FASTER_PLOTS
 
 // External globals
 // TBD -- work on fully removing the need for these.
 extern paCallBackData* g_rxUserdata;
+extern std::atomic<int> g_infifo1_empty;
+extern std::atomic<int> g_infifo2_empty;
 extern std::atomic<int> g_analog;
 extern std::atomic<int> g_nSoundCards;
 extern std::atomic<bool> g_half_duplex;
@@ -763,7 +769,15 @@ void TxRxThread::TimingStats::report(bool m_tx, const char* label) const
         std::strftime(bufMin, 32, "%H:%M:%S", &minTm);
         std::strftime(bufMax, 32, "%H:%M:%S", &maxTm);
 
-        log_info("m_tx = %d, %s: min = %f ns [%s], max = %f ns [%s], mean = %f ns, stdev = %f ns (n = %d)", m_tx, label, minDuration, bufMin, maxDuration, bufMax, sumDuration / numSamples, sqrt((sumDoubleDuration - pow(sumDuration, 2)/numSamples) / (numSamples - 1)), numSamples);
+        // (The sample standard deviation needs two samples; with one, it's 0
+        // rather than 0/0. Rounding can also leave the variance just below 0.)
+        double stdev = 0;
+        if (numSamples > 1)
+        {
+            double variance = (sumDoubleDuration - pow(sumDuration, 2)/numSamples) / (numSamples - 1);
+            stdev = sqrt(std::max(variance, 0.0));
+        }
+        log_info("m_tx = %d, %s: min = %f ns [%s], max = %f ns [%s], mean = %f ns, stdev = %f ns (n = %d)", m_tx, label, minDuration, bufMin, maxDuration, bufMax, sumDuration / numSamples, stdev, numSamples);
 
         // Histogram bucketed by upper bound in ms. Distinguishes "one freak
         // outlier" (a lone hit in a high bucket) from "a real cluster of
@@ -839,6 +853,7 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
             clearFifos_();
             pendingEooCount_ = 0;
             reachedMinimumTxInput_ = false;
+            trimmedTxTail_ = false;
             coveredInputSamples_ = 0;
 
             // return out and begin processing on the next loop
@@ -882,6 +897,54 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
 
         int             nout;
 
+        // Once transmit is ending, only the last MAX_TX_TAIL_MS of queued mic
+        // audio is still sent: everything queued is encoded before the EOO
+        // (see below), at the radio's real-time rate, so a large backlog
+        // would otherwise hold PTT for as long again. What's dropped is the
+        // oldest, already late by more than that. (This thread is infifo2's
+        // only reader, so it's the one to drop it.)
+        if (endingTx.load(std::memory_order_acquire))
+        {
+            if (!trimmedTxTail_)
+            {
+                trimmedTxTail_ = true;
+                int maxTailSamples = (MAX_TX_TAIL_MS * inputSampleRate_) / MS_TO_SEC;
+                int excess = cbData->infifo2->numUsed() - maxTailSamples;
+                int dropped = 0;
+                while (excess > 0)
+                {
+                    // (inputSamples_ holds a second of audio.)
+                    int chunk = std::min(excess, inputSampleRate_);
+                    if (cbData->infifo2->read(inputSamples_.get(), chunk) != 0) break;
+                    excess -= chunk;
+                    dropped += chunk;
+                }
+                if (dropped > 0)
+                {
+                    FREEDV_BEGIN_VERIFIED_SAFE
+                    log_warn("Ending TX with %d ms of mic audio still queued; dropped the oldest %d ms",
+                             (int)(((int64_t)(dropped + maxTailSamples) * MS_TO_SEC) / inputSampleRate_),
+                             (int)(((int64_t)dropped * MS_TO_SEC) / inputSampleRate_));
+                    FREEDV_END_VERIFIED_SAFE
+                }
+            }
+        }
+        else
+        {
+            trimmedTxTail_ = false;
+        }
+
+        // Tracks whether this wake cycle managed to read *any* real mic
+        // audio at all. Running dry after successfully draining what was
+        // buffered is the loop's normal, designed exit condition (it happens
+        // on effectively every wake cycle) -- that's not starvation. Getting
+        // zero frames of new mic data for the *entire* wake cycle, while
+        // less than a frame is waiting, is the actual anomaly worth counting.
+        // (The loop can also stop with mic audio waiting -- the radio's queue
+        // is full, or covering a late mic with silence isn't needed -- and
+        // that isn't starvation either.)
+        bool gotAnyMicData = false;
+
         while(!helper->mustStopWork() && (unsigned)cbData->outfifo1->numFree() >= nsam_one_modem_frame) {
             // OK to generate a frame of modem output samples we need
             // an input frame of speech samples from the microphone.
@@ -903,6 +966,10 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
             // we keep reading from the FIFO until we have less than nsam_in_48 samples available.
             auto inputPtr = inputSamples_.get();
             int nread = cbData->infifo2->read(inputPtr, nsam_in_48);
+            if (nread == 0)
+            {
+                gotAnyMicData = true;
+            }
             if (nread != 0 && endingTx.load(std::memory_order_acquire))
             {
                 if (!hasEooBeenSent_)
@@ -1033,6 +1100,15 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
             processingStats_.end();
 #endif // defined(ENABLE_PROCESSING_STATS)
         }
+
+        // A quiet mic during the deliberate end-of-transmission tail is
+        // expected, not starvation -- only count it when we were otherwise
+        // expecting a steady stream of mic audio.
+        if (!gotAnyMicData && cbData->infifo2->numUsed() < nsam_in_48 &&
+            !endingTx.load(std::memory_order_acquire))
+        {
+            g_infifo2_empty.fetch_add(1, std::memory_order_relaxed);
+        }
     }
     else
     {
@@ -1087,6 +1163,17 @@ void TxRxThread::rxProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
     int nsam_one_speech_frame = (freedvInterface.getRxNumSpeechSamples() * outputSampleRate_) / freedvInterface.getRxSpeechSampleRate();
     auto outFifo = (g_nSoundCards.load(std::memory_order_acquire) == 1) ? cbData->outfifo1 : cbData->outfifo2;
 
+    // Tracks whether this wake cycle managed to read *any* new receive
+    // samples at all. Running dry after successfully draining what was
+    // buffered is the loop's normal, designed exit condition (it happens on
+    // effectively every wake cycle) -- that's not starvation. Getting zero
+    // frames of new RF-in audio for the *entire* wake cycle is the actual
+    // anomaly worth counting, since it means the demodulator went hungry
+    // long enough to potentially cost it sync -- but only if less than a
+    // frame is waiting: with the output FIFO full, the loop doesn't read at
+    // all, and that's back-pressure, not starvation.
+    bool gotAnyRxData = false;
+
     // while we have enough space in the output FIFO ...
     while (!helper->mustStopWork() && outFifo->numFree() >= nsam_one_speech_frame) {
         // ... and enough input samples are available.
@@ -1094,6 +1181,7 @@ void TxRxThread::rxProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
         {
             break;
         }
+        gotAnyRxData = true;
 
 #if defined(ENABLE_PROCESSING_STATS)
         processingStats_.start();
@@ -1114,5 +1202,10 @@ void TxRxThread::rxProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
 #if defined(ENABLE_PROCESSING_STATS)
         processingStats_.end();
 #endif // defined(ENABLE_PROCESSING_STATS)
+    }
+
+    if (!gotAnyRxData && cbData->infifo1->numUsed() < nsam)
+    {
+        g_infifo1_empty.fetch_add(1, std::memory_order_relaxed);
     }
 }

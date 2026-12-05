@@ -1644,7 +1644,7 @@ msgstr "Izslēgt"
 msgid "Toggle Voice Keyer using file %s. Right-click for additional options."
 msgstr "Pārslēgt balss manipulatoru, izmantojot failu %s. Noklikšķiniet ar peles labo pogu, lai skatītu papildu opcijas."
 
-#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV1, 700D).
+#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV2, 700D).
 #: src/main.cpp src/topFrame.cpp
 #, c-format
 msgid "Mode: %s"

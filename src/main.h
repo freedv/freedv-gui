@@ -680,6 +680,22 @@ class MainFrame : public TopFrame
         bool realigned_; // used to inhibit resize hack once already done
         bool syncState_; // GUI copy of current sync state
 
+        // The callsign last reported to the reporting services, and on what
+        // frequency: a decode of the same callsign on the same frequency
+        // isn't reported to them again during the same over (PSK Reporter
+        // gets one report per callsign and frequency per over). Kept here
+        // rather than read back from the "stations heard" controls, which
+        // the user can change or clear. Reset when sync is lost (the over
+        // has ended) and when the modem starts.
+        std::string lastReportedCallsign_;
+        int64_t lastReportedFrequency_;
+
+        // The callsign decoded since sync was last gained, if any: what's
+        // reported as being received while there's sync but no new callsign.
+        // Cleared on losing sync, so another station synced to later isn't
+        // reported under this one's callsign.
+        std::string syncedCallsign_;
+
         // Signalled once the detached rig PTT/frequency controller disconnect
         // threads (see performFreeDVOff_()) finish tearing down. Only waited on,
         // with a bounded timeout, when terminating_ is set -- lets a responsive

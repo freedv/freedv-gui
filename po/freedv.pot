@@ -1683,7 +1683,7 @@ msgstr ""
 msgid "Toggle Voice Keyer using file %s. Right-click for additional options."
 msgstr ""
 
-#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV1, 700D).
+#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV2, 700D).
 #: src/main.cpp src/topFrame.cpp
 #, c-format
 msgid "Mode: %s"

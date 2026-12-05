@@ -429,10 +429,11 @@ wxPanel* SetupWizard::makeReportingPage()
     grid->AddGrowableCol(1, 1);
 
     m_stCallsign = new wxStaticText(page, wxID_ANY, _("Callsign:"));
-    grid->Add(m_stCallsign, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
+    grid->Add(m_stCallsign, 0, wxALIGN_CENTER_VERTICAL);
     m_txtCallsign = new wxTextCtrl(page, wxID_ANY, wxEmptyString,
                                     wxDefaultPosition, wxSize(160, -1), 0,
                                     CallsignEntry::Validator());
+    m_txtCallsign->SetMaxLength(REPORTING_CALLSIGN_MAX_LENGTH);
     grid->Add(m_txtCallsign, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALIGN_CENTER_VERTICAL));
     m_txtCallsign->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
         CallsignEntry::ShowValidity(m_txtCallsign);

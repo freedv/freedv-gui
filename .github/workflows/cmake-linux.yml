@@ -287,6 +287,16 @@ jobs:
         path: ${{github.workspace}}/appimage/${{ steps.appimage-filename.outputs.APPIMAGE_FILENAME }}
         archive: false
 
+  # Software-only RADE feature-loss baseline for the RADE loss test and the
+  # verification report, per the RADE integration verification procedure. The
+  # test jobs have no rade_c build to compute it with themselves.
+  # (See rade-loss-baseline.yml. Without it, the RADE loss test fails.)
+  # Only the full tier runs the tests that use it.
+  rade-loss-baseline:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.tier == 'full' }}
+    uses: ./.github/workflows/rade-loss-baseline.yml
+
   test-appimage-fedora:
     strategy:
       fail-fast: false
@@ -365,8 +375,9 @@ jobs:
         os: [ubuntu-26.04, ubuntu-24.04, ubuntu-22.04, ubuntu-22.04-arm, ubuntu-24.04-arm, ubuntu-26.04-arm]
 
     runs-on: ${{ matrix.os }}
-    needs: [build-appimage, scope]
-    if: ${{ needs.scope.outputs.tier == 'full' }}
+    needs: [build-appimage, rade-loss-baseline, scope]
+    # (Without the baseline, the RADE loss test fails, but the other tests still run.)
+    if: ${{ !cancelled() && needs.build-appimage.result == 'success' && needs.scope.outputs.tier == 'full' }}
     steps:
     - uses: actions/checkout@v6
 
@@ -418,8 +429,31 @@ jobs:
       run: |
           . ./rade-venv/bin/activate
           chmod +x *.AppImage
-          FREEDV_BINARY=./$(echo -n *.AppImage) ./test/test_rade_loss.sh 2>&1 | tee tmp.log
+          RADE_BASELINE_LOSS="${{ needs.rade-loss-baseline.outputs.baseline }}" FREEDV_BINARY=./$(echo -n *.AppImage) ./test/test_rade_loss.sh 2>&1 | tee tmp.log
           grep "PASS" tmp.log
+
+    # Assemble the RADE integration verification report from the run above. Once
+    # per OS (ubuntu-24.04 x86_64 leg only), with the baseline the test above used.
+    - name: Generate RADE verification report
+      shell: bash
+      working-directory: ${{github.workspace}}
+      if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' }}
+      continue-on-error: true
+      run: |
+          RADE_LEVEL1_LOG="$(pwd)/tmp.log" \
+          RADE_C_COMMIT="${{ needs.rade-loss-baseline.outputs.rade_c_commit }}" \
+          RADE_RADAE_COMMIT="${{ needs.rade-loss-baseline.outputs.radae_commit }}" \
+          RADE_TESTER="FreeDV CI" \
+          FREEDV_BINARY=./$(echo -n *.AppImage) \
+          ./test/rade_verification_report.sh -o rade_verification_report.md
+
+    - name: Upload RADE verification report
+      uses: actions/upload-artifact@v7
+      if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' }}
+      with:
+        name: rade-verification-report-linux
+        path: ${{github.workspace}}/rade_verification_report.md
+        if-no-files-found: warn
 
   # On a pull request (the "pr" tier), only ubuntu-26.04 with native audio,
   # once plain and once with ASan and UBSan together (which, unlike TSan and

@@ -27,6 +27,7 @@
 
 #include <future>
 #include <atomic>
+#include <vector>
 
 #include "main.h"
 #include "lpcnet.h"
@@ -47,7 +48,7 @@ extern std::atomic<bool> g_bwExpandEnabled;
 
 static const char* GetCurrentModeStrImpl_()
 {
-    return "RADEV1";
+    return "RADEV2";
 }
 
 FreeDVInterface::FreeDVInterface() :
@@ -57,6 +58,7 @@ FreeDVInterface::FreeDVInterface() :
     lpcnetEncState_(nullptr),
     radeTxStep_(nullptr),
     sync_(0),
+    mistuneState_(0),
     rxFreqOffset_(0.0f),
     radeTextPtr_(nullptr),
     reliableTextFifo_(RELIABLE_TEXT_FIFO_SIZE + 1)
@@ -124,8 +126,40 @@ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
     // TBD - modelFile may be used by RADE in the future!
     char modelFile[1];
     modelFile[0] = 0;
-    rade_.store(rade_open(modelFile, RADE_USE_C_ENCODER | RADE_USE_C_DECODER | (verbose ? 0 : RADE_VERBOSE_0)));
+    rade_.store(rade_open(modelFile, RADE_USE_C_ENCODER | RADE_USE_C_DECODER | RADE_MODE_V2 | (verbose ? 0 : RADE_VERBOSE_0)));
     assert(rade_.load() != nullptr);
+
+    // rade_tx()/rade_rx() are the first code paths to actually read every byte of
+    // RADE's large statically-compiled neural net weight tables -- rade_open() above
+    // only points internal structs at that memory, it doesn't touch it. On a loaded
+    // machine those pages can still need to be faulted in from scratch, which has been
+    // observed to stall the real-time TX/RX thread by hundreds of ms on its very first
+    // live frame (right after PTT, or right after initial sync).
+    //
+    // Run the dummy inference on a throwaway instance, NOT rade_ itself: rade_rx()'s
+    // sync detector keeps IIR-smoothed state (Ry_smooth, frame_sync_odd/even, etc.)
+    // inside struct rade that rade_open() zeroes but a live call does not -- feeding
+    // it one warmup frame nudges that state off its pristine zeroed start and was
+    // confirmed via CI to cause intermittent loss of sync during real acquisition.
+    // The weight tables a throwaway instance touches are the same static, read-only
+    // memory the real rade_ instance reads, so paging them in this way still avoids
+    // the first-frame stall without perturbing any state rade_ will actually use.
+    {
+        struct rade* warmupRade = rade_open(modelFile, RADE_USE_C_ENCODER | RADE_USE_C_DECODER | RADE_MODE_V2 | RADE_VERBOSE_0);
+        if (warmupRade != nullptr)
+        {
+            std::vector<float> warmupFeatures(rade_n_features_in_out(warmupRade), 0.0f);
+            std::vector<RADE_COMP> warmupTxOut(rade_n_tx_out(warmupRade));
+            rade_tx(warmupRade, warmupTxOut.data(), warmupFeatures.data());
+
+            std::vector<RADE_COMP> warmupRxIn(rade_nin_max(warmupRade));
+            std::vector<float> warmupRxFeatures(rade_n_features_in_out(warmupRade), 0.0f);
+            int warmupHasEoo = 0;
+            rade_rx(warmupRade, warmupRxFeatures.data(), &warmupHasEoo, nullptr, warmupRxIn.data());
+
+            rade_close(warmupRade);
+        }
+    }
 
     if (usingReliableText)
     {
@@ -218,6 +252,16 @@ int FreeDVInterface::getSync() const
     return sync_.load(std::memory_order_acquire);
 }
 
+MistuneState FreeDVInterface::getMistuneState() const
+{
+    switch (mistuneState_.load(std::memory_order_acquire))
+    {
+        case -1: return MistuneState::TOO_LOW;
+        case 1: return MistuneState::TOO_HIGH;
+        default: return MistuneState::UNKNOWN;
+    }
+}
+
 int FreeDVInterface::getTxModemSampleRate() const FREEDV_NONBLOCKING
 {
     return RADE_MODEM_SAMPLE_RATE;
@@ -268,14 +312,7 @@ void FreeDVInterface::setReliableText(const char* callsign)
     if (rade != nullptr && radeTextPtr_ != nullptr)
     {
         log_info("generating RADE text string");
-        int nsyms = rade_n_eoo_bits(rade);
-        float* eooSyms = new float[nsyms];
-        assert(eooSyms);
-
-        rade_text_generate_tx_string(radeTextPtr_, callsign, strlen(callsign), eooSyms, nsyms);
-        rade_tx_set_eoo_bits(rade, eooSyms);
-
-        delete[] eooSyms;
+        rade_text_generate_tx_string(radeTextPtr_, callsign, strlen(callsign));
     }
 }
 
@@ -298,7 +335,7 @@ IPipelineStep* FreeDVInterface::createTransmitPipeline(
     // Special handling for RADE. Note that ParallelStep is not being used
     // as it has known issues with Bluetooth and macOS (but only with RADE;
     // analog and legacy modes appear to function properly).
-    radeTxStep_ = new RADETransmitStep(rade_.load(), lpcnetEncState_);
+    radeTxStep_ = new RADETransmitStep(rade_.load(), lpcnetEncState_, radeTextPtr_);
 
     // An 8 kHz mic gives RADE nothing above 4 kHz to encode; have the
     // backend fill in that part of the features instead.
@@ -328,6 +365,7 @@ IPipelineStep* FreeDVInterface::createReceivePipeline(
         (*step->getRxStateFn()()).store(finalSync, std::memory_order_release);
         state->sync_.store(finalSync, std::memory_order_release);
         state->radeSnr_.store(step->getSnr(), std::memory_order_release);
+        state->mistuneState_.store(step->getMistuneState(), std::memory_order_release);
 
         // Verified that rade_freq_offset() is a simple getter as of 2026-10-22.
         FREEDV_BEGIN_VERIFIED_SAFE

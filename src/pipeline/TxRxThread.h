@@ -55,7 +55,7 @@ class LinkStep;
 class BeepStep;
 class AgcStep;
 
-//#define ENABLE_PROCESSING_STATS
+// (ENABLE_PROCESSING_STATS is set by CMake: -DENABLE_PROCESSING_STATS=ON.)
 
 //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=--=-=-=-=
 // class txRxThread - tx/rx processing thread
@@ -101,6 +101,7 @@ public:
         , beepStep_(nullptr)
         , agcStep_(nullptr)
         , hasEooBeenSent_(false)
+        , trimmedTxTail_(false)
         , pendingEooCount_(0)
         , helper_(std::move(helper))
         , deferReset_(false)
@@ -169,6 +170,7 @@ private:
     // state to config.
     AgcStep* agcStep_;
     bool hasEooBeenSent_;
+    bool trimmedTxTail_; // whether this over's queued mic audio has been cut to MAX_TX_TAIL_MS
     std::unique_ptr<short[]> pendingEooSamples_;
     int pendingEooCount_;
     std::shared_ptr<IRealtimeHelper> helper_;

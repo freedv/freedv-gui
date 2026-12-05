@@ -101,6 +101,13 @@
 #define FIFO_SIZE           640                            // default fifo size in ms
 #define FRAME_DURATION_MS   20                             // default frame length of 20 mS = 0.02 seconds
 #define MS_TO_SEC           1000
+
+// The most microphone audio still waiting to be encoded that's sent once
+// transmit starts ending (PTT released, or the voice keyer finished). Normally
+// there's far less; more means the microphone's sound card delivered a burst
+// (its input FIFO holds up to MAX_INCOMING_AUDIO_SEC), and sending all of it
+// would hold PTT, and leave the end-of-over waiting, for as long again.
+#define MAX_TX_TAIL_MS      1000
 #define RECORD_FILE_SAMPLE_RATE (SAMPLE_RATE)
 
 #define MAX_BITS_PER_CODEC_FRAME 64                            // 1600 bit/s mode
@@ -148,6 +155,11 @@
 
 // Text messaging Data
 #define MAX_CALLSIGN         80
+
+// Maximum length (in characters) of the callsign reported over the air
+// (e.g. via RADE's reliable text feature) and to FreeDV Reporter/PSK Reporter.
+// Valid characters are A-Z, 0-9 and '/'.
+#define REPORTING_CALLSIGN_MAX_LENGTH 32
 
 // Real-time memory block size
 #define CODEC2_REAL_TIME_MEMORY_SIZE (512*1024)

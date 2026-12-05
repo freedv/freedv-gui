@@ -30,8 +30,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import freedvtest
 import freedvtest.audio
-from freedvtest.audio import (Loopback, Tone, VirtualAudioDevices, device, file_level, play, record, record_level,
-                              tone_share, write_tone)
+from freedvtest.audio import (Loopback, Speech, Tone, VirtualAudioDevices, device, file_level, play, record,
+                              record_level, tone_share, write_tone)
 
 RADIO_RX = device("FreeDVGuiTest_Radio_To_Computer")
 RADIO_TX = device("FreeDVGuiTest_Computer_To_Radio")
@@ -505,7 +505,7 @@ def test_receive():
             except freedvtest.FreeDVError:
                 check(False, "SNR of a clean signal is " + label(app, "main.textSNR"))
             check(app.get("main.gaugeSNR")["value"] > 0, "The SNR gauge isn't showing anything")
-            check_equal(label(app, "main.textCurrentDecodeMode"), "Mode: RADEV1", "Mode while receiving")
+            check_equal(label(app, "main.textCurrentDecodeMode"), "Mode: RADEV2", "Mode while receiving")
             time.sleep(3)
             check_equal(app.state()["sync"], 1, "Sync a few seconds on")
 
@@ -514,12 +514,21 @@ def test_receive():
             app.click("main.btnCenterRx")
             app.click("main.btnBerReset")
 
-            # The callsign arrives as the transmission ends.
+            # Sync is lost at the end of the transmission (its end-of-over).
+            # Full duplex, FreeDV carries on sending what the microphone
+            # hears (here, nothing) once PTT is released, and the receiver
+            # finds that again within a second or so, so it's watched for
+            # from the moment PTT is released, and more often than usual.
             app.click("main.btnPTT")
+            deadline = time.monotonic() + 10
+            while app.state()["sync"] != 0:
+                check(time.monotonic() < deadline, "Sync wasn't lost at the end of the transmission")
+                time.sleep(0.02)
             wait_for_transmit(app, False)
+
+            # The callsign comes with the signal (RADE V2 sends it all the way through).
             app.wait_until(lambda: app.get("main.cboLastReportedCallsigns")["value"] == CALLSIGN, timeout=15,
                            description="the callsign to be received")
-            app.wait_until(lambda: app.state()["sync"] == 0, timeout=15, description="sync to be lost")
 
             app.click("main.btnCallSignReset")
             check_equal(app.get("main.cboLastReportedCallsigns")["value"], "", "Last callsign after clearing")
@@ -579,7 +588,20 @@ def test_analog():
             check_equal(label(app, "main.btnAnalog"), "Switch to Analog", "Analog button's label")
             check_equal(app.state()["analog"], False, "Analog mode")
             with Tone(RADIO_RX):
-                check_silent(SPEAKER_MONITOR, "The radio is still being played through the speaker")
+                # Give it a few seconds to go quiet: with both pairs shared (as
+                # on Windows CI), what was going round the loop while
+                # transmitting can take a moment to drain after going back to
+                # receive. Something still passing the radio through stays
+                # loud and fails.
+                levels = []
+                def quiet():
+                    levels.append(level(SPEAKER_MONITOR, 0.5))
+                    return levels[-1] < SILENT
+                try:
+                    app.wait_until(quiet, timeout=5)
+                except freedvtest.FreeDVError:
+                    check(False, "The radio is still being played through the speaker (levels %s)"
+                          % ", ".join("%d" % l for l in levels))
 
             stop_modem(app)
             quit_and_check_log(app)
@@ -811,7 +833,9 @@ def test_voice_keyer_reply():
                 start_modem(app)
 
                 # Someone to answer: FreeDV's own transmission, kept for later.
-                with Tone(MICROPHONE):
+                # (Speech, not a tone: a tone isn't something RADE carries,
+                # and its receiver can take one for the end of an over.)
+                with Speech(MICROPHONE):
                     app.click("main.btnPTT")
                     wait_for_transmit(app)
                     time.sleep(1)
@@ -1267,8 +1291,8 @@ def test_recording_options():
             f.write("date,time,callsign,mode,frequency_hz,snr_db\n")
             # The last one written is the one on top: FreeDV puts each
             # heard station at the top of the list.
-            f.write("2026-03-03,04:05:06,vk5dgr/p,RADEV1,14236000,6\n")
-            f.write("2026-03-04,05:06:07,K1ABC/P,RADEV1,14236000,7\n")
+            f.write("2026-03-03,04:05:06,vk5dgr/p,RADEV2,14236000,6\n")
+            f.write("2026-03-04,05:06:07,K1ABC/P,RADEV2,14236000,7\n")
 
         extra = dict(QuickRecord__SavePath=raw_folder, QuickRecord__SaveDecodedPath=decoded_folder,
                      Reporting__Enable=True, Reporting__Callsign=CALLSIGN, Reporting__GridSquare="DM12",
@@ -1597,7 +1621,7 @@ def test_mouse_controls():
         csv_log = os.path.join(folder, "heard.csv")
         with open(csv_log, "w") as f:
             f.write("date,time,callsign,mode,frequency_hz,snr_db\n")
-            f.write("2026-03-04,05:06:07,K1ABC,RADEV1,14236000,7\n")
+            f.write("2026-03-04,05:06:07,K1ABC,RADEV2,14236000,7\n")
         extra = dict(Reporting__Enable=True, Reporting__Callsign=CALLSIGN, Reporting__GridSquare="DM12",
                      Reporting__CSV__LogFilePath=csv_log)
 
@@ -1917,8 +1941,8 @@ def test_frequency_units():
         csv_log = os.path.join(folder, "heard.csv")
         with open(csv_log, "w") as f:
             f.write("date,time,callsign,mode,frequency_hz,snr_db\n")
-            f.write("2026-03-04,05:06:07,K1ABC,RADEV1,14236000,7\n")
-            f.write("2026-03-04,05:16:07,VK5DGR,RADEV1,7177500,3\n")
+            f.write("2026-03-04,05:06:07,K1ABC,RADEV2,14236000,7\n")
+            f.write("2026-03-04,05:16:07,VK5DGR,RADEV2,7177500,3\n")
         extra = dict(Reporting__Enable=True, Reporting__Callsign=CALLSIGN, Reporting__GridSquare="DM12",
                      Reporting__CSV__LogFilePath=csv_log, Reporting__Frequency=14236000)
 
@@ -2573,18 +2597,18 @@ def test_heard_list():
         with open(csv_log, "w") as f:
             f.write("date,time,callsign,mode,frequency_hz,snr_db\n")
             for n, callsign in enumerate(callsigns):
-                f.write("2026-03-04,05:%02d:%02d,%s,RADEV1,%d,%d\n"
+                f.write("2026-03-04,05:%02d:%02d,%s,RADEV2,%d,%d\n"
                         % (n // 60, n % 60, callsign, 14236000 + n * 500, n % 20))
                 if n == 110:
                     # Things that aren't stations heard are passed over.
                     f.write("\n")
                     f.write("2026-03-04,06:00:00,NOFREQ\n")
-                    f.write("2026-03-04,06:00:01,BADFREQ,RADEV1,somewhere,3\n")
+                    f.write("2026-03-04,06:00:01,BADFREQ,RADEV2,somewhere,3\n")
                     f.write("2026-03-04\n")
                     f.write("2026-03-04,06:00:02\n")
-                    f.write("2026-03-04,06:00:03,NOFREQ,RADEV1\n")
-                    f.write("2026-03-04,06:00:04,NOSNR,RADEV1,14236000\n")
-                    f.write("2026-03-04,06:00:05,BADSNR,RADEV1,14236000,loud\n")
+                    f.write("2026-03-04,06:00:03,NOFREQ,RADEV2\n")
+                    f.write("2026-03-04,06:00:04,NOSNR,RADEV2,14236000\n")
+                    f.write("2026-03-04,06:00:05,BADSNR,RADEV2,14236000,loud\n")
 
         def heard(app):
             return [(item["columns"][0], item["columns"][1].replace(",", ""))
@@ -2697,7 +2721,7 @@ def test_receive_reports():
         # instead of merely being added to the front of the list.
         with open(csv_log, "w") as f:
             f.write("date,time,callsign,mode,frequency_hz,snr_db\n")
-            f.write("2026-10-23,12:00:00,%s,RADEV1,14236000,10\n" % CALLSIGN)
+            f.write("2026-10-23,12:00:00,%s,RADEV2,14236000,10\n" % CALLSIGN)
         extra = dict(Rig__HalfDuplex=False, Reporting__Enable=True, Reporting__Callsign=CALLSIGN,
                      Reporting__GridSquare="DM12", Reporting__Frequency=14236000, Reporting__FrequencyAsKHz=True,
                      Reporting__ManualFrequencyReporting=True, Reporting__FreeDV__Enable=False,
@@ -2734,14 +2758,14 @@ def test_receive_reports():
                 except socket.timeout:
                     check(False, "Nothing was sent to other programs about the callsign received")
                 check_equal((told.get("type"), told.get("callsign"), told.get("mode"), told.get("frequency_hz")),
-                            ("fdv_callsign", CALLSIGN, "RADEV1", 14236000), "What other programs were told")
+                            ("fdv_callsign", CALLSIGN, "RADEV2", 14236000), "What other programs were told")
 
                 # ...and it's logged.
                 stop_modem(app)
                 quit_and_check_log(app)
                 with open(csv_log, "r") as f:
                     logged = [line.strip().split(",") for line in f if line.strip()]
-                check(len(logged) >= 2 and logged[-1][2:5] == [CALLSIGN, "RADEV1", "14236000"],
+                check(len(logged) >= 2 and logged[-1][2:5] == [CALLSIGN, "RADEV2", "14236000"],
                       "The log of stations heard is %r" % logged)
 
                 # Which is where the list comes from the next time.

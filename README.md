@@ -100,9 +100,10 @@ You need to install the codec2 shared libraries, and freedv-gui:
 
 ## Radio integrations
 
-FreeDV supports direct integration with several different types of radios. Please see [this README](./src/integrations/README.md) for
-more information.
- 
+FreeDV's integrations with particular radios (e.g. Flex, KA9Q) are in a
+separate repository, and are released from there:
+https://github.com/tmiw/freedv-integrations
+
 ## Testing
 
 The `wav` directory contains test files of modulated audio that you can use to test FreeDV (see the [USER_MANUAL](USER_MANUAL.md)).
