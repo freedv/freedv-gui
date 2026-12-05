@@ -450,17 +450,26 @@ void ReporterFiltersDialog::onImport_(wxCommandEvent&)
     wxString text;
     wxFFile file(path, "rb");
     ReporterFilter::NamedSet set;
-    bool usable = file.IsOpened() && file.ReadAll(&text, wxConvUTF8) && ReporterFilter::Import(text, set);
-    for (auto& condition : set.conditions)
-    {
-        // A distance of "far", say: it'd be shown, then dropped when saved.
-        usable = usable && ReporterFilter::IsUsable(condition);
-    }
-    if (!usable)
+    if (!file.IsOpened() || !file.ReadAll(&text, wxConvUTF8) || !ReporterFilter::Import(text, set))
     {
         wxMessageBox(wxString::Format(_("%s isn't a FreeDV Reporter filter."), path), _("Import Filter"),
                      wxOK | wxICON_ERROR, this);
         return;
+    }
+    for (auto& condition : set.conditions)
+    {
+        // A distance of "far", say: it'd be shown, then dropped when saved.
+        if (!ReporterFilter::IsUsable(condition))
+        {
+            wxMessageBox(
+                wxString::Format(
+                    // TRANSLATORS: e.g. "net.fdvfilter can't be imported: its Distance condition has "far",
+                    // which isn't a number it can use."
+                    _("%s can't be imported: its %s condition has \"%s\", which isn't a number it can use."), path,
+                    wxGetTranslation(ReporterFilter::FieldLabel(condition.field)), condition.value),
+                _("Import Filter"), wxOK | wxICON_ERROR, this);
+            return;
+        }
     }
 
     // One with the same name is replaced, as when saving.
