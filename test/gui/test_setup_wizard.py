@@ -818,7 +818,8 @@ def test_hamlib_start():
 
 # What Finish says when reporting is on without a callsign or a grid square
 # that is one.
-REPORTING_NEEDS = ("Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or FN31pr). "
+REPORTING_NEEDS = ("Reporting needs a callsign FreeDV Reporter accepts (an amateur radio callsign, e.g. W1AW, "
+                   "2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. FN31 or FN31pr). "
                    "Enter them, or turn off reporting, and try again.")
 
 
@@ -1012,6 +1013,96 @@ def test_invalid_grid_square():
         check_config(app, "reporting", {"reportingGridSquare": "JO11"})
         app.click("wizard.btnCancel")
         app.wait_for_window_closed("wizard")
+
+        quit_and_check_log(app)
+
+
+def check_callsign_flagged(app, flagged):
+    """Checks whether the callsign box shows that what it holds won't be
+    saved (in red, with a tool tip saying why)."""
+    box = app.get("wizard.txtCallsign")
+    tooltip = box.get("tooltip", "")
+    check_equal("will not be saved" in tooltip, flagged, "Callsign box flagged (tool tip %r)" % tooltip)
+    check_equal(box.get("foreground") == "#FF0000", flagged,
+                "Callsign box in red (text colour %r)" % box.get("foreground"))
+
+
+def test_invalid_callsign():
+    """The callsign box filled with what FreeDV Reporter's server won't let
+    report, with reporting on: Finish saves nothing, as in the Settings
+    window. That includes 11 m CB callsigns (#1662), which end in a digit.
+    An amateur radio callsign, with or without a prefix or suffix, is saved,
+    without any space around it."""
+    # (Reporting is turned on below; keep FreeDV away from the public FreeDV
+    # Reporter server.)
+    with freedvtest.start(settings={"/Reporting/Callsign": "AA1ZZZ", "/Reporting/GridSquare": "DM12",
+                                    "/Reporting/FreeDV/Hostname": "127.0.0.1:9",
+                                    "/Reporting/FreeDV/UseTls": False}) as app:
+        app.wait_for_window("main")
+        reopen_wizard(app)
+        go_to_page(app, 3)
+        check_values(app, {"ckReportingEnable": False, "txtCallsign": "AA1ZZZ"})
+        app.set_value("wizard.ckReportingEnable", True)
+
+        check_callsign_flagged(app, False)
+        for junk in ["109HA2376", "14AT001", "W1AW1", "1234", "ABCD", "W1", "K1ABC/P/MM", "VE3/", "W1-AW"]:
+            app.set_value("wizard.txtCallsign", junk)
+            # (The box says, before Finish, that this won't be saved.)
+            check_callsign_flagged(app, True)
+            check_finish_refused(app)
+            check_config(app, "reporting", {"reportingEnabled": False, "reportingCallsign": "AA1ZZZ"})
+            # (What was typed is left there to be corrected.)
+            check_values(app, {"txtCallsign": junk})
+
+        for valid in ["W1AW", "K1ABC/P", "VE3/K1ABC"]:
+            app.set_value("wizard.txtCallsign", valid)
+            check_callsign_flagged(app, False)
+            finish_wizard(app)
+            check_config(app, "reporting", {"reportingEnabled": True, "reportingCallsign": valid})
+            reopen_wizard(app)
+            go_to_page(app, 3)
+            check_values(app, {"txtCallsign": valid})
+
+        # Space around a callsign (pasted, say) isn't part of it.
+        app.set_value("wizard.txtCallsign", " AA1ZZZ ")
+        check_callsign_flagged(app, False)
+        finish_wizard(app)
+        check_config(app, "reporting", {"reportingCallsign": "AA1ZZZ"})
+
+        quit_and_check_log(app)
+
+
+def test_saved_invalid_callsign():
+    """A callsign the server won't accept already in the configuration -
+    older versions saved whatever was typed - is shown as one that won't be
+    saved. With reporting off (when the box can't be edited at all) it
+    doesn't stop Finish saving the rest, and stays as it was; with reporting
+    on, Finish saves nothing until a callsign replaces it."""
+    with freedvtest.start(settings={"/Reporting/Callsign": "109HA2376", "/Reporting/GridSquare": "DM12",
+                                    "/Reporting/FreeDV/Hostname": "127.0.0.1:9",
+                                    "/Reporting/FreeDV/UseTls": False}) as app:
+        app.wait_for_window("main")
+        reopen_wizard(app)
+        go_to_page(app, 3)
+        check_values(app, {"ckReportingEnable": False, "txtCallsign": "109HA2376"})
+        check_enabled(app, ["txtCallsign"], False)
+        check_callsign_flagged(app, True)
+        finish_wizard(app)
+        check_config(app, "reporting", {"reportingEnabled": False, "reportingCallsign": "109HA2376"})
+
+        # With reporting on, nothing is saved.
+        reopen_wizard(app)
+        go_to_page(app, 3)
+        app.set_value("wizard.ckReportingEnable", True)
+        check_callsign_flagged(app, True)
+        check_finish_refused(app)
+        check_config(app, "reporting", {"reportingEnabled": False, "reportingCallsign": "109HA2376"})
+
+        # A callsign the server accepts replaces it.
+        app.set_value("wizard.txtCallsign", "AA1ZZZ")
+        check_callsign_flagged(app, False)
+        finish_wizard(app)
+        check_config(app, "reporting", {"reportingEnabled": True, "reportingCallsign": "AA1ZZZ"})
 
         quit_and_check_log(app)
 
@@ -1300,6 +1391,14 @@ def test_import_more():
                         "valid grid square/locator). Review each page before clicking Finish.", "Import result")
             check_values(app, {"txtGridSquare": "AA00"})
 
+            # Likewise a callsign FreeDV Reporter's server wouldn't accept,
+            # such as an 11 m CB one (#1662).
+            check_equal(import_wsjtx(MyCall="109HA2376"),
+                        "No usable settings were found in WSJT-X. Not imported: callsign (109HA2376 is not an "
+                        "amateur radio callsign FreeDV Reporter accepts). Review each page before clicking Finish.",
+                        "Import result")
+            check_values(app, {"txtCallsign": "ZZ0ZZZ"})
+
             # A name quoted at one end only isn't taken as quoted.
             check_equal(import_wsjtx(SoundInName='"FreeDVGuiTest Radio'),
                         "No usable settings were found in WSJT-X. Not imported: radio audio devices (not "
@@ -1360,6 +1459,8 @@ SCENARIOS = {
     "reporting": test_reporting,
     "invalid_grid_square": test_invalid_grid_square,
     "saved_invalid_grid_square": test_saved_invalid_grid_square,
+    "invalid_callsign": test_invalid_callsign,
+    "saved_invalid_callsign": test_saved_invalid_callsign,
     "import": test_import,
     "import_more": test_import_more,
 }

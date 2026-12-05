@@ -2227,6 +2227,19 @@ def test_time_out_timer():
             wait_for_transmit(app, False)
             check(not app.window_exists("totWarning"), "The time-out warning is still there")
 
+            # A click on Reset Timer that's still on its way when the
+            # transmission ends arrives after the warning has been closed
+            # (but before the window's gone), and does nothing.
+            app.click("main.btnPTT")
+            wait_for_transmit(app)
+            app.wait_for_window("totWarning", timeout=10)
+            app.click_with_queued("main.btnPTT", "totWarning.btnExtend")
+            wait_for_transmit(app, False)
+            check(not app.window_exists("totWarning"), "The time-out warning is still there")
+            app.wait_until(lambda: "warning already closed" in app.log(), 5)
+            check("Time-Out Timer (TOT) extended" not in app.log().split("warning already closed")[-1],
+                  "The time-out timer was reset after the transmission ended")
+
             stop_modem(app)
             quit_and_check_log(app)
 
@@ -2762,6 +2775,58 @@ def test_receive_reports():
                     check_equal([(item["columns"][0], item["columns"][1].replace(",", "")) for item in items],
                                 [(CALLSIGN, "14236.0")], "Stations heard the next time")
                     check_equal(again.quit(), 0, "FreeDV's exit code the next time")
+    finally:
+        listener.close()
+        shutil.rmtree(folder, ignore_errors=True)
+
+
+def test_receive_not_a_callsign():
+    """Received text that only starts like a callsign isn't reported at all:
+    here an 11 m CB callsign (#1662), which ends in a digit. FreeDV used to
+    report any callsign-like part of it, sending "109HA2376" to the
+    reporting services, the list of stations heard and its log as "109HA".
+    As in test_receive_reports(), FreeDV receives itself."""
+    folder = tempfile.mkdtemp(prefix="freedvtest-files-")
+    listener = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        listener.bind(("127.0.0.1", 0))
+        csv_log = os.path.join(folder, "heard.csv")
+        extra = dict(Rig__HalfDuplex=False, Reporting__Enable=True, Reporting__Callsign="109HA2376",
+                     Reporting__GridSquare="DM12", Reporting__Frequency=14236000,
+                     Reporting__ManualFrequencyReporting=True, Reporting__FreeDV__Enable=False,
+                     Reporting__CSV__LogFilePath=csv_log,
+                     Reporting__UDPBroadcast__Enable=True, Reporting__UDPBroadcast__Address="127.0.0.1",
+                     Reporting__UDPBroadcast__Port=listener.getsockname()[1])
+        with audio_devices(), Loopback(RADIO_TX, RADIO_RX):
+            with freedvtest.start(settings=settings(**extra)) as app:
+                app.wait_for_window("main")
+                start_modem(app)
+                app.click("main.btnPTT")
+                wait_for_transmit(app)
+                app.wait_until(lambda: app.state()["sync"] == 1, timeout=20, description="FreeDV to sync")
+                time.sleep(8)
+                app.click("main.btnPTT")
+                wait_for_transmit(app, False)
+
+                # (So that what follows isn't merely nothing having been
+                # received yet.)
+                app.wait_until(lambda: 'Received text "109HA' in app.log(), timeout=15,
+                               description="the text to be received")
+                check_equal(app.get("main.cboLastReportedCallsigns")["value"], "", "Callsign shown as received")
+                check_equal(app.get("main.listLastReportedCallsigns")["items"], [], "Stations heard")
+                listener.settimeout(1)
+                try:
+                    told = listener.recv(65536).decode("utf-8")
+                except socket.timeout:
+                    told = None
+                check_equal(told, None, "What other programs were told")
+
+                stop_modem(app)
+                quit_and_check_log(app)
+                if os.path.exists(csv_log):
+                    with open(csv_log, "r") as f:
+                        logged = [line.strip() for line in f if line.strip() and not line.startswith("date,")]
+                    check_equal(logged, [], "The log of stations heard")
     finally:
         listener.close()
         shutil.rmtree(folder, ignore_errors=True)
@@ -3445,6 +3510,7 @@ SCENARIOS = {
     "window_geometry": test_window_geometry,
     "window_position": test_window_position,
     "receive_reports": test_receive_reports,
+    "receive_not_a_callsign": test_receive_not_a_callsign,
     "test_tone": test_test_tone,
     "duplex_while_running": test_duplex_while_running,
     "audio_while_running": test_audio_while_running,

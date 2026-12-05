@@ -68,6 +68,11 @@ FreeDV application to control the radio’s frequency and mode. Both sides
 of a contact must have this enabled in order for contacts to be
 reported. To configure reporting, simply enable the feature here and
 enter your callsign and current grid square/locator.</p>
+<p>Reporting accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or
+3DA0RU), so FreeDV won’t save a callsign in any other format; the box
+turns red when it won’t be saved. If FreeDV Reporter’s server doesn’t
+accept the callsign FreeDV has, FreeDV says so, and the FreeDV Reporter
+window shows the other stations without reporting yours.</p>
 <p>For more information about the reporting feature, see the “FreeDV
 Reporting” section below.</p>
 <h2 data-number="2.3" id="advanced-setup"><span
@@ -351,10 +356,13 @@ TX attenuation (shown only when a band is known).</li>
 CAT, or manual frequency entry) and load any saved attenuation value for
 the new band. When a band is left the current values for that band are
 saved immediately.</p></li>
-<li><p>FreeDV 700D and 700E can drive your transmitter at an average
-power of 40% of its peak power rating. For example 40W RMS for a 100W
-PEP radio. Make sure your transmitter can handle continuous power output
-at these levels, and reduce the power if necessary.</p></li>
+<li><p>RADE can drive your transmitter at an average power of 45 to 55%
+of its peak power rating. For example 45W RMS for a 100W PEP radio. Make
+sure your transmitter can handle continuous power output at these
+levels, and reduce the power if necessary. More information can be found
+in the “Operator Tips” section of the <a
+href="https://github.com/drowe67/radae/blob/main/doc/rade_intro_waveform.pdf">RADE
+introduction document</a>.</p></li>
 <li><p>Adjust the microphone audio using your operating system’s volume
 settings so the peaks are not clipping, and the average is about 75% of
 max scale on the Level meter. If additional adjustments are needed, the
@@ -383,16 +391,16 @@ demodulator.</p></li>
 </ul>
 <h2 data-number="2.7" id="usb-or-lsb"><span
 class="header-section-number">2.7</span> USB or LSB?</h2>
-<p>FreeDV has standardized on upper sideband for RADEV2, regardless of
-the location in the band. As an aid to this, FreeDV will show the
-current mode on the bottom of the window upon pressing the Start button
-if Hamlib is enabled and your radio supports retrieving frequency and
-mode information over CAT. If your radio is using an unexpected mode, it
-will display that mode on the bottom of the window next to the Clear
-button in red letters. When a session is not active, Hamlib isn’t
-enabled, or if your radio doesn’t support retrieving frequency and mode
-over CAT, it will remain grayed out with “unk” displaying instead of the
-mode (for “unknown”).</p>
+<p>FreeDV has standardized on upper sideband for RADE, regardless of the
+location in the band. As an aid to this, FreeDV will show the current
+mode on the bottom of the window upon pressing the Start button if
+Hamlib is enabled and your radio supports retrieving frequency and mode
+information over CAT. If your radio is using an unexpected mode, it will
+display that mode on the bottom of the window next to the Clear button
+in red letters. When a session is not active, Hamlib isn’t enabled, or
+if your radio doesn’t support retrieving frequency and mode over CAT, it
+will remain grayed out with “unk” displaying instead of the mode (for
+“unknown”).</p>
 <p>Note that if in Analog mode, FreeDV will use the appropriate sideband
 for the band. To ensure that the same portion of spectrum is used by
 both digital and analog modes FreeDV will adjust the radio frequency by
@@ -681,10 +689,10 @@ SSB and Skype as anchors for a rough guide to audio quality:</p>
 <td style="text-align: center;">5/10</td>
 </tr>
 <tr>
-<td>RADEV1</td>
-<td style="text-align: center;">-2</td>
+<td>RADE</td>
+<td style="text-align: center;">-5</td>
 <td style="text-align: center;">8/10</td>
-<td style="text-align: center;">medium</td>
+<td style="text-align: center;">low</td>
 <td style="text-align: center;">8000</td>
 <td style="text-align: center;">7/10</td>
 </tr>
@@ -703,8 +711,8 @@ repeating yourself. The numbers above are on channels without fading
 (AWGN channels like VHF radio). For fading channels the minimum SNR is a
 few dB higher. The Fading column shows how robust the mode is to HF
 Fading channels, higher is more robust.</p>
-<h2 data-number="10.1" id="freedv-radev1"><span
-class="header-section-number">10.1</span> FreeDV RADEV1</h2>
+<h2 data-number="10.1" id="freedv-rade"><span
+class="header-section-number">10.1</span> FreeDV RADE</h2>
 <p>RADE is a new mode with state-of-the-art performance, it is a
 contraction of Radio AutoencoDEr so-named because the modulation
 encoding uses a Machine-Learning method where the modulation and
@@ -714,13 +722,10 @@ disturbances in phase and amplitude as found in HF radio. The speech is
 synthesised using the FARGAN neural vocoder (Frame-wise Auto-Regressive
 GAN) where GAN is a Generative Adversarial Network).</p>
 <p>Unlike the previous FreeDV modes which all use QPSK modulation, the
-RADEV1 modulation produces an analog phase-amplitude output without
+RADE modulation produces an analog phase-amplitude output without
 defined constellation points. It has been chosen as it offers a
 combination of high speech quality together with reduced RF bandwidth
 and good resistance to fading and multipath HF radio channels.</p>
-<p>When using RADEV1, the squelch settings in the main window are
-ignored. Instead, FreeDV only passes decoded audio if it’s able to
-synchronize with the incoming signal.</p>
 <h1 data-number="11" id="tools-menu"><span
 class="header-section-number">11</span> Tools Menu</h1>
 <h2 data-number="11.1" id="tools---filter"><span
@@ -958,8 +963,8 @@ causing problems, please file a bug report!)</p>
 class="header-section-number">15</span> Tips</h1>
 <ol type="1">
 <li>The space bar can be used to toggle PTT.</li>
-<li>For modes other than RADEV1, you can left click on the main window
-to adjust tuning. The vertical red line on the frequency scale will show
+<li>For modes other than RADE, you can left click on the main window to
+adjust tuning. The vertical red line on the frequency scale will show
 the current center frequency and FreeDV will automatically track any
 drift once it syncs.</li>
 </ol>
@@ -1258,16 +1263,14 @@ it isn’t added a second time and can be removed. (PR #1646)</li>
 <li>Settings and Setup Wizard: with reporting on, require a callsign and
 a valid grid square/locator before saving, and show a grid square that
 isn’t one in red. The Setup Wizard says when a grid square imported from
-another program isn’t one, instead of importing it. (PR #1655)</li>
-<li>Rig control: bounds-check the Hamlib model list, and make a second
-serial connect a no-op. (PR #1661)</li>
-<li>Settings and Setup Wizard: with reporting on, require a callsign and
-a valid grid square/locator before saving, and show a grid square that
-isn’t one in red. The Setup Wizard says when a grid square imported from
 another program isn’t one, instead of importing it. (PR #1655,
 #1659)</li>
-<li>Settings: don’t list a frequency too small to show, and let a stuck
-one be removed. (PR #1660)</li>
+<li>Settings: let a frequency too small to show, saved by an earlier
+version, be removed from the list. (PR #1660)</li>
+<li>Settings and Setup Wizard: with reporting on, require a callsign
+FreeDV Reporter accepts, and show one it won’t in red. The Setup Wizard
+says when a callsign imported from another program isn’t one, instead of
+importing it. (PR #1670, #1672)</li>
 </ul></li>
 <li>Build system:
 <ul>
@@ -1369,6 +1372,15 @@ back any that are no longer on a display. (PR #1650)</li>
 that isn’t one, keeping the value the box was given; a device listing no
 sample rates uses its own default, and the audio Test buttons use the
 rate of the device being tested. (PR #1657)</li>
+<li>Settings: don’t list a frequency too small to show. (PR #1660)</li>
+<li>Rig control: bounds-check the Hamlib model list, and make a second
+serial connect a no-op. (PR #1661)</li>
+<li>Fix PTT input, Reporter queue and Time-Out Timer callbacks that
+outlive their objects. (PR #1668)</li>
+<li>Reporting: refuse a callsign that FreeDV Reporter won’t accept, and
+when its server refuses the one FreeDV has, say so and show the other
+stations instead of an empty list. Received callsigns are only reported
+when the whole text is one. (PR #1670)</li>
 </ul></li>
 <li>Documentation:
 <ul>

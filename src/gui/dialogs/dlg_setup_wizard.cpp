@@ -31,6 +31,7 @@
 #include "audio/AudioEngineFactory.h"
 #include "audio/IAudioDevice.h"
 #include "rig_control/HamlibRigController.h"
+#include "../util/CallsignEntry.h"
 #include "../util/GridSquareEntry.h"
 
 extern wxConfigBase* pConfig;
@@ -429,12 +430,15 @@ wxPanel* SetupWizard::makeReportingPage()
 
     m_stCallsign = new wxStaticText(page, wxID_ANY, _("Callsign:"));
     grid->Add(m_stCallsign, 0, wxALIGN_CENTER_VERTICAL);
-    wxTextValidator callsignValidator(wxFILTER_INCLUDE_CHAR_LIST);
-    callsignValidator.SetCharIncludes(wxT("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/"));
     m_txtCallsign = new wxTextCtrl(page, wxID_ANY, wxEmptyString,
-                                   wxDefaultPosition, wxSize(160, -1), 0, callsignValidator);
+                                    wxDefaultPosition, wxSize(160, -1), 0,
+                                    CallsignEntry::Validator());
     m_txtCallsign->SetMaxLength(REPORTING_CALLSIGN_MAX_LENGTH);
     grid->Add(m_txtCallsign, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALIGN_CENTER_VERTICAL));
+    m_txtCallsign->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
+        CallsignEntry::ShowValidity(m_txtCallsign);
+        event.Skip();
+    });
 
     m_stGridSquare = new wxStaticText(page, wxID_ANY, _("Grid Square:"));
     grid->Add(m_stGridSquare, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
@@ -821,11 +825,21 @@ void SetupWizard::importSettings(const ImportSource& source)
     // Reporting
     wxString callsign = readQtIniString(ini, "MyCall");
     wxString grid     = readQtIniString(ini, "MyGrid");
+    callsign.Trim(true).Trim(false);
     grid.Trim(true).Trim(false);
     if (!callsign.IsEmpty())
     {
-        m_txtCallsign->SetValue(callsign);
-        imported.Add(_("callsign"));
+        // (As with the grid square below: one FreeDV Reporter's server would
+        // refuse wouldn't be saved anyway, so it's said here instead.)
+        if (Callsign::IsValid(callsign))
+        {
+            m_txtCallsign->SetValue(callsign);
+            imported.Add(_("callsign"));
+        }
+        else
+        {
+            notImported.Add(wxString::Format(_("callsign (%s is not an amateur radio callsign FreeDV Reporter accepts)"), callsign));
+        }
     }
     if (!grid.IsEmpty())
     {
@@ -1179,7 +1193,11 @@ void SetupWizard::saveConfig()
     // Page 3: Reporting
     bool reportingOn = m_ckReportingEnable->GetValue();
     cfg.reportingConfiguration.reportingEnabled      = reportingOn;
-    cfg.reportingConfiguration.reportingCallsign     = m_txtCallsign->GetValue();
+    // (Likewise a callsign FreeDV Reporter's server would refuse: with
+    // reporting on Finish needs one it accepts; with it off, the one FreeDV
+    // had stays.)
+    cfg.reportingConfiguration.reportingCallsign =
+        Callsign::AcceptedValue(m_txtCallsign->GetValue(), cfg.reportingConfiguration.reportingCallsign);
     // (With reporting on, Finish only gets here with a grid square that is
     // one - see checkReportingSettings(). With it off, one that isn't - a
     // non-locator an older version saved, say - is left out, and the one
@@ -1295,8 +1313,8 @@ void SetupWizard::OnPrev(wxCommandEvent&)
     }
 }
 
-// Reporting needs a callsign and a grid square that is one, so with it on,
-// Finish saves nothing without both: the box that needs filling in is
+// Reporting needs a callsign FreeDV Reporter's server accepts and a grid
+// square that is one, so with it on, Finish saves nothing without both: the box that needs filling in is
 // focused, and a message says why. With reporting off neither is used - and
 // the boxes can't be edited - so whatever they hold, perhaps a non-locator
 // saved by an older version, doesn't stop Finish (saveConfig() keeps the grid
@@ -1311,7 +1329,7 @@ bool SetupWizard::checkReportingSettings()
     gridSquare.Trim(true).Trim(false);
 
     wxTextCtrl* needsFillingIn = nullptr;
-    if (callsign.IsEmpty()) {
+    if (!Callsign::IsValid(callsign)) {
         needsFillingIn = m_txtCallsign;
     } else if (!GridSquare::IsValid(gridSquare)) {
         needsFillingIn = m_txtGridSquare;
@@ -1320,7 +1338,8 @@ bool SetupWizard::checkReportingSettings()
 
     needsFillingIn->SetFocus();
     wxMessageBox(
-        _("Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or FN31pr). "
+        _("Reporting needs a callsign FreeDV Reporter accepts (an amateur radio callsign, e.g. W1AW, "
+          "2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. FN31 or FN31pr). "
           "Enter them, or turn off reporting, and try again."),
         _("Setup Wizard"), wxOK | wxICON_WARNING, this);
     return false;
