@@ -32,12 +32,14 @@
 #include <wx/combo.h>
 #include <wx/dataview.h>
 #include <wx/regex.h>
+#include <wx/tglbtn.h>
 
 class wxListBox;
 
 #include "../../main.h"
 #include "defines.h"
 #include "filter_frequency.h"
+#include "../util/ReporterFilter.h"
 #include "reporting/FreeDVReporter.h"
 #include "../controls/ReportMessageRenderer.h"
 
@@ -49,17 +51,6 @@ class FreeDVReporterDialog : public wxFrame
     public:
         using FilterFrequency = ::FilterFrequency;
 
-        enum ColumnFilterOperator
-        {
-            FILTER_GTE = 0,   // >=
-            FILTER_GT  = 1,   // >
-            FILTER_EQ  = 2,   // ==
-            FILTER_NEQ = 3,   // !=
-            FILTER_LT  = 4,   // <
-            FILTER_LTE = 5,   // <=
-            FILTER_NONE = -1, // no filter
-        };
-        
         FreeDVReporterDialog( wxWindow* parent,
                 wxWindowID id = wxID_ANY, const wxString& title = _("FreeDV Reporter"), 
                 const wxPoint& pos = wxDefaultPosition, 
@@ -175,6 +166,9 @@ class FreeDVReporterDialog : public wxFrame
         void OnShowColumn(wxCommandEvent& event);
         void OnIdleFilter(wxCommandEvent& event);
         void OnColumnHeaderRightClick(wxDataViewEvent& event);
+        void OnFilterToggle(wxCommandEvent& event);
+        void OnFiltersOnMenu(wxCommandEvent& event);
+        void OnEditFilters(wxCommandEvent& event);
         
         void OnQRZLookup(wxCommandEvent& event);
         void OnHamQTHLookup(wxCommandEvent& event);
@@ -196,6 +190,10 @@ class FreeDVReporterDialog : public wxFrame
         
         // Band filter
         wxStaticText* m_filterStatus;
+
+        // Turns the filter (ReporterFilter conditions) off and on, and says
+        // which one it is.
+        wxToggleButton* m_filterToggle = nullptr;
         wxComboBox* m_bandFilter;
         wxCheckBox* m_trackFrequency;
         wxRadioButton* m_trackFreqBand;
@@ -232,8 +230,11 @@ class FreeDVReporterDialog : public wxFrame
         // Menu bar and menu options
         wxMenuBar* menuBar_;
         wxMenu* showMenu_;
-        wxMenu* filterMenu_;
+        wxMenu* filterMenu_ = nullptr;
         wxMenu* idleLongerThanMenu_;
+        wxMenuItem* filtersOnMenuItem_ = nullptr;
+        std::vector<wxMenuItem*> filterSetMenuItems_;
+        std::map<int, wxString> filterSetMenuNames_; // by menu item ID
         
      private:
         const wxString UNKNOWN_STR;
@@ -344,9 +345,19 @@ class FreeDVReporterDialog : public wxFrame
                  return false;
              }
 
-             void setColumnFilter(int col, int op, const wxString& val);
-             void clearColumnFilter(int col);
-             bool getColumnFilter(int col, int& op, wxString& val) const;
+             // The conditions a station has to meet to be listed (on top of
+             // the band and idle filters), and whether they're applied.
+             void setFilterConditions(ReporterFilter::Conditions const& conditions);
+             ReporterFilter::Conditions const& getFilterConditions() const { return filterConditions_; }
+             void setFiltersEnabled(bool enabled);
+             bool getFiltersEnabled() const { return filtersEnabled_; }
+
+             // How many stations the given conditions would leave listed, of
+             // how many there are, with the band and idle filters as they are.
+             std::pair<int, int> countShownWith(ReporterFilter::Conditions const& conditions);
+
+             // The different values a column has, for choosing from.
+             std::vector<wxString> currentValues(ReporterFilter::Field field);
              
              bool getSelectedCallsignInfo(wxDataViewItem& item, wxString& callsign)
              {
@@ -471,11 +482,12 @@ class FreeDVReporterDialog : public wxFrame
             bool filterSelfMessageUpdates_;
             uint64_t filteredFrequency_;
 
-            std::vector<int> columnFilterOperators_;
-            std::vector<wxString> columnFilterValues_;
+            ReporterFilter::Conditions filterConditions_;
+            bool filtersEnabled_;
 
             bool isFiltered_(ReporterData* data);
-            static bool isNumericColumn_(int col);
+            bool isHiddenByBandOrIdle_(ReporterData* data);
+            ReporterFilter::Row filterRow_(ReporterData* data) const;
             wxString getColumnDisplayValue_(ReporterData* data, int col) const;
 
             void clearAllEntries_();
@@ -547,8 +559,26 @@ class FreeDVReporterDialog : public wxFrame
         wxColour rxRowForegroundColor;
 
         void updateFilterStatus_();
-        void saveColumnFilters_();
         void updateColumnFilterIndicators_();
+
+        // The named sets of conditions (see ReporterFilter), and the one
+        // last chosen ("" if none, or the conditions have been changed
+        // since).
+        std::vector<ReporterFilter::NamedSet> filterSets_;
+        wxString activeFilterSet_;
+
+        // Reads the filter from the configuration, bringing over earlier
+        // versions' column filters (and adding the starter sets) the first
+        // time.
+        void loadFilters_();
+
+        // Uses these conditions, saves them, and updates everything that
+        // shows them.
+        void applyFilter_(ReporterFilter::Conditions const& conditions, wxString const& activeSet, bool enabled);
+        void saveFilterSets_();
+        void rebuildFilterSetMenu_();
+        void OnFilterSetMenu_(wxCommandEvent& event);
+        void updateFilterToggle_();
 };
 
 #endif // __FREEDV_REPORTER_DIALOG__

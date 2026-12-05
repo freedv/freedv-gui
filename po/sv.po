@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv-3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-11-27 23:12-0800\n"
+"POT-Creation-Date: 2026-12-04 18:22-0800\n"
 "PO-Revision-Date: 2026-11-03 18:10+0100\n"
 "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
 "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
@@ -163,7 +163,7 @@ msgstr "Fly"
 msgid "Backspace"
 msgstr "Backsteg"
 
-#: src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "Delete"
 msgstr "Radera"
 
@@ -574,7 +574,7 @@ msgstr "Fördefinierade frekvenser"
 msgid "Add"
 msgstr "Lägg till"
 
-#: src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "Remove"
 msgstr "Ta bort"
 
@@ -795,7 +795,7 @@ msgid "Amplitude (pk): "
 msgstr "Amplitud (pk): "
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or FN31pr). Enter them, or turn off reporting, and try again."
+msgid "Reporting needs a callsign FreeDV Reporter accepts (an amateur radio callsign, e.g. W1AW, 2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. FN31 or FN31pr). Enter them, or turn off reporting, and try again."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
@@ -895,6 +895,110 @@ msgstr "Välj en ljudingångsenhet först."
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Recording"
 msgstr "Inspelning"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy
+msgid "FreeDV Reporter Filters"
+msgstr "FreeDV Reporter färger"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Saved filter:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Choosing a saved filter puts its conditions below."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Save"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Saves the conditions below as the chosen saved filter."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Save As..."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy
+msgid "Import..."
+msgstr "Importera"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Adds a saved filter from a file, e.g. one another station exported."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Export..."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Writes the chosen saved filter, with the conditions below, to a file to pass on."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "List only the stations that meet all of these conditions:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Add Condition"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "This needs to be a number (0 or more for minutes)."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Correct the values shown in red."
+msgstr ""
+
+#. TRANSLATORS: e.g. "12 of 40 stations listed".
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid "%d of %d stations listed"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Name for this filter:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy
+msgid "Save Filter"
+msgstr "Filter"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy
+msgid "Import Filter"
+msgstr "Importfel"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy, c-format
+msgid "%s isn't a FreeDV Reporter filter."
+msgstr "Stänger FreeDV Reporter-fönstret."
+
+#. TRANSLATORS: e.g. "net.fdvfilter can't be imported: its Distance condition has "far",
+#. which isn't a number it can use."
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid "%s can't be imported: its %s condition has \"%s\", which isn't a number it can use."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy
+msgid "Export Filter"
+msgstr "Filter"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy, c-format
+msgid "Couldn't write %s."
+msgstr "Kunde inte öppna: %s"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "FreeDV Setup Wizard"
@@ -1061,6 +1165,11 @@ msgid "callsign"
 msgstr "anropssignal"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
+#, c-format
+msgid "callsign (%s is not an amateur radio callsign FreeDV Reporter accepts)"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "grid square"
 msgstr "lokatorruta"
 
@@ -1101,15 +1210,16 @@ msgstr "Granska varje sida innan du klickar på Slutför."
 msgid "Setup Wizard"
 msgstr "Konfigurera &guide..."
 
-#: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+#: src/topFrame.cpp
 msgid "Callsign"
 msgstr "Anropssignal"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Locator"
 msgstr "Lokator"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "km"
 msgstr "km"
 
@@ -1118,15 +1228,15 @@ msgstr "km"
 msgid "Hdg"
 msgstr "Hdg"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Version"
 msgstr "Version"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Mode"
 msgstr "Läge"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Status"
 msgstr "Status"
 
@@ -1134,19 +1244,20 @@ msgstr "Status"
 msgid "Msg"
 msgstr "Medd"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Last TX"
 msgstr "Senaste TX"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "RX Call"
 msgstr "RX-samtal"
 
-#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/topFrame.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+#: src/main.cpp src/topFrame.cpp
 msgid "SNR"
 msgstr "SNR"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Last Update"
 msgstr "Senaste uppdatering"
 
@@ -1251,6 +1362,11 @@ msgid "Idle Off"
 msgstr "Tomgång av"
 
 #: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Filter Off"
+msgstr "Filter"
+
+#: src/gui/dialogs/freedv_reporter.cpp
 msgid "Message:"
 msgstr "Meddelande:"
 
@@ -1274,15 +1390,16 @@ msgstr "Rensar meddelande från FreeDV Reporter. Högerklicka för ytterligare a
 msgid "Show"
 msgstr "Visa"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Distance"
 msgstr "Avstånd"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Heading"
 msgstr "Rubrik"
 
-#: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+#: src/topFrame.cpp
 msgid "Frequency"
 msgstr "Frekvens"
 
@@ -1313,6 +1430,16 @@ msgstr "Inaktiverad"
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Custom..."
 msgstr "Beställnings..."
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Use Filter"
+msgstr "Filter"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Edit Filters..."
+msgstr "&Redigera inställningar..."
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Send and save message"
@@ -1386,37 +1513,46 @@ msgstr "Max vilotid"
 msgid "QSY request sent to %s"
 msgstr "QSY-begäran skickad till %s"
 
+#. TRANSLATORS: the number of conditions in the filter.
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid ">= (Greater or equal to)"
-msgstr ">= (större eller lika med)"
+#, fuzzy, c-format
+msgid "%d condition"
+msgid_plural "%d conditions"
+msgstr[0] "%d sekund återstår"
+msgstr[1] "%d sekunder återstår"
+
+#. TRANSLATORS: %s is the filter's name, or e.g. "2 conditions".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy, c-format
+msgid "Filter: %s"
+msgstr "Filter"
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid ">  (Greater than)"
-msgstr "> (Större än)"
+#, c-format
+msgid "Only stations meeting the filter (%s) are listed. Click to list them all."
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "=  (Equal to)"
-msgstr "= (lika med)"
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "!= (Not equal to)"
-msgstr "!= (Inte lika med)"
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "<  (Less than)"
-msgstr "< (mindre än)"
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "<= (Less or equal to)"
-msgstr "<= (Mindre eller lika med)"
+msgid "Turns the filter (Filter->Edit Filters...) off and on. Right-click a column's heading to filter by it."
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Enter value for column filter:"
 msgstr "Ange värde för kolumnfiltret:"
 
+#. TRANSLATORS: %s is a unit, e.g. "km" or "minutes".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy, c-format
+msgid "Enter value for column filter (%s):"
+msgstr "Ange värde för kolumnfiltret:"
+
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Set Column Filter"
 msgstr "Ställ in kolumnfilter"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "This column's filter needs a number (0 or more for minutes)."
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Clear Column Filter"
@@ -1533,6 +1669,10 @@ msgid_plural "%d seconds remaining"
 msgstr[0] "%d sekund återstår"
 msgstr[1] "%d sekunder återstår"
 
+#: src/gui/util/CallsignEntry.h
+msgid "Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur radio callsign has a digit after its first one to three characters and ends in a letter (e.g. W1AW, 2E0ABC or 3DA0RU)."
+msgstr ""
+
 #: src/gui/util/GridSquare.cpp
 msgid "ENE"
 msgstr "ENE"
@@ -1601,6 +1741,118 @@ msgstr "VNV"
 msgid "Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."
 msgstr ""
 
+#: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "Message"
+msgstr "Meddelande:"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid ">= (Greater or equal to)"
+msgstr ">= (större eller lika med)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid ">  (Greater than)"
+msgstr "> (Större än)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "=  (Equal to)"
+msgstr "= (lika med)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "!= (Not equal to)"
+msgstr "!= (Inte lika med)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "<  (Less than)"
+msgstr "< (mindre än)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "<= (Less or equal to)"
+msgstr "<= (Mindre eller lika med)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Is"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Is not"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Contains"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Does not contain"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "Starts with"
+msgstr "Start"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Does not start with"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Starts with a number"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Does not start with a number"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Within the last (minutes)"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "More than (minutes) ago"
+msgstr "Inaktiv mer än (minuter)..."
+
+#: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "miles"
+msgstr "Miles"
+
+#: src/gui/util/ReporterFilter.cpp src/main.cpp src/ongui.cpp
+msgid "MHz"
+msgstr "MHz"
+
+#: src/gui/util/ReporterFilter.cpp src/main.cpp src/ongui.cpp
+msgid "kHz"
+msgstr "kHz"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "degrees"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "dB"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "minutes"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Hide RX only"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Active in the last 30 minutes"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Within 1000 km"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Within 600 miles"
+msgstr ""
+
 #: src/main.cpp
 msgid "Use different configuration file instead of the default."
 msgstr "Använd en annan konfigurationsfil istället för standardfilen."
@@ -1617,17 +1869,9 @@ msgstr "Denna version av FreeDV har upphört att gälla. Ladda ner en ny version
 msgid "Radio Freq. (kHz)"
 msgstr "Radiofrekv. (kHz)"
 
-#: src/main.cpp src/ongui.cpp
-msgid "kHz"
-msgstr "kHz"
-
 #: src/main.cpp src/ongui.cpp src/topFrame.cpp
 msgid "Radio Freq. (MHz)"
 msgstr "Radiofrekv. (MHz)"
-
-#: src/main.cpp src/ongui.cpp
-msgid "MHz"
-msgstr "MHz"
 
 #: src/main.cpp src/ongui.cpp
 msgid "Turn On"
@@ -1853,6 +2097,22 @@ msgstr ""
 #: src/main.cpp
 msgid "Low Sample Rate"
 msgstr "Låg samplingsfrekvens"
+
+#: src/main.cpp
+#, c-format
+msgid ""
+"FreeDV Reporter refused to let \"%s\" report, so your station won't be reported. The other stations are still shown.\n"
+"\n"
+"FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or 3DA0RU). Correct the callsign in Settings->Edit Settings."
+msgstr ""
+
+#: src/main.cpp
+#, c-format
+msgid ""
+"\n"
+"\n"
+"The server said: %s"
+msgstr ""
 
 #. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
 #: src/main.cpp
