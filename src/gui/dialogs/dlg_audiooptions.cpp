@@ -21,6 +21,9 @@
 //=========================================================================
 
 #include <chrono>
+#include <future>
+#include <memory>
+#include <vector>
 
 #include <wx/app.h>
 #include <wx/confbase.h>
@@ -877,7 +880,7 @@ void AudioOptsDialog::plotDeviceInputForAFewSecs(wxString const& devName, wxStri
         GenericFIFO<short>               *fifo, *callbackFifo;
 
         // Reset plot before starting.
-        CallAfter([&]() {
+        CallAfter([ps]() {
             ps->clearSamples();
             ps->Refresh();
         });
@@ -951,19 +954,18 @@ void AudioOptsDialog::plotDeviceInputForAFewSecs(wxString const& devName, wxStri
                             continue;
                         }
 
-                        std::mutex plotUpdateMtx;
-                        std::condition_variable plotUpdateCV;
-                        CallAfter([&]() {
-                            {
-                                ps->add_new_short_samples(plotSamples, TEST_WAVEFORM_PLOT_BUF, 32767);
-                                UpdatePlot(ps);
-                            }
-                            plotUpdateCV.notify_one();
+                        // (The GUI thread gets its own copy of everything it
+                        // uses: this thread doesn't wait long for it, and may
+                        // have moved on, or finished, by the time it runs.)
+                        std::vector<short> samples(plotSamples, plotSamples + TEST_WAVEFORM_PLOT_BUF);
+                        auto plotUpdated = std::make_shared<std::promise<void>>();
+                        auto plotUpdatedFuture = plotUpdated->get_future();
+                        CallAfter([this, ps, samples = std::move(samples), plotUpdated]() mutable {
+                            ps->add_new_short_samples(samples.data(), (int)samples.size(), 32767);
+                            UpdatePlot(ps);
+                            plotUpdated->set_value();
                         });
-                        {
-                            std::unique_lock<std::mutex> plotUpdateLock(plotUpdateMtx);
-                            plotUpdateCV.wait_for(plotUpdateLock, 100ms);
-                        } 
+                        plotUpdatedFuture.wait_for(100ms);
                         sampleCount += TEST_WAVEFORM_PLOT_BUF;
                     }
    
@@ -977,7 +979,7 @@ void AudioOptsDialog::plotDeviceInputForAFewSecs(wxString const& devName, wxStri
 
         delete fifo;
 
-        CallAfter([&]() {
+        CallAfter([this]() {
             m_audioPlotThread->join();
             delete m_audioPlotThread;
             m_audioPlotThread = nullptr;
@@ -1014,7 +1016,7 @@ void AudioOptsDialog::plotDeviceOutputForAFewSecs(wxString const& devName, wxStr
         int n = 0;
 
         // Reset plot before starting.
-        CallAfter([&]() {
+        CallAfter([ps]() {
             ps->clearSamples();
             ps->Refresh();
         });
@@ -1096,19 +1098,18 @@ void AudioOptsDialog::plotDeviceOutputForAFewSecs(wxString const& devName, wxStr
                             continue;
                         }
     
-                        std::mutex plotUpdateMtx;
-                        std::condition_variable plotUpdateCV;
-                        CallAfter([&]() {
-                            {
-                                ps->add_new_short_samples(plotSamples, TEST_WAVEFORM_PLOT_BUF, 32767);
-                                UpdatePlot(ps);
-                            }
-                            plotUpdateCV.notify_one();
+                        // (The GUI thread gets its own copy of everything it
+                        // uses: this thread doesn't wait long for it, and may
+                        // have moved on, or finished, by the time it runs.)
+                        std::vector<short> samples(plotSamples, plotSamples + TEST_WAVEFORM_PLOT_BUF);
+                        auto plotUpdated = std::make_shared<std::promise<void>>();
+                        auto plotUpdatedFuture = plotUpdated->get_future();
+                        CallAfter([this, ps, samples = std::move(samples), plotUpdated]() mutable {
+                            ps->add_new_short_samples(samples.data(), (int)samples.size(), 32767);
+                            UpdatePlot(ps);
+                            plotUpdated->set_value();
                         });
-                        {
-                            std::unique_lock<std::mutex> plotUpdateLock(plotUpdateMtx);
-                            plotUpdateCV.wait_for(plotUpdateLock, 100ms);
-                        } 
+                        plotUpdatedFuture.wait_for(100ms);
                         sampleCount += TEST_WAVEFORM_PLOT_BUF;
                     }
 
@@ -1122,7 +1123,7 @@ void AudioOptsDialog::plotDeviceOutputForAFewSecs(wxString const& devName, wxStr
         
         delete fifo;
 
-        CallAfter([&]() {
+        CallAfter([this]() {
             m_audioPlotThread->join();
             delete m_audioPlotThread;
             m_audioPlotThread = nullptr;
