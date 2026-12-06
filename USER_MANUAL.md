@@ -998,6 +998,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Keep windows where they were left on displays above or to the left of the main one, or further right than 2048 pixels, while still bringing back any that are no longer on a display. (PR #1650)
     * Settings: refuse a grid square that isn't one. (PR #1656)
     * Easy Setup and Audio Options: refuse a grid square or sample rate that isn't one, keeping the value the box was given; a device listing no sample rates uses its own default, and the audio Test buttons use the rate of the device being tested. (PR #1657)
+    * Audio Config: fix a crash when the GUI is slow to draw a Test button's plot. (PR #1680)
     * Settings: don't list a frequency too small to show. (PR #1660)
     * Rig control: bounds-check the Hamlib model list, and make a second serial connect a no-op. (PR #1661)
     * Fix PTT input, Reporter queue and Time-Out Timer callbacks that outlive their objects (PR #1668)
