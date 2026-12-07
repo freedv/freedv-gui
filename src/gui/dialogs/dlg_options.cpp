@@ -45,6 +45,7 @@
 #if defined(WIN32)
 #include "rig_control/omnirig/OmniRigController.h"
 #endif
+#include "rig_control/tci/TciRigController.h"
 
 #include "audio/AudioEngineFactory.h"
 #include "audio/IAudioDevice.h"
@@ -377,6 +378,38 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     omniRigBoxSizer->Add(m_cbOmniRigRigId, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
     sizerRadio->Add(omniRigBoxSizer, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
 #endif
+
+    // TCI (Transceiver Control Interface): frequency, mode and PTT through
+    // the TCI server of SDR software.
+    wxStaticBox* tciBox = new wxStaticBox(m_radioTab, wxID_ANY, _("TCI Settings"));
+    wxStaticBoxSizer* tciBoxSizer = new wxStaticBoxSizer(tciBox, wxHORIZONTAL);
+
+    m_ckUseTci = new wxCheckBox(tciBox, wxID_ANY, _("Enable CAT control via TCI"), wxDefaultPosition, wxSize(-1, -1), 0);
+    m_ckUseTci->SetValue(false);
+    m_ckUseTci->SetToolTip(_("Control frequency, mode and PTT through the TCI server of SDR software such as ExpertSDR, Thetis or AetherSDR"));
+    tciBoxSizer->Add(m_ckUseTci, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+
+    tciBoxSizer->Add(new wxStaticText(tciBox, wxID_ANY, _("Host:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    m_tcTciHost = new wxTextCtrl(tciBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(140, -1), 0);
+    m_tcTciHost->SetToolTip(_("Host name or IP address of the computer running the TCI server"));
+    tciBoxSizer->Add(m_tcTciHost, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+
+    tciBoxSizer->Add(new wxStaticText(tciBox, wxID_ANY, _("Port:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    m_tcTciPort = new wxTextCtrl(tciBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(70, -1), 0, wxTextValidator(wxFILTER_DIGITS));
+    tciBoxSizer->Add(m_tcTciPort, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+
+    tciBoxSizer->Add(new wxStaticText(tciBox, wxID_ANY, _("Transceiver:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    m_cbTciTrx = new wxComboBox(tciBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(50, -1), 0, NULL, wxCB_DROPDOWN | wxCB_READONLY);
+    for (int trx = 1; trx <= 8; trx++)
+    {
+        m_cbTciTrx->Append(wxString::Format("%d", trx));
+    }
+    m_cbTciTrx->SetToolTip(_("Which of the TCI server's transceivers (receivers) to control"));
+    tciBoxSizer->Add(m_cbTciTrx, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    sizerRadio->Add(tciBoxSizer, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
 
     // Test PTT button
     wxBoxSizer* testButtonSizer = new wxBoxSizer(wxVERTICAL);
@@ -1304,6 +1337,10 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_ckUseOmniRig->SetName("settings.ckUseOmniRig");
     m_cbOmniRigRigId->SetName("settings.cbOmniRigRigId");
 #endif // defined(WIN32)
+    m_ckUseTci->SetName("settings.ckUseTci");
+    m_tcTciHost->SetName("settings.tcTciHost");
+    m_tcTciPort->SetName("settings.tcTciPort");
+    m_cbTciTrx->SetName("settings.cbTciTrx");
 
     m_sdbSizer5OK->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnOK), NULL, this);
     m_sdbSizer5Cancel->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnCancel), NULL, this);
@@ -1349,6 +1386,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
 #if defined(WIN32)
     m_ckUseOmniRig->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseOmniRigClicked), NULL, this);
 #endif
+    m_ckUseTci->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseTciClicked), NULL, this);
     m_ckUsePTTInput->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseSerialInputClicked), NULL, this);
     m_cbRigName->Connect(wxEVT_COMBOBOX, wxCommandEventHandler(OptionsDlg::HamlibRigNameChanged), NULL, this);
     m_buttonTestPTT->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnTestPTT), NULL, this);
@@ -1512,6 +1550,12 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         m_ckUseOmniRig->SetValue(editedConfig_.rigControlConfiguration.useOmniRig);
         m_cbOmniRigRigId->SetSelection(editedConfig_.rigControlConfiguration.omniRigRigId);
 #endif
+
+        m_ckUseTci->SetValue(editedConfig_.rigControlConfiguration.useTci);
+        m_tcTciHost->SetValue(editedConfig_.rigControlConfiguration.tciHost);
+        m_tcTciPort->SetValue(wxString::Format("%u", editedConfig_.rigControlConfiguration.tciPort.get()));
+        auto tciTrx = (int)editedConfig_.rigControlConfiguration.tciTrx.get();
+        m_cbTciTrx->SetSelection(tciTrx < (int)m_cbTciTrx->GetCount() ? tciTrx : 0);
 
         updateRadioControlState();
 
@@ -1992,6 +2036,24 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         editedConfig_.rigControlConfiguration.useOmniRig = m_ckUseOmniRig->GetValue();
         editedConfig_.rigControlConfiguration.omniRigRigId = m_cbOmniRigRigId->GetCurrentSelection();
 #endif
+
+        // As with the UDP port: a host or port that isn't one leaves the
+        // setting as it was.
+        editedConfig_.rigControlConfiguration.useTci = m_ckUseTci->GetValue();
+        wxString tciHost = m_tcTciHost->GetValue();
+        tciHost.Trim(true).Trim(false);
+        if (!tciHost.IsEmpty())
+        {
+            editedConfig_.rigControlConfiguration.tciHost = tciHost;
+        }
+        if (ReadWholeNumber(m_tcTciPort->GetValue(), number) && number >= 1 && number <= 65535)
+        {
+            editedConfig_.rigControlConfiguration.tciPort = (unsigned int)number;
+        }
+        if (m_cbTciTrx->GetCurrentSelection() >= 0)
+        {
+            editedConfig_.rigControlConfiguration.tciTrx = m_cbTciTrx->GetCurrentSelection();
+        }
 
         // The frequency units last, as the frequency list is converted to
         // what's stored using the units it was entered in.
@@ -2728,6 +2790,7 @@ void OptionsDlg::updateRadioControlState()
 #if defined(WIN32)
     m_ckUseOmniRig->Enable(!isTesting_);
 #endif
+    m_ckUseTci->Enable(!isTesting_);
 
     m_cbRigName->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
     m_cbSerialPort->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
@@ -2749,7 +2812,11 @@ void OptionsDlg::updateRadioControlState()
     m_cbOmniRigRigId->Enable(!isTesting_ && m_ckUseOmniRig->GetValue());
 #endif
 
-    m_buttonTestPTT->Enable(!isTesting_ && (m_ckUseHamlibPTT->GetValue() || m_ckUseSerialPTT->GetValue()
+    m_tcTciHost->Enable(!isTesting_ && m_ckUseTci->GetValue());
+    m_tcTciPort->Enable(!isTesting_ && m_ckUseTci->GetValue());
+    m_cbTciTrx->Enable(!isTesting_ && m_ckUseTci->GetValue());
+
+    m_buttonTestPTT->Enable(!isTesting_ && (m_ckUseHamlibPTT->GetValue() || m_ckUseSerialPTT->GetValue() || m_ckUseTci->GetValue()
 #if defined(WIN32)
         || m_ckUseOmniRig->GetValue()
 #endif
@@ -2769,6 +2836,7 @@ void OptionsDlg::PTTUseHamLibClicked(wxCommandEvent&)
 #if defined(WIN32)
     m_ckUseOmniRig->SetValue(false);
 #endif
+    m_ckUseTci->SetValue(false);
     updateRadioControlState();
 }
 
@@ -2787,9 +2855,24 @@ void OptionsDlg::PTTUseSerialInputClicked(wxCommandEvent&)
 void OptionsDlg::PTTUseOmniRigClicked(wxCommandEvent&)
 {
     m_ckUseHamlibPTT->SetValue(false);
+    m_ckUseTci->SetValue(false);
     updateRadioControlState();
 }
 #endif
+
+void OptionsDlg::PTTUseTciClicked(wxCommandEvent&)
+{
+    // TCI does the same job as Hamlib or OmniRig, so only one of them can be
+    // used. (Serial port PTT can be used alongside it.)
+    if (m_ckUseTci->GetValue())
+    {
+        m_ckUseHamlibPTT->SetValue(false);
+#if defined(WIN32)
+        m_ckUseOmniRig->SetValue(false);
+#endif
+    }
+    updateRadioControlState();
+}
 
 void OptionsDlg::HamlibRigNameChanged(wxCommandEvent&)
 {
@@ -2990,6 +3073,53 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
         }).detach();
     }
 #endif
+    else if (m_ckUseTci->IsChecked()) {
+        wxString host = m_tcTciHost->GetValue();
+        host.Trim(true).Trim(false);
+        long long port = 0;
+        if (host.IsEmpty() || !ReadWholeNumber(m_tcTciPort->GetValue(), port) || port < 1 || port > 65535) {
+            wxMessageBox(_("Please enter the host name and port of the TCI server."),
+                _("Error"), wxOK | wxICON_ERROR, this);
+            isTesting_ = false;
+            updateRadioControlState();
+            return;
+        }
+
+        std::shared_ptr<TciRigController> tciRig =
+            std::make_shared<TciRigController>(
+                (const char*)host.ToUTF8(), (int)port,
+                m_cbTciTrx->GetCurrentSelection() >= 0 ? m_cbTciTrx->GetCurrentSelection() : 0);
+
+        tciRig->onRigError += [=, this](IRigController*, std::string const& error) {
+            CallAfter([=, this]() {
+                // TRANSLATORS: %s is the error message from TCI rig control.
+                wxMessageBox(wxString::Format(_("Couldn't control the radio via TCI (%s)"), wxString::FromUTF8(error.c_str())),
+                    _("Error"), wxOK | wxICON_ERROR, this);
+            });
+            finish();
+        };
+        // (As above: the handlers the controller holds mustn't hold it back.)
+        std::weak_ptr<TciRigController> weakTciRig = tciRig;
+        tciRig->onRigConnected += [=](IRigController*) {
+            if (auto rig = weakTciRig.lock()) rig->ptt(true);
+        };
+        tciRig->onPttChange += [=](IRigController*, bool state) {
+            if (state) { std::this_thread::sleep_for(1s); if (auto rig = weakTciRig.lock()) rig->ptt(false); }
+            else        { finish(); }
+        };
+
+        std::thread([=, this]() mutable {
+            tciRig->connect();
+            {
+                std::unique_lock<std::mutex> lk(*mtx);
+                cv->wait(lk, [finished]() { return *finished; });
+            }
+            // (As above: let go of the radio before Test PTT can be used again.)
+            tciRig->disconnect();
+            tciRig.reset();
+            CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
+        }).detach();
+    }
 }
 
 //-------------------------------------------------------------------------

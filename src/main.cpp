@@ -3224,6 +3224,12 @@ void MainFrame::openRigControllers_()
     }
     #endif // defined(WIN32)
 
+    if (wxGetApp().appConfiguration.rigControlConfiguration.useTci)
+    {
+        // Like OmniRig, TCI can be enabled along with serial port PTT.
+        OpenTciRig();
+    }
+
     // The radio is set to FreeDV's frequency and mode once it's connected,
     // by onRadioConnected_(). Asking for it here too queued a second request
     // behind that one, which could put the radio back after it had been

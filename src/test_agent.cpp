@@ -2068,6 +2068,10 @@ void TestAgent::commandGetState_(yyjson_val* id)
     yyjson_mut_obj_add_bool(doc, rigControl, "serialPTTPolarityRTS", rigConfig.serialPTTPolarityRTS.get());
     yyjson_mut_obj_add_bool(doc, rigControl, "serialPTTUseDTR", rigConfig.serialPTTUseDTR.get());
     yyjson_mut_obj_add_bool(doc, rigControl, "serialPTTPolarityDTR", rigConfig.serialPTTPolarityDTR.get());
+    yyjson_mut_obj_add_bool(doc, rigControl, "useTci", rigConfig.useTci.get());
+    AddString_(doc, rigControl, "tciHost", rigConfig.tciHost.get());
+    yyjson_mut_obj_add_uint(doc, rigControl, "tciPort", rigConfig.tciPort.get());
+    yyjson_mut_obj_add_uint(doc, rigControl, "tciTrx", rigConfig.tciTrx.get());
 
     auto& reportingConfig = config.reportingConfiguration;
     yyjson_mut_val* reporting = yyjson_mut_obj(doc);

@@ -770,6 +770,63 @@ def test_ptt_test():
         check_equal(errors, [], "Errors logged by FreeDV")
 
 
+TCI_CONTROLS = ["tcTciHost", "tcTciPort", "cbTciTrx"]
+
+
+def test_tci():
+    """The Radio tab's TCI settings."""
+    with freedvtest.start(settings={}) as app:
+        open_settings(app, "Radio")
+
+        # The defaults, unusable until TCI's chosen.
+        check_values(app, {"ckUseTci": False, "tcTciHost": "localhost", "tcTciPort": "40001", "cbTciTrx": "1"})
+        check_enabled(app, TCI_CONTROLS + ["buttonTestPTT"], False)
+        set_value(app, "ckUseTci", True)
+        check_enabled(app, TCI_CONTROLS + ["buttonTestPTT"], True)
+
+        # TCI and Hamlib can't both be used...
+        set_value(app, "ckUseHamlibPTT", True)
+        check_values(app, {"ckUseTci": False})
+        check_enabled(app, TCI_CONTROLS, False)
+        set_value(app, "ckUseTci", True)
+        check_values(app, {"ckUseHamlibPTT": False})
+        check_enabled(app, HAMLIB_CONTROLS, False)
+
+        # ...but serial port PTT goes with it, to key the radio instead.
+        set_value(app, "ckUseSerialPTT", True)
+        check_values(app, {"ckUseTci": True})
+        check_enabled(app, TCI_CONTROLS + SERIAL_PTT_CONTROLS, True)
+        set_value(app, "ckUseSerialPTT", False)
+
+        set_value(app, "tcTciHost", " sdr.example ")
+        set_value(app, "tcTciPort", "50001")
+        set_value(app, "cbTciTrx", "2")
+        press_apply(app)
+        check_saved(app, {"/Rig/UseTCI": 1, "/Rig/TCIHost": "sdr.example", "/Rig/TCIPort": 50001, "/Rig/TCITrx": 1})
+
+        # A host or port that isn't one leaves the setting as it was.
+        for host, port in [("", "50001"), ("sdr.example", ""), ("sdr.example", "0"), ("sdr.example", "65536")]:
+            set_value(app, "tcTciHost", host)
+            set_value(app, "tcTciPort", port)
+            press_apply(app)
+            check_saved(app, {"/Rig/TCIHost": "sdr.example", "/Rig/TCIPort": 50001})
+        set_value(app, "tcTciPort", "50001")
+        press_ok(app)
+
+        open_settings(app, "Radio")
+        check_values(app, {"ckUseTci": True, "tcTciHost": "sdr.example", "tcTciPort": "50001", "cbTciTrx": "2",
+                           "ckUseHamlibPTT": False})
+        check_enabled(app, TCI_CONTROLS, True)
+
+        # Turning it off again.
+        set_value(app, "ckUseTci", False)
+        check_enabled(app, TCI_CONTROLS + ["buttonTestPTT"], False)
+        press_ok(app)
+        check_saved(app, {"/Rig/UseTCI": 0})
+
+        quit_and_check_log(app)
+
+
 def test_rig_control():
     """The Rig Control tab, other than its list of frequencies."""
     with freedvtest.start(settings={}) as app:
@@ -2123,6 +2180,7 @@ SCENARIOS = {
     "audio_tests": test_audio_tests,
     "radio": test_radio,
     "ptt_test": test_ptt_test,
+    "tci": test_tci,
     "rig_control": test_rig_control,
     "frequency_list": test_frequency_list,
     "frequency_list_from_main_window": test_frequency_list_from_main_window,

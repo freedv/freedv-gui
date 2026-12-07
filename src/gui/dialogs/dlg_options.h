@@ -127,6 +127,12 @@ class OptionsDlg : public wxDialog
         wxComboBox    *m_cbOmniRigRigId;
 #endif
 
+        /* Radio tab - TCI Settings */
+        wxCheckBox    *m_ckUseTci;
+        wxTextCtrl    *m_tcTciHost;
+        wxTextCtrl    *m_tcTciPort;
+        wxComboBox    *m_cbTciTrx;
+
         wxButton* m_buttonTestPTT;
         
         /* Hamlib options */
@@ -287,6 +293,7 @@ class OptionsDlg : public wxDialog
 #if defined(WIN32)
         void PTTUseOmniRigClicked(wxCommandEvent& event);
 #endif
+        void PTTUseTciClicked(wxCommandEvent& event);
         void PTTUseSerialInputClicked(wxCommandEvent& event);
         void HamlibRigNameChanged(wxCommandEvent& event);
         void OnHamlibSerialPortChanged(wxCommandEvent& event);
