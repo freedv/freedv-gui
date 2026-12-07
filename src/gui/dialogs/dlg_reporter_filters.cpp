@@ -410,7 +410,7 @@ void ReporterFiltersDialog::updateState_()
     saveButton_->Enable(savable);
     saveAsButton_->Enable(savable);
     deleteButton_->Enable(chosen);
-    exportButton_->Enable(valid && chosen);
+    exportButton_->Enable(savable && chosen);
 }
 
 int ReporterFiltersDialog::findSet_(wxString const& name) const
@@ -506,7 +506,22 @@ void ReporterFiltersDialog::onImport_(wxCommandEvent&)
     wxString text;
     wxFFile file(path, "rb");
     ReporterFilter::NamedSet set;
-    if (!file.IsOpened() || !file.ReadAll(&text, wxConvUTF8) || !ReporterFilter::Import(text, set))
+    wxString unreadable;
+    bool isFilter =
+        file.IsOpened() && file.ReadAll(&text, wxConvUTF8) && ReporterFilter::Import(text, set, &unreadable);
+    if (!unreadable.IsEmpty())
+    {
+        // From a later version, say: taking the rest would list more than
+        // whoever passed it on meant.
+        wxMessageBox(
+            wxString::Format(
+                // TRANSLATORS: e.g. "net.fdvfilter can't be imported: this version of FreeDV can't use its
+                // condition "antenna|is|yagi"."
+                _("%s can't be imported: this version of FreeDV can't use its condition \"%s\"."), path, unreadable),
+            _("Import Filter"), wxOK | wxICON_ERROR, this);
+        return;
+    }
+    if (!isFilter)
     {
         wxMessageBox(wxString::Format(_("%s isn't a FreeDV Reporter filter."), path), _("Import Filter"),
                      wxOK | wxICON_ERROR, this);
@@ -526,6 +541,14 @@ void ReporterFiltersDialog::onImport_(wxCommandEvent&)
                 _("Import Filter"), wxOK | wxICON_ERROR, this);
             return;
         }
+    }
+
+    // Nor is one that wouldn't do anything, as with Save.
+    if (set.conditions.empty())
+    {
+        wxMessageBox(wxString::Format(_("%s can't be imported: it has no conditions."), path), _("Import Filter"),
+                     wxOK | wxICON_ERROR, this);
+        return;
     }
 
     // One with the same name is replaced, as when saving.

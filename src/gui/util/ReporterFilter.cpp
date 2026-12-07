@@ -516,7 +516,7 @@ wxString ReporterFilter::Export(const NamedSet& set)
     return text;
 }
 
-bool ReporterFilter::Import(const wxString& text, NamedSet& set)
+bool ReporterFilter::Import(const wxString& text, NamedSet& set, wxString* unreadable)
 {
     wxStringTokenizer lines(text, "\r\n", wxTOKEN_STRTOK);
     if (!lines.HasMoreTokens() || lines.GetNextToken().Strip(wxString::both) != EXPORT_HEADER) return false;
@@ -530,9 +530,15 @@ bool ReporterFilter::Import(const wxString& text, NamedSet& set)
             imported.name = line.Mid(5).Strip(wxString::both);
             continue;
         }
+        if (line.Strip(wxString::both).IsEmpty()) continue;
 
         Condition condition;
-        if (Parse(line, condition)) imported.conditions.push_back(condition);
+        if (!Parse(line, condition))
+        {
+            if (unreadable != nullptr) *unreadable = line.Strip(wxString::both);
+            return false;
+        }
+        imported.conditions.push_back(condition);
     }
 
     if (imported.name.IsEmpty()) return false;

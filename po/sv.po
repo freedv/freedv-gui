@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv-3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-25 00:14-0800\n"
+"POT-Creation-Date: 2026-12-25 00:12-0800\n"
 "PO-Revision-Date: 2026-11-03 18:10+0100\n"
 "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
 "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
@@ -1139,6 +1139,14 @@ msgstr "Filter"
 msgid "Import Filter"
 msgstr "Importfel"
 
+#. TRANSLATORS: e.g. "net.fdvfilter can't be imported: this version of FreeDV can't use its
+#. condition "antenna|is|yagi"."
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid ""
+"%s can't be imported: this version of FreeDV can't use its condition \"%s\"."
+msgstr ""
+
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 #, fuzzy, c-format
 msgid "%s isn't a FreeDV Reporter filter."
@@ -1151,6 +1159,11 @@ msgstr "Stänger FreeDV Reporter-fönstret."
 msgid ""
 "%s can't be imported: its %s condition has \"%s\", which isn't a number it "
 "can use."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid "%s can't be imported: it has no conditions."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
@@ -3050,31 +3063,3 @@ msgstr "För många kanaler"
 #, c-format
 msgid "Voice Keyer: Playing file %s to mic input"
 msgstr "Röstnycklare: spelar upp filen %s till mikrofoningången"
-
-#, c-format
-#~ msgid ""
-#~ "FreeDV GUI %s\n"
-#~ "\n"
-#~ "For Help and Support visit: http://freedv.org\n"
-#~ "\n"
-#~ "GNU Public License V2.1\n"
-#~ "\n"
-#~ "Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently "
-#~ "maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
-#~ "\n"
-#~ "freedv-gui version: %s\n"
-#~ "freedv-gui git hash: %s\n"
-#~ "Using %s\n"
-#~ msgstr ""
-#~ "FreeDV GUI %s\n"
-#~ "\n"
-#~ "För hjälp och support besök: http://freedv.org\n"
-#~ "\n"
-#~ "GNU Public License V2.1\n"
-#~ "\n"
-#~ "Skapad av David Witten KD0EAG och David Rowe VK5DGR (2012).  För "
-#~ "närvarande underhålls av Mooneer Salem K6AQ och David Rowe VK5DGR.\n"
-#~ "\n"
-#~ "freedv-gui version: %s\n"
-#~ "freedv-gui git hash: %s\n"
-#~ "Använder %s\n"

@@ -241,6 +241,19 @@ bool exportsAndImportsNamedSets()
     result &= ReporterFilter::Import(exported, imported) && imported.conditions == set.conditions;
     result &= !ReporterFilter::Import("hello\nname=x\n", imported);
     result &= !ReporterFilter::Import("FreeDV Reporter filter 1\nstatus|is|TX\n", imported);
+
+    // A condition that can't be read (from a later version, say) isn't
+    // dropped: the filter isn't taken, and the condition is named.
+    wxString unreadable;
+    result &= !ReporterFilter::Import("FreeDV Reporter filter 1\nname=x\nstatus|is|TX\nantenna|is|yagi\n",
+                                      imported, &unreadable);
+    result &= unreadable == "antenna|is|yagi";
+    result &= !ReporterFilter::Import("FreeDV Reporter filter 1\nname=x\ndistance|contains|1\n", imported);
+
+    // One with no conditions is a filter (it isn't saved as one, though).
+    unreadable.Clear();
+    result &= ReporterFilter::Import("FreeDV Reporter filter 1\nname=x\n  \n", imported, &unreadable);
+    result &= imported.conditions.empty() && unreadable.IsEmpty();
     return result;
 }
 

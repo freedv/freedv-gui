@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv 3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-25 00:14-0800\n"
+"POT-Creation-Date: 2026-12-25 00:12-0800\n"
 "PO-Revision-Date: 2026-11-07 20:35+0200\n"
 "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
 "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
@@ -1140,6 +1140,14 @@ msgstr "Filtrs"
 msgid "Import Filter"
 msgstr "Importēšanas kļūda"
 
+#. TRANSLATORS: e.g. "net.fdvfilter can't be imported: this version of FreeDV can't use its
+#. condition "antenna|is|yagi"."
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid ""
+"%s can't be imported: this version of FreeDV can't use its condition \"%s\"."
+msgstr ""
+
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 #, fuzzy, c-format
 msgid "%s isn't a FreeDV Reporter filter."
@@ -1152,6 +1160,11 @@ msgstr "Aizver FreeDV Reporter logu."
 msgid ""
 "%s can't be imported: its %s condition has \"%s\", which isn't a number it "
 "can use."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid "%s can't be imported: it has no conditions."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
@@ -3059,31 +3072,3 @@ msgstr "Pārāk daudz kanālu"
 #, c-format
 msgid "Voice Keyer: Playing file %s to mic input"
 msgstr "Balss manipulators: atskaņo failu %s mikrofona ievadē"
-
-#, c-format
-#~ msgid ""
-#~ "FreeDV GUI %s\n"
-#~ "\n"
-#~ "For Help and Support visit: http://freedv.org\n"
-#~ "\n"
-#~ "GNU Public License V2.1\n"
-#~ "\n"
-#~ "Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently "
-#~ "maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
-#~ "\n"
-#~ "freedv-gui version: %s\n"
-#~ "freedv-gui git hash: %s\n"
-#~ "Using %s\n"
-#~ msgstr ""
-#~ "FreeDV GUI %s\n"
-#~ "\n"
-#~ "Palīdzībai un atbalstam apmeklējiet: http://freedv.org\n"
-#~ "\n"
-#~ "GNU Public License V2.1\n"
-#~ "\n"
-#~ "Izveidojuši David Witten KD0EAG un David Rowe VK5DGR (2012).  Pašlaik "
-#~ "uztur Mooneer Salem K6AQ un David Rowe VK5DGR.\n"
-#~ "\n"
-#~ "freedv-gui versija: %s\n"
-#~ "freedv-gui git hash: %s\n"
-#~ "Izmanto %s\n"
