@@ -335,9 +335,11 @@ FREEDV_MICROPHONE_TO_COMPUTER_DEVICE=<device> \\
 FREEDV_COMPUTER_TO_SPEAKER_DEVICE=<device> \\
 ${BASELINE_LOSS:+RADE_BASELINE_LOSS=$BASELINE_LOSS }test/test_rade_loss.sh
 
-# loss.py invocation performed inside test_rade_loss.sh:
+# loss.py invocation performed inside test_rade_loss.sh. The script holds the
+# loss it prints to the bounds above itself; loss.py's own --loss_test has
+# only an upper bound, so it isn't used.
 python3 rade_src/loss.py txfeatures.f32 rxfeatures.f32 \\
-    --loss_test <baseline x 1.10> --clip_start 100 --clip_end 300"
+    --clip_start 100 --clip_end 300"
 fi
 
 # ---------------------------------------------------------------------------

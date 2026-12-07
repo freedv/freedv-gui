@@ -364,9 +364,11 @@ if (-not $SkipLevel1) {
     -RadioToComputerDevice "<device>" -ComputerToRadioDevice "<device>" `
     -MicrophoneToComputerDevice "<device>" -ComputerToSpeakerDevice "<device>"{{THR}}
 
-# loss.py invocation performed inside TestFreeDVRadeLoss.ps1:
+# loss.py invocation performed inside TestFreeDVRadeLoss.ps1. The script holds
+# the loss it prints to the bounds above itself; loss.py's own --loss_test has
+# only an upper bound, so it isn't used.
 python loss.py txfeatures.f32 rxfeatures.f32 `
-    --loss_test <baseline x 1.10> --clip_start 100 --clip_end 300
+    --clip_start 100 --clip_end 300
 '@
     $parsedNote = if ($level1FromExisting) { "# Result parsed from an existing run of the command below.`n" } else { "" }
     $level1Repro = $level1Repro.Replace('{{PARSED}}', $parsedNote).Replace('{{THR}}', $thrPart)
