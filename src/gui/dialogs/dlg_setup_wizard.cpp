@@ -70,15 +70,17 @@ SetupWizard::SetupWizard(wxWindow* parent)
     
     wxBoxSizer* topSizer = new wxBoxSizer(wxVERTICAL);
 
-    // Look for other programs' settings before building page 0, since
+    // Look for other programs' settings before building the first page, since
     // the import controls are only shown if something is found.
     findImportSources();
 
     // Book
     m_book = new wxSimplebook(this, wxID_ANY);
+    // (Radio Control comes first: the audio pages offer the TCI sound device
+    // once TCI's ticked there.)
+    m_book->AddPage(makeRadioPage(),     wxEmptyString);
     m_book->AddPage(makeReceivePage(),   wxEmptyString);
     m_book->AddPage(makeTxPage(),        wxEmptyString);
-    m_book->AddPage(makeRadioPage(),     wxEmptyString);
     m_book->AddPage(makeReportingPage(), wxEmptyString);
     topSizer->Add(m_book, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 10);
 
@@ -198,7 +200,7 @@ wxPanel* SetupWizard::makeReceivePage()
     wxBoxSizer* vs = new wxBoxSizer(wxVERTICAL);
 
     vs->Add(makePageHeader(page,
-        _("Step 1 of 4: Receive Audio"),
+        _("Step 2 of 4: Receive Audio"),
         _("Select the audio devices used for receiving transmissions.")),
         0, static_cast<int>(wxEXPAND));
 
@@ -223,35 +225,6 @@ wxPanel* SetupWizard::makeReceivePage()
 
     vs->Add(grid, 0, static_cast<int>(wxEXPAND));
 
-    m_chImportSource = nullptr;
-    m_btnImport      = nullptr;
-    m_stImportStatus = nullptr;
-    if (!m_importSources.empty())
-    {
-        wxStaticBoxSizer* importBox = new wxStaticBoxSizer(wxVERTICAL,
-            page, _("Import From Another Program"));
-        wxStaticBox* importSB = importBox->GetStaticBox();
-
-        importBox->Add(new wxStaticText(importSB, wxID_ANY,
-            _("Copy radio audio devices, rig control and callsign/grid square settings\nfrom another program installed on this computer.")),
-            0, static_cast<int>(wxALL), 4);
-
-        wxBoxSizer* importRow = new wxBoxSizer(wxHORIZONTAL);
-        m_chImportSource = new wxChoice(importSB, wxID_ANY);
-        for (auto& source : m_importSources)
-            m_chImportSource->Append(source.appName);
-        m_chImportSource->SetSelection(0);
-        importRow->Add(m_chImportSource, 0, wxRIGHT | static_cast<int>(wxALIGN_CENTER_VERTICAL), 8);
-        m_btnImport = new wxButton(importSB, wxID_ANY, _("Import"));
-        importRow->Add(m_btnImport, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
-        importBox->Add(importRow, 0, static_cast<int>(wxALL), 4);
-
-        m_stImportStatus = new wxStaticText(importSB, wxID_ANY, wxEmptyString);
-        importBox->Add(m_stImportStatus, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 4);
-
-        vs->Add(importBox, 0, static_cast<int>(wxEXPAND) | wxTOP, 12);
-    }
-
     page->SetSizer(vs);
     return page;
 }
@@ -262,7 +235,7 @@ wxPanel* SetupWizard::makeTxPage()
     wxBoxSizer* vs = new wxBoxSizer(wxVERTICAL);
 
     vs->Add(makePageHeader(page,
-        _("Step 2 of 4: Transmit Audio"),
+        _("Step 3 of 4: Transmit Audio"),
         _("Select the audio devices used for transmitting. Skip if you\nonly want to receive.")),
         0, static_cast<int>(wxEXPAND));
 
@@ -300,7 +273,7 @@ wxPanel* SetupWizard::makeRadioPage()
     wxBoxSizer* vs = new wxBoxSizer(wxVERTICAL);
 
     vs->Add(makePageHeader(page,
-        _("Step 3 of 4: Radio Control"),
+        _("Step 1 of 4: Radio Control"),
         _("Configure PTT (Push-To-Talk) control for your radio.\nLeave all options unchecked if you do not need PTT control.")),
         0, static_cast<int>(wxEXPAND));
 
@@ -460,6 +433,35 @@ wxPanel* SetupWizard::makeRadioPage()
     // Applies to Hamlib, OmniRig and TCI.
     m_ckUseAnalogModes = new wxCheckBox(page, wxID_ANY, _("Use USB instead of DIGU"));
     vs->Add(m_ckUseAnalogModes, 0, static_cast<int>(wxALL), 4);
+
+    m_chImportSource = nullptr;
+    m_btnImport      = nullptr;
+    m_stImportStatus = nullptr;
+    if (!m_importSources.empty())
+    {
+        wxStaticBoxSizer* importBox = new wxStaticBoxSizer(wxVERTICAL,
+            page, _("Import From Another Program"));
+        wxStaticBox* importSB = importBox->GetStaticBox();
+
+        importBox->Add(new wxStaticText(importSB, wxID_ANY,
+            _("Copy radio audio devices, rig control and callsign/grid square settings\nfrom another program installed on this computer.")),
+            0, static_cast<int>(wxALL), 4);
+
+        wxBoxSizer* importRow = new wxBoxSizer(wxHORIZONTAL);
+        m_chImportSource = new wxChoice(importSB, wxID_ANY);
+        for (auto& source : m_importSources)
+            m_chImportSource->Append(source.appName);
+        m_chImportSource->SetSelection(0);
+        importRow->Add(m_chImportSource, 0, wxRIGHT | static_cast<int>(wxALIGN_CENTER_VERTICAL), 8);
+        m_btnImport = new wxButton(importSB, wxID_ANY, _("Import"));
+        importRow->Add(m_btnImport, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
+        importBox->Add(importRow, 0, static_cast<int>(wxALL), 4);
+
+        m_stImportStatus = new wxStaticText(importSB, wxID_ANY, wxEmptyString);
+        importBox->Add(m_stImportStatus, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 4);
+
+        vs->Add(importBox, 0, static_cast<int>(wxEXPAND) | wxTOP, 12);
+    }
 
     page->SetSizer(vs);
     return page;
@@ -1076,10 +1078,10 @@ void SetupWizard::loadConfig()
     auto audioEngine = AudioEngineFactory::GetAudioEngine();
     audioEngine->start();
 
-    // Page 0: Receive Audio
+    // Receive Audio page
     setAudioComboDevice(m_cbRadioIn, cfg.audioConfiguration.soundCard1In.deviceName);
 
-    // Page 1: Transmit Audio
+    // Transmit Audio page
     // Mapping: 1-card (receive-only): SC1Out = speakers, SC2* = "none"
     //          2-card (RX+TX):        SC1Out = radio TX, SC2Out = speakers
     wxString sc2in  = cfg.audioConfiguration.soundCard2In.deviceName;
@@ -1120,7 +1122,7 @@ void SetupWizard::loadConfig()
         autoSelectRadioDevices(audioEngine.get());
     }
 
-    // Page 2: Radio Control — Hamlib
+    // Radio Control page: Hamlib
     m_ckHamlib->SetValue(cfg.rigControlConfiguration.hamlibUseForPTT);
     m_cbRigName->SetSelection(wxGetApp().m_intHamlibRig);
     m_cbSerialPort->SetValue(cfg.rigControlConfiguration.hamlibSerialPort);
@@ -1157,7 +1159,7 @@ void SetupWizard::loadConfig()
     }
     m_ckUseAnalogModes->SetValue(cfg.rigControlConfiguration.hamlibUseAnalogModes);
 
-    // Page 3: Reporting
+    // Reporting page
     m_ckReportingEnable->SetValue(cfg.reportingConfiguration.reportingEnabled);
     m_txtCallsign->SetValue(cfg.reportingConfiguration.reportingCallsign);
     m_txtGridSquare->SetValue(cfg.reportingConfiguration.reportingGridSquare);
@@ -1214,7 +1216,7 @@ void SetupWizard::saveConfig()
         if (r > 0) cfg.audioConfiguration.soundCard2Out.sampleRate = r;
     }
 
-    // Page 2: Radio Control — Hamlib
+    // Radio Control page: Hamlib
     cfg.rigControlConfiguration.hamlibUseForPTT  = m_ckHamlib->GetValue();
     wxGetApp().m_intHamlibRig = m_cbRigName->GetCurrentSelection();
     cfg.rigControlConfiguration.hamlibRigName =
@@ -1271,7 +1273,7 @@ void SetupWizard::saveConfig()
     }
     cfg.rigControlConfiguration.hamlibUseAnalogModes = m_ckUseAnalogModes->GetValue();
 
-    // Page 3: Reporting
+    // Reporting page
     bool reportingOn = m_ckReportingEnable->GetValue();
     cfg.reportingConfiguration.reportingEnabled      = reportingOn;
     // (Likewise a callsign FreeDV Reporter's server would refuse: with

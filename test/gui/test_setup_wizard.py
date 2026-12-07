@@ -84,15 +84,23 @@ def label(app, name):
     return app.get(name)["label"].replace("&", "")
 
 
+# The Setup Wizard's pages, in order. (Radio Control comes first, as the audio
+# pages offer the TCI sound device once TCI's checked there.)
+RADIO_PAGE = 0
+RECEIVE_PAGE = 1
+TRANSMIT_PAGE = 2
+REPORTING_PAGE = 3
+
+
 def check_wizard_page(app, page):
     check_equal(app.get("wizard.book")["value"], page, "Setup Wizard page")
-    check_equal(app.get("wizard.btnPrev")["enabled"], page > 0, "Previous button enabled")
-    check_equal(app.get("wizard.btnNext")["shown"], page < 3, "Next button shown")
-    check_equal(app.get("wizard.btnFinish")["shown"], page == 3, "Finish button shown")
+    check_equal(app.get("wizard.btnPrev")["enabled"], page > RADIO_PAGE, "Previous button enabled")
+    check_equal(app.get("wizard.btnNext")["shown"], page < REPORTING_PAGE, "Next button shown")
+    check_equal(app.get("wizard.btnFinish")["shown"], page == REPORTING_PAGE, "Finish button shown")
 
 
 def go_to_page(app, page):
-    """Moves to the given page (0-3) of the Setup Wizard."""
+    """Moves to the given page (one of the *_PAGE above) of the Setup Wizard."""
     current = app.get("wizard.book")["value"]
     while current != page:
         app.click("wizard.btnNext" if current < page else "wizard.btnPrev")
@@ -101,7 +109,7 @@ def go_to_page(app, page):
 
 
 def finish_wizard(app):
-    go_to_page(app, 3)
+    go_to_page(app, REPORTING_PAGE)
     app.click("wizard.btnFinish")
     app.wait_for_window_closed("wizard")
 
@@ -109,7 +117,7 @@ def finish_wizard(app):
 def reopen_wizard(app):
     app.menu("Settings/Setup Wizard...")
     app.wait_for_window("wizard")
-    check_wizard_page(app, 0)
+    check_wizard_page(app, RADIO_PAGE)
 
 
 def quit_and_check_log(app):
@@ -134,15 +142,21 @@ def run_setup_wizard(app):
     check_equal(wizard["label"], "FreeDV Setup Wizard", "Setup Wizard title")
     check(wizard["modal"], "Setup Wizard is not modal")
 
-    # Step 1: Receive Audio
-    check_wizard_page(app, 0)
+    # Step 1: Radio Control. No radio is attached, so leave it all off.
+    check_wizard_page(app, RADIO_PAGE)
+    check_values(app, {"ckHamlib": False, "ckSerialPTT": False})
+    check_enabled(app, HAMLIB_CONTROLS + SERIAL_PTT_CONTROLS, False)
+    app.click("wizard.btnNext")
+
+    # Step 2: Receive Audio
+    check_wizard_page(app, RECEIVE_PAGE)
     app.set_value("wizard.cbRadioIn", data=RADIO_RX_IN)
     app.set_value("wizard.cbSpeakerOut", data=SPEAKER)
     app.click("wizard.btnNext")
 
-    # Step 2: Transmit Audio. Nothing's configured yet, so the wizard should
+    # Step 3: Transmit Audio. Nothing's configured yet, so the wizard should
     # assume receive only until told otherwise.
-    check_wizard_page(app, 1)
+    check_wizard_page(app, TRANSMIT_PAGE)
     check_values(app, {"ckReceiveOnly": True})
     check_enabled(app, ["cbMicIn", "cbRadioOut"], False)
     app.set_value("wizard.ckReceiveOnly", False)
@@ -151,27 +165,22 @@ def run_setup_wizard(app):
     app.set_value("wizard.cbRadioOut", data=RADIO_TX)
     app.click("wizard.btnNext")
 
-    # Step 3: Radio Control. No radio is attached, so leave it all off.
-    check_wizard_page(app, 2)
-    check_values(app, {"ckHamlib": False, "ckSerialPTT": False})
-    check_enabled(app, HAMLIB_CONTROLS + SERIAL_PTT_CONTROLS, False)
-    app.click("wizard.btnNext")
-
     # Step 4: Reporting. Left off so that the test doesn't appear on
     # FreeDV Reporter or PSK Reporter.
-    check_wizard_page(app, 3)
+    check_wizard_page(app, REPORTING_PAGE)
     check_values(app, {"ckReportingEnable": False})
     check_enabled(app, ["txtCallsign", "txtGridSquare"], False)
 
     # Going back shouldn't lose anything.
     app.click("wizard.btnPrev")
-    check_wizard_page(app, 2)
-    app.click("wizard.btnPrev")
-    check_wizard_page(app, 1)
+    check_wizard_page(app, TRANSMIT_PAGE)
     check_equal(app.get("wizard.cbMicIn")["data"], MICROPHONE_IN, "Microphone")
+    app.click("wizard.btnPrev")
+    check_wizard_page(app, RECEIVE_PAGE)
+    check_equal(app.get("wizard.cbRadioIn")["data"], RADIO_RX_IN, "Radio input")
     app.click("wizard.btnNext")
     app.click("wizard.btnNext")
-    check_wizard_page(app, 3)
+    check_wizard_page(app, REPORTING_PAGE)
 
     app.click("wizard.btnFinish")
     app.wait_for_window_closed("wizard")
@@ -292,9 +301,10 @@ def test_receive_only():
             if any(item.get("data") == default_output() for item in speaker["items"]):
                 check_equal(speaker["data"], default_output(), "Suggested speaker")
 
+            go_to_page(app, RECEIVE_PAGE)
             app.set_value("wizard.cbRadioIn", data=RADIO_RX_IN)
             app.set_value("wizard.cbSpeakerOut", data=SPEAKER)
-            go_to_page(app, 1)
+            go_to_page(app, TRANSMIT_PAGE)
             check_values(app, {"ckReceiveOnly": True})
             check_enabled(app, ["cbMicIn", "cbRadioOut"], False)
             finish_wizard(app)
@@ -316,7 +326,7 @@ def test_receive_only():
 
             # Unchecking and rechecking Receive Only shouldn't leave transmit
             # devices behind.
-            go_to_page(app, 1)
+            go_to_page(app, TRANSMIT_PAGE)
             app.set_value("wizard.ckReceiveOnly", False)
             check_enabled(app, ["cbMicIn", "cbRadioOut"], True)
             app.set_value("wizard.cbRadioOut", data=RADIO_RX)
@@ -327,6 +337,7 @@ def test_receive_only():
 
             # Finishing with "none" chosen for the devices saves no rates.
             reopen_wizard(app)
+            go_to_page(app, RECEIVE_PAGE)
             app.set_value("wizard.cbRadioIn", data="none")
             app.set_value("wizard.cbSpeakerOut", data="none")
             finish_wizard(app)
@@ -350,10 +361,10 @@ def test_odd_starting_points():
         return settings
 
     def choose_everything_and_finish(app):
-        go_to_page(app, 0)
+        go_to_page(app, RECEIVE_PAGE)
         app.set_value("wizard.cbRadioIn", data=RADIO_RX_IN)
         app.set_value("wizard.cbSpeakerOut", data=SPEAKER)
-        go_to_page(app, 1)
+        go_to_page(app, TRANSMIT_PAGE)
         app.set_value("wizard.ckReceiveOnly", False)
         app.set_value("wizard.cbMicIn", data=MICROPHONE_IN)
         app.set_value("wizard.cbRadioOut", data=RADIO_TX)
@@ -367,7 +378,7 @@ def test_odd_starting_points():
         with freedvtest.start(settings=audio(gone + ".monitor", gone, gone + "2.monitor", gone + "2")) as app:
             app.wait_for_window("main")
             reopen_wizard(app)
-            go_to_page(app, 1)
+            go_to_page(app, TRANSMIT_PAGE)
             check_values(app, {"ckReceiveOnly": False})
             finish_wizard(app)
             check_equal(app.message_boxes(), [], "Messages displayed")
@@ -384,7 +395,7 @@ def test_odd_starting_points():
             if any(item.get("data") == default_output() for item in speaker["items"]):
                 check_equal(speaker["data"], default_output(), "Suggested speaker")
             check_equal(app.get("wizard.cbRadioIn")["data"], RADIO_RX_IN, "Radio input")
-            go_to_page(app, 1)
+            go_to_page(app, TRANSMIT_PAGE)
             check_values(app, {"ckReceiveOnly": True})
             choose_everything_and_finish(app)
             quit_and_check_log(app)
@@ -394,7 +405,7 @@ def test_odd_starting_points():
             app.wait_for_window("main")
             reopen_wizard(app)
             check_equal(app.get("wizard.cbSpeakerOut")["data"], SPEAKER, "Speaker")
-            go_to_page(app, 1)
+            go_to_page(app, TRANSMIT_PAGE)
             check_values(app, {"ckReceiveOnly": False})
             check_equal(app.get("wizard.cbRadioOut")["data"], RADIO_TX, "Radio output")
             choose_everything_and_finish(app)
@@ -406,7 +417,7 @@ def test_odd_starting_points():
             app.wait_for_window("main")
             reopen_wizard(app)
             check_equal(app.get("wizard.cbRadioOut")["data"], "none", "Radio output")
-            go_to_page(app, 1)
+            go_to_page(app, TRANSMIT_PAGE)
             check_values(app, {"ckReceiveOnly": False})
             choose_everything_and_finish(app)
             start_and_stop_modem(app)
@@ -416,7 +427,7 @@ def test_odd_starting_points():
         with freedvtest.start(settings=audio(RADIO_RX_IN, "", MICROPHONE_IN, SPEAKER)) as app:
             app.wait_for_window("main")
             reopen_wizard(app)
-            go_to_page(app, 1)
+            go_to_page(app, TRANSMIT_PAGE)
             check_values(app, {"ckReceiveOnly": False})
             choose_everything_and_finish(app)
             quit_and_check_log(app)
@@ -425,7 +436,7 @@ def test_odd_starting_points():
         with freedvtest.start(settings=audio(RADIO_RX_IN, RADIO_TX, MICROPHONE_IN, SPEAKER)) as app:
             app.wait_for_window("main")
             reopen_wizard(app)
-            go_to_page(app, 1)
+            go_to_page(app, TRANSMIT_PAGE)
             app.set_value("wizard.cbRadioOut", data=RADIO_TX)
             devices.remove(RADIO_TX)
             finish_wizard(app)
@@ -446,16 +457,17 @@ def test_cancel():
     }
 
     def change_everything(app):
+        go_to_page(app, RADIO_PAGE)
+        app.set_value("wizard.ckSerialPTT", True)
+        app.set_value("wizard.cbCtlDevicePath", "/dev/ttyFreeDVTest0")
+        go_to_page(app, RECEIVE_PAGE)
         app.set_value("wizard.cbRadioIn", data=RADIO_RX_IN)
         app.set_value("wizard.cbSpeakerOut", data=SPEAKER)
-        go_to_page(app, 1)
+        go_to_page(app, TRANSMIT_PAGE)
         app.set_value("wizard.ckReceiveOnly", False)
         app.set_value("wizard.cbMicIn", data=MICROPHONE_IN)
         app.set_value("wizard.cbRadioOut", data=RADIO_TX)
-        go_to_page(app, 2)
-        app.set_value("wizard.ckSerialPTT", True)
-        app.set_value("wizard.cbCtlDevicePath", "/dev/ttyFreeDVTest0")
-        go_to_page(app, 3)
+        go_to_page(app, REPORTING_PAGE)
         app.set_value("wizard.ckReportingEnable", True)
         app.set_value("wizard.txtCallsign", "ZZ0ZZZ")
         app.set_value("wizard.txtGridSquare", "AA00")
@@ -516,8 +528,9 @@ def test_auto_select():
             check_equal(app.get("wizard.cbRadioOut")["data"], codec_out, "Radio output")
             check_values(app, {"ckReceiveOnly": False})
 
+            go_to_page(app, RECEIVE_PAGE)
             app.set_value("wizard.cbSpeakerOut", data=SPEAKER)
-            go_to_page(app, 1)
+            go_to_page(app, TRANSMIT_PAGE)
             app.set_value("wizard.cbMicIn", data=VirtualAudioDevices.input_name(SPEAKER))
             finish_wizard(app)
             check_audio_config(app, {
@@ -529,6 +542,7 @@ def test_auto_select():
 
             # Once a radio's been chosen, that choice is left alone.
             reopen_wizard(app)
+            go_to_page(app, RECEIVE_PAGE)
             app.set_value("wizard.cbRadioIn", data=VirtualAudioDevices.input_name(SPEAKER))
             finish_wizard(app)
             reopen_wizard(app)
@@ -589,7 +603,7 @@ def test_auto_select():
             check_equal(app.get("wizard.cbRadioIn")["data"], codec_in,
                         "Radio input found for a setup with none")
             check_equal(app.get("wizard.cbRadioOut")["data"], codec_out, "Radio output found with it")
-            go_to_page(app, 1)
+            go_to_page(app, TRANSMIT_PAGE)
             check_values(app, {"ckReceiveOnly": False})
             app.click("wizard.btnCancel")
             app.wait_for_window_closed("wizard")
@@ -609,7 +623,7 @@ def test_radio_control():
     """The Radio Control page: CAT control via Hamlib and serial port PTT."""
     with freedvtest.start() as app:
         app.wait_for_window("wizard")
-        go_to_page(app, 2)
+        go_to_page(app, RADIO_PAGE)
         rig = find_rig(app, "Icom IC-7300")
         other_rig = find_rig(app, "Yaesu FT-991")
 
@@ -732,7 +746,7 @@ def test_radio_control():
 
         reopen_wizard(app)
         check_values(app, hamlib_values)
-        go_to_page(app, 2)
+        go_to_page(app, RADIO_PAGE)
         check_enabled(app, HAMLIB_CONTROLS + ["cbPttSerialPort", "ckUseAnalogModes"], True)
 
         # The default serial rate is saved as no rate at all.
@@ -744,7 +758,7 @@ def test_radio_control():
         # Now serial port PTT instead, with a serial rate typed in that isn't
         # one: it's saved as Hamlib's own rather than as some other number.
         reopen_wizard(app)
-        go_to_page(app, 2)
+        go_to_page(app, RADIO_PAGE)
         check_values(app, {"cbSerialRate": "default", "cbPttMethod": "CAT"})
         app.set_value("wizard.cbSerialRate", "fast")
         app.set_value("wizard.ckSerialPTT", True)
@@ -777,7 +791,7 @@ def test_radio_control():
         reopen_wizard(app)
         check_values(app, serial_values)
 
-        go_to_page(app, 2)
+        go_to_page(app, RADIO_PAGE)
         # Turning either way of keying the radio off disables its controls again.
         app.set_value("wizard.ckHamlib", True)
         check_values(app, {"ckHamlib": True, "ckSerialPTT": False})
@@ -800,7 +814,7 @@ def test_tci():
     """The Radio Control page's TCI section."""
     with freedvtest.start() as app:
         app.wait_for_window("wizard")
-        go_to_page(app, 2)
+        go_to_page(app, RADIO_PAGE)
 
         # The defaults, unusable until TCI's chosen.
         check_values(app, {"ckTci": False, "txtTciHost": "localhost", "txtTciPort": "40001", "cbTciTrx": "1"})
@@ -834,7 +848,7 @@ def test_tci():
 
         # A host or port that isn't one leaves the setting as it was.
         reopen_wizard(app)
-        go_to_page(app, 2)
+        go_to_page(app, RADIO_PAGE)
         check_values(app, dict(tci_values, txtTciHost="sdr.example"))
         check_enabled(app, TCI_CONTROLS, True)
         app.set_value("wizard.txtTciHost", "")
@@ -844,7 +858,7 @@ def test_tci():
 
         # Turning it off again.
         reopen_wizard(app)
-        go_to_page(app, 2)
+        go_to_page(app, RADIO_PAGE)
         app.set_value("wizard.ckTci", False)
         check_enabled(app, TCI_CONTROLS, False)
         finish_wizard(app)
@@ -864,8 +878,8 @@ def test_tci_audio():
 
     with freedvtest.start() as app:
         app.wait_for_window("wizard")
+        check_wizard_page(app, RADIO_PAGE)
         check_equal(tci_listed(app), [False] * 4, "TCI sound device listed without TCI")
-        go_to_page(app, 2)
         app.set_value("wizard.ckTci", True)
         check_equal(tci_listed(app), [True] * 4, "TCI sound device listed with TCI checked")
         app.set_value("wizard.ckHamlib", True)
@@ -878,12 +892,12 @@ def test_tci_audio():
         reopen_wizard(app)
         check_equal(tci_listed(app), [False] * 4, "TCI sound device listed after Cancel")
 
-        # Chosen as the radio's audio, going back to the audio pages.
-        go_to_page(app, 2)
+        # Chosen as the radio's audio on the audio pages, which come after
+        # the Radio Control page.
         app.set_value("wizard.ckTci", True)
-        go_to_page(app, 0)
+        go_to_page(app, RECEIVE_PAGE)
         app.set_value("wizard.cbRadioIn", data="TCI")
-        go_to_page(app, 1)
+        go_to_page(app, TRANSMIT_PAGE)
         app.set_value("wizard.ckReceiveOnly", False)
         app.set_value("wizard.cbRadioOut", data="TCI")
         finish_wizard(app)
@@ -905,16 +919,16 @@ def test_hamlib_start():
     with VirtualAudioDevices(RADIO_RX, RADIO_TX, MICROPHONE, SPEAKER):
         with freedvtest.start() as app:
             app.wait_for_window("wizard")
-            app.set_value("wizard.cbRadioIn", data=RADIO_RX_IN)
-            app.set_value("wizard.cbSpeakerOut", data=SPEAKER)
-            go_to_page(app, 1)
-            app.set_value("wizard.ckReceiveOnly", False)
-            app.set_value("wizard.cbMicIn", data=MICROPHONE_IN)
-            app.set_value("wizard.cbRadioOut", data=RADIO_TX)
-            go_to_page(app, 2)
             app.set_value("wizard.ckHamlib", True)
             app.set_value("wizard.cbRigName", find_rig(app, "Hamlib Dummy"))
             app.set_value("wizard.cbPttMethod", "CAT")
+            go_to_page(app, RECEIVE_PAGE)
+            app.set_value("wizard.cbRadioIn", data=RADIO_RX_IN)
+            app.set_value("wizard.cbSpeakerOut", data=SPEAKER)
+            go_to_page(app, TRANSMIT_PAGE)
+            app.set_value("wizard.ckReceiveOnly", False)
+            app.set_value("wizard.cbMicIn", data=MICROPHONE_IN)
+            app.set_value("wizard.cbRadioOut", data=RADIO_TX)
             finish_wizard(app)
             check_config(app, "rigControl", {"hamlibUseForPTT": True, "hamlibRigName": "Hamlib Dummy"})
 
@@ -934,10 +948,10 @@ def check_finish_refused(app):
     missing, or not one, and checks the wizard stays open on the Reporting
     page, saying why. (The caller checks what the configuration still
     has.)"""
-    go_to_page(app, 3)
+    go_to_page(app, REPORTING_PAGE)
     app.click("wizard.btnFinish")
     check(app.window_exists("wizard"), "Finish closed the Setup Wizard")
-    check_wizard_page(app, 3)
+    check_wizard_page(app, REPORTING_PAGE)
     check_equal([box["message"] for box in app.message_boxes(clear=True)], [REPORTING_NEEDS],
                 "Messages displayed by Finish")
 
@@ -946,7 +960,7 @@ def test_reporting():
     """The Reporting page. FreeDV isn't started, so nothing is reported."""
     with freedvtest.start() as app:
         app.wait_for_window("wizard")
-        go_to_page(app, 3)
+        go_to_page(app, REPORTING_PAGE)
         check_values(app, {"ckReportingEnable": False, "txtCallsign": "", "txtGridSquare": ""})
         check_enabled(app, ["txtCallsign", "txtGridSquare"], False)
 
@@ -990,7 +1004,7 @@ def test_reporting():
         # Turning reporting off keeps the callsign and grid square.
         reopen_wizard(app)
         check_values(app, {"ckReportingEnable": True, "txtCallsign": "ZZ0ZZZ", "txtGridSquare": "AA00"})
-        go_to_page(app, 3)
+        go_to_page(app, REPORTING_PAGE)
         app.set_value("wizard.ckReportingEnable", False)
         finish_wizard(app)
         check_config(app, "reporting", dict(
@@ -999,7 +1013,7 @@ def test_reporting():
         # With reporting off, neither is needed.
         reopen_wizard(app)
         check_values(app, {"ckReportingEnable": False, "txtCallsign": "ZZ0ZZZ", "txtGridSquare": "AA00"})
-        go_to_page(app, 3)
+        go_to_page(app, REPORTING_PAGE)
         app.set_value("wizard.ckReportingEnable", True)
         app.set_value("wizard.txtCallsign", "")
         app.set_value("wizard.txtGridSquare", "")
@@ -1034,7 +1048,7 @@ def test_saved_invalid_grid_square():
                                     "/Reporting/FreeDV/UseTls": False}) as app:
         app.wait_for_window("main")
         reopen_wizard(app)
-        go_to_page(app, 3)
+        go_to_page(app, REPORTING_PAGE)
         check_values(app, {"ckReportingEnable": False, "txtGridSquare": "ZZ12ZZ"})
         check_enabled(app, ["txtGridSquare"], False)
         check_grid_square_flagged(app, True)
@@ -1044,7 +1058,7 @@ def test_saved_invalid_grid_square():
 
         # With reporting on, nothing is saved.
         reopen_wizard(app)
-        go_to_page(app, 3)
+        go_to_page(app, REPORTING_PAGE)
         app.set_value("wizard.ckReportingEnable", True)
         app.set_value("wizard.txtCallsign", "AA2ZZZ")
         check_grid_square_flagged(app, True)
@@ -1072,7 +1086,7 @@ def test_invalid_grid_square():
     with freedvtest.start(settings={"/Reporting/Callsign": "AA1ZZZ", "/Reporting/GridSquare": "DM12"}) as app:
         app.wait_for_window("main")
         reopen_wizard(app)
-        go_to_page(app, 3)
+        go_to_page(app, REPORTING_PAGE)
         check_values(app, {"ckReportingEnable": False, "txtCallsign": "AA1ZZZ", "txtGridSquare": "DM12"})
         app.set_value("wizard.ckReportingEnable", True)
 
@@ -1100,7 +1114,7 @@ def test_invalid_grid_square():
             finish_wizard(app)
             check_config(app, "reporting", {"reportingGridSquare": valid})
             reopen_wizard(app)
-            go_to_page(app, 3)
+            go_to_page(app, REPORTING_PAGE)
             check_values(app, {"txtGridSquare": valid})
 
         # Space around a grid square (pasted, say) isn't part of it.
@@ -1109,7 +1123,7 @@ def test_invalid_grid_square():
         finish_wizard(app)
         check_config(app, "reporting", {"reportingGridSquare": "JO11"})
         reopen_wizard(app)
-        go_to_page(app, 3)
+        go_to_page(app, REPORTING_PAGE)
 
         # No grid square at all isn't one either. (The box isn't flagged: an
         # empty one is fine without reporting.)
@@ -1146,7 +1160,7 @@ def test_invalid_callsign():
                                     "/Reporting/FreeDV/UseTls": False}) as app:
         app.wait_for_window("main")
         reopen_wizard(app)
-        go_to_page(app, 3)
+        go_to_page(app, REPORTING_PAGE)
         check_values(app, {"ckReportingEnable": False, "txtCallsign": "AA1ZZZ"})
         app.set_value("wizard.ckReportingEnable", True)
 
@@ -1166,7 +1180,7 @@ def test_invalid_callsign():
             finish_wizard(app)
             check_config(app, "reporting", {"reportingEnabled": True, "reportingCallsign": valid})
             reopen_wizard(app)
-            go_to_page(app, 3)
+            go_to_page(app, REPORTING_PAGE)
             check_values(app, {"txtCallsign": valid})
 
         # Space around a callsign (pasted, say) isn't part of it.
@@ -1189,7 +1203,7 @@ def test_saved_invalid_callsign():
                                     "/Reporting/FreeDV/UseTls": False}) as app:
         app.wait_for_window("main")
         reopen_wizard(app)
-        go_to_page(app, 3)
+        go_to_page(app, REPORTING_PAGE)
         check_values(app, {"ckReportingEnable": False, "txtCallsign": "109HA2376"})
         check_enabled(app, ["txtCallsign"], False)
         check_callsign_flagged(app, True)
@@ -1198,7 +1212,7 @@ def test_saved_invalid_callsign():
 
         # With reporting on, nothing is saved.
         reopen_wizard(app)
-        go_to_page(app, 3)
+        go_to_page(app, REPORTING_PAGE)
         app.set_value("wizard.ckReportingEnable", True)
         check_callsign_flagged(app, True)
         check_finish_refused(app)
@@ -1361,9 +1375,9 @@ def test_import():
             check_config(app, "rigControl", {"useSerialPTT": False, "hamlibUseForPTT": False})
             check_config(app, "reporting", {"reportingEnabled": False, "reportingCallsign": ""})
 
-            go_to_page(app, 1)
+            go_to_page(app, TRANSMIT_PAGE)
             app.set_value("wizard.cbMicIn", data=VirtualAudioDevices.input_name(SPEAKER))
-            go_to_page(app, 0)
+            go_to_page(app, RECEIVE_PAGE)
             app.set_value("wizard.cbSpeakerOut", data=SPEAKER)
             finish_wizard(app)
             check_audio_config(app, {
@@ -1397,6 +1411,7 @@ def test_import_more():
             def import_wsjtx(**settings):
                 with open(app.user_config_path("WSJT-X.ini"), "w") as f:
                     f.write(wsjtx_settings(**settings))
+                go_to_page(app, RADIO_PAGE)
                 app.click("wizard.btnImport")
                 return import_status(app)
 
