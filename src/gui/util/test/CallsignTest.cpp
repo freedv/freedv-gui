@@ -3,6 +3,7 @@
 #include <wx/init.h>
 
 #include "../Callsign.h"
+#include "../CallsignEntry.h"
 #include "../../../test/UnitTestCommon.h"
 
 // Callsign::IsValid() is what FreeDV Reporter's server checks a reporting
@@ -114,6 +115,26 @@ bool theCharacterSetIsExactlyWhatItSays()
                "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/";
 }
 
+bool theValidatorTakesWhatACallsignHas()
+{
+    // What the box checks the characters typed or pasted into it against:
+    // IsValid() answers with an error message when one isn't on its include
+    // list. "/" is on the list because RADEV2 carries it.
+    auto validator = CallsignEntry::Validator();
+
+    if (!validator.IsValid("VE3/K1ABC").IsEmpty())
+    {
+        std::cout << "[the callsign box refuses \"VE3/K1ABC\"] ";
+        return false;
+    }
+    if (validator.IsValid("W1-AW!").IsEmpty())
+    {
+        std::cout << "[the callsign box accepts \"W1-AW!\"] ";
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 int main()
@@ -130,6 +151,7 @@ int main()
     executeTestCase("acceptsCallsignsAndNothingElseIgnoringSurroundingSpace", acceptsCallsignsAndNothingElseIgnoringSurroundingSpace);
     executeTestCase("keepsThePreviousCallsignWhenWhatWasTypedIsNotOne", keepsThePreviousCallsignWhenWhatWasTypedIsNotOne);
     executeTestCase("theCharacterSetIsExactlyWhatItSays", theCharacterSetIsExactlyWhatItSays);
+    executeTestCase("theValidatorTakesWhatACallsignHas", theValidatorTakesWhatACallsignHas);
 
     return testResult();
 }
