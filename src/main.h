@@ -538,6 +538,9 @@ class MainFrame : public TopFrame
         void OnDeleteConfigUI( wxUpdateUIEvent& event );
 #ifdef _USE_TIMER
         void OnTimer(wxTimerEvent &evt);
+
+        // The demodulator's tuning verdict for the spectrum and waterfall.
+        MistuneState plotMistuneState_();
 #endif
 
         int VoiceKeyerStartTx(void);
@@ -610,7 +613,6 @@ class MainFrame : public TopFrame
         const wxString DECIBEL_STR;
         const wxString CURRENT_TIME_FORMAT_STR;
         const wxString SNR_FORMAT_STR_NO_DB;
-        const wxString CALLSIGN_FORMAT_RGX;
         const wxString BITS_FMT;
         const wxString ERRS_FMT;
         const wxString BER_FMT;
@@ -837,6 +839,7 @@ class MainFrame : public TopFrame
             IReporter::Sideband sideband;
         };
 
+        void onReportingRefused_(std::string const& reason);
         void onQsyRequest_(std::string callsign, uint64_t freqHz, std::string message, IReporter::Sideband sideband);
         void onQsyRequestUIThread_(QsyRequestArgs* args);
         

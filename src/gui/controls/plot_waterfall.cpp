@@ -532,7 +532,7 @@ void PlotWaterfall::drawGraticule(wxGraphicsContext* ctx)
 
     float freq_hz_to_px = (float)m_imgWidth/(MAX_F_HZ-MIN_F_HZ);
     if (m_rxFreq != 0.0) {
-        drawTuningIndicator_(ctx, m_rxFreq, freq_hz_to_px, PLOT_BORDER + leftOffset_);
+        drawTuningIndicator_(ctx, m_rxFreq, freq_hz_to_px, dataX0);
     }
 }
 

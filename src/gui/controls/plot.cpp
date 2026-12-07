@@ -104,20 +104,13 @@ void PlotPanel::drawTuningIndicator_(wxGraphicsContext* ctx, float rxFreqHz, flo
 
     // If too high/low, draw the respective symbol next to the tuning line.
     wxString tuneSymbol;
-    wxDouble width = 0;
-    wxDouble height = 0;
-    wxDouble descent = 0;
-    wxDouble externalLeading = 0;
+    bool shiftLeft = false;
 
-    ctx->SetFont(ctx->CreateFont(GetFont(), sync_ ? GREEN_COLOR : ORANGE_COLOR));
     switch (mistuneState_)
     {
         case MistuneState::TOO_HIGH:
             tuneSymbol = ">>>";
-
-            // Make sure symbol doesn't overlap the tuning line
-            ctx->GetTextExtent(tuneSymbol, &width, &height, &descent, &externalLeading);
-            x -= 10 + width;
+            shiftLeft = true;
             break;
         case MistuneState::TOO_LOW:
             tuneSymbol = "<<<";
@@ -129,6 +122,20 @@ void PlotPanel::drawTuningIndicator_(wxGraphicsContext* ctx, float rxFreqHz, flo
 
     if (tuneSymbol != "")
     {
+        // (CreateFont allocates, so only do it when something's drawn.)
+        ctx->SetFont(ctx->CreateFont(GetFont(), sync_ ? GREEN_COLOR : ORANGE_COLOR));
+
+        if (shiftLeft)
+        {
+            // Make sure symbol doesn't overlap the tuning line
+            wxDouble width = 0;
+            wxDouble height = 0;
+            wxDouble descent = 0;
+            wxDouble externalLeading = 0;
+            ctx->GetTextExtent(tuneSymbol, &width, &height, &descent, &externalLeading);
+            x -= 10 + width;
+        }
+
         ctx->DrawText(tuneSymbol, x, 0);
     }
 

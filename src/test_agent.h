@@ -138,6 +138,7 @@ private:
     void commandListWidgets_(yyjson_val* id, yyjson_val* request);
     void commandGet_(yyjson_val* id, yyjson_val* request);
     void commandClick_(yyjson_val* id, yyjson_val* request);
+    void commandClickWithQueued_(yyjson_val* id, yyjson_val* request);
     void commandSetValue_(yyjson_val* id, yyjson_val* request);
     void commandClose_(yyjson_val* id, yyjson_val* request);
     void commandActivate_(yyjson_val* id, yyjson_val* request);

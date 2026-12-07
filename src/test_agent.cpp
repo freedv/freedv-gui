@@ -362,6 +362,10 @@ void TestAgent::handleLine_(std::string const& line)
     {
         commandClick_(id, request);
     }
+    else if (cmd == "click_with_queued")
+    {
+        commandClickWithQueued_(id, request);
+    }
     else if (cmd == "set_value")
     {
         commandSetValue_(id, request);
@@ -1163,6 +1167,76 @@ void TestAgent::commandClick_(yyjson_val* id, yyjson_val* request)
     }
 
     replyOk_(id, yyjson_mut_doc_new(nullptr));
+    Click_(window);
+}
+
+// Clicks a button with clicks on other buttons already waiting behind it, as
+// when the user clicks several in quick succession: the waiting ones are
+// delivered whenever the event loop next runs, which may be while the first
+// click is still being handled (if that yields), and may be after it has
+// closed the window they're in. Each must be one that can be clicked now.
+void TestAgent::commandClickWithQueued_(yyjson_val* id, yyjson_val* request)
+{
+    wxWindow* window = findWindow_(id, request);
+    if (window == nullptr) return;
+
+    wxString error;
+    if (!CanInteract_(window, error))
+    {
+        replyError_(id, error);
+        return;
+    }
+    if (!IsClickable_(window))
+    {
+        replyError_(id, wxString::Format("'%s' cannot be clicked", window->GetName()));
+        return;
+    }
+
+    yyjson_val* queuedNames = yyjson_obj_get(request, "queued");
+    if (!yyjson_is_arr(queuedNames) || yyjson_arr_size(queuedNames) == 0)
+    {
+        replyError_(id, "no clicks to queue given");
+        return;
+    }
+
+    std::vector<wxWindow*> queued;
+    size_t index;
+    size_t count;
+    yyjson_val* queuedName;
+    yyjson_arr_foreach(queuedNames, index, count, queuedName)
+    {
+        const char* name = yyjson_get_str(queuedName);
+        wxWindow* button = name != nullptr ? FindWindow_(wxString::FromUTF8(name)) : nullptr;
+        if (button == nullptr)
+        {
+            replyError_(id, wxString::Format("no window named '%s'", name != nullptr ? wxString::FromUTF8(name) : wxString("")));
+            return;
+        }
+        // Only plain buttons: a toggle's value would have to change when the
+        // click arrives rather than now.
+        if (wxDynamicCast(button, wxButton) == nullptr)
+        {
+            replyError_(id, wxString::Format("'%s' is not a button", button->GetName()));
+            return;
+        }
+        if (!CanInteract_(button, error))
+        {
+            replyError_(id, error);
+            return;
+        }
+        queued.push_back(button);
+    }
+
+    replyOk_(id, yyjson_mut_doc_new(nullptr));
+
+    // (A queued event goes with its window if that's deleted before it's
+    // delivered.)
+    for (auto button : queued)
+    {
+        auto event = new wxCommandEvent(wxEVT_BUTTON, button->GetId());
+        event->SetEventObject(button);
+        button->GetEventHandler()->QueueEvent(event);
+    }
     Click_(window);
 }
 

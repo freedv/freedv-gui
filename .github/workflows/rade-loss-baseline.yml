@@ -61,6 +61,8 @@ jobs:
               done
               return 1
           }
+          # (each step is its own bash, and the baseline step below needs it too)
+          declare -f retry > retry.sh
           fetch_commit() {
               git init -q "$1"
               retry git -C "$1" fetch --depth 1 "$2" "$3"
@@ -83,13 +85,7 @@ jobs:
       working-directory: ${{github.workspace}}
       run: |
           set -eux
-          retry() {
-              for attempt in 1 2 3; do
-                  "$@" && return 0
-                  [ "$attempt" -lt 3 ] && sleep $((attempt * 20))
-              done
-              return 1
-          }
+          . ./retry.sh    # retry(), saved by the fetch step above
           python3 -m venv rade-venv
           . ./rade-venv/bin/activate
           retry pip3 install torch --index-url https://download.pytorch.org/whl/cpu
@@ -107,8 +103,9 @@ jobs:
           echo "$BASELINE_OUTPUT"
           BASELINE_LOSS=$(printf '%s\n' "$BASELINE_OUTPUT" | sed -n 's/.*loss: *\([0-9][0-9.]*\).*/\1/p' | head -1)
           # Verification procedure: the round trip must come within 10% of baseline either way.
-          BOUNDS=$(awk -v b="$BASELINE_LOSS" 'BEGIN { if (b + 0 <= 0) exit 1; printf "%.4f to %.4f\n", b * 0.90, b * 1.10 }')
-          echo "Software-only baseline loss: $BASELINE_LOSS -> bounds (+/- 10%): $BOUNDS"
+          # (the awk also fails the step if the baseline didn't parse to a
+          # positive number, which is what makes the bounds worth computing)
+          awk -v b="$BASELINE_LOSS" 'BEGIN { if (b + 0 <= 0) exit 1; printf "Software-only baseline loss: %s -> bounds (+/- 10%%): %.4f to %.4f\n", b, b * 0.90, b * 1.10 }'
           echo "baseline=$BASELINE_LOSS" >> "$GITHUB_OUTPUT"
           echo "rade_c_commit=$RADE_C_COMMIT" >> "$GITHUB_OUTPUT"
           echo "radae_commit=$RADAE_COMMIT" >> "$GITHUB_OUTPUT"

@@ -121,6 +121,11 @@ void SerialPortInRigController::pollThreadEntry_()
 
 void SerialPortInRigController::pollSerialPort_()
 {
+    // A poll queued just before a disconnect still runs, after the port is
+    // gone. A closed port reads as CTS low, which would otherwise be
+    // reported as the operator releasing PTT.
+    if (serialPortHandle_ == COM_HANDLE_INVALID)
+        return;
     bool pttState = getCTS_();
     if (!suspendChanges_ && (firstPoll_ || pttState != currentPttInputState_))
     {

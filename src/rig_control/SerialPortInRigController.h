@@ -38,7 +38,15 @@ public:
     virtual int getRigResponseTimeMicroseconds() override { return 0; /* no support for output */ }
 
     void suspendChanges(bool suspend);
-    
+
+protected:
+    // What CTS reads as. (Virtual for the tests, as pseudo-terminals have no
+    // control lines.)
+    virtual bool getCTS_(void);
+
+    // Looks at CTS once, reporting a change. Runs on the controller's thread.
+    void pollSerialPort_();
+
 private:
     std::thread pollThread_;
 
@@ -56,11 +64,7 @@ private:
     virtual void onConnected_() override;
     virtual void onDisconnected_() override;
 
-    bool getCTS_(void);
-
     void pollThreadEntry_();
-
-    void pollSerialPort_();
 };
 
 #endif // SERIAL_PORT_IN_RIG_CONTROLLER_H

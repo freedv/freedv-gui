@@ -399,7 +399,8 @@ void PlotSpectrum::drawGraticuleFast(wxGraphicsContext* ctx, bool repaintDataOnl
 
     freq_hz_to_px = (float)m_rGrid.GetWidth()/(MAX_F_HZ-MIN_F_HZ);
 
-    // red rx tuning line
+    // The tuning indicator: where the modem is tuned, ">>>" or "<<<" when the
+    // signal is mistuned, and the rx frequency in red.
     if (!repaintDataOnly)
     {
         if (m_rxFreq != 0.0) {
