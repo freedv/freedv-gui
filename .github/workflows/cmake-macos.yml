@@ -213,7 +213,7 @@ jobs:
       shell: bash
       working-directory: ${{github.workspace}}
       if: ${{ matrix.sanitizer != 'WITH_RTSAN=1' }}
-      run: BUILD_TYPE=RelWithDebInfo UT_ENABLE=1 UNIV_BUILD=0 BUILD_DEPS=0 ${{matrix.sanitizer}} ./build_osx.sh 
+      run: BUILD_TYPE=RelWithDebInfo UT_ENABLE=1 UNIV_BUILD=0 BUILD_DEPS=0 ${{matrix.sanitizer}} ./build_osx.sh
 
     # Need LLVM Clang to run RTSan
     - name: Build freedv-gui
