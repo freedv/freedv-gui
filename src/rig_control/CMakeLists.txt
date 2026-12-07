@@ -1,27 +1,38 @@
-add_library(fdv_rig_control STATIC
-    HamlibRigController.cpp
-    SerialPortRigController.cpp
-    SerialPortInRigController.cpp
-    SerialPortOutRigController.cpp
-    tci/TciRigController.cpp
+# The connection to a TCI server, shared by TCI rig control and TCI audio
+# (in fdv_audio).
+add_library(fdv_tci STATIC
     tci/TciSession.cpp
+    tci/TciStream.cpp
     tci/TciWebSocket.cpp
 )
 
-target_include_directories(fdv_rig_control PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
+target_include_directories(fdv_tci PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
 
-# websocketpp (header only, for TCI) comes with freedv-backend. Its copy in
+# websocketpp (header only) comes with freedv-backend. Its copy in
 # src/3rdparty is the one to use (as freedv-backend itself does), so it has to
 # come before fdv_util's include folder, which has another.
-target_include_directories(fdv_rig_control BEFORE PRIVATE ${freedv_backend_SOURCE_DIR}/src/3rdparty)
+target_include_directories(fdv_tci BEFORE PRIVATE ${freedv_backend_SOURCE_DIR}/src/3rdparty)
 
 # On Windows, websocketpp pulls in <windows.h> (and with it WinCrypt) before
 # TcpConnectionHandler.h includes LibreSSL, whose headers then undefine
 # WinCrypt's clashing names with a #warning that -Werror turns into an error.
 # Nothing here uses WinCrypt, so that's as wanted.
 if(WIN32)
-    target_compile_definitions(fdv_rig_control PRIVATE LIBRESSL_DISABLE_OVERRIDE_WINCRYPT_DEFINES_WARNING)
+    target_compile_definitions(fdv_tci PRIVATE LIBRESSL_DISABLE_OVERRIDE_WINCRYPT_DEFINES_WARNING)
 endif(WIN32)
+
+target_link_libraries(fdv_tci PUBLIC fdv_util)
+target_compile_options(fdv_tci PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
+
+add_library(fdv_rig_control STATIC
+    HamlibRigController.cpp
+    SerialPortRigController.cpp
+    SerialPortInRigController.cpp
+    SerialPortOutRigController.cpp
+    tci/TciRigController.cpp
+)
+
+target_include_directories(fdv_rig_control PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
 
 if(HAMLIB_ADD_DEPENDENCY)
 add_dependencies(fdv_rig_control hamlib)
@@ -33,7 +44,7 @@ add_subdirectory(omnirig)
 target_link_libraries(fdv_rig_control PUBLIC fdv_rig_control_omnirig)
 endif(WIN32)
 
-target_link_libraries(fdv_rig_control PUBLIC fdv_util)
+target_link_libraries(fdv_rig_control PUBLIC fdv_util fdv_tci)
 target_compile_options(fdv_rig_control PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
 
 if(UNITTEST)
@@ -54,5 +65,10 @@ if(NOT WIN32)
     DefineFreeDVUnitTest(rig_control TciRigControllerTest fdv_rig_control)
     target_include_directories(TciRigControllerTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
     target_include_directories(TciRigControllerTest BEFORE PRIVATE ${freedv_backend_SOURCE_DIR}/src/3rdparty)
+
+    DefineFreeDVUnitTest(rig_control TciAudioTest fdv_audio fdv_rig_control ${FREEDV_LINK_LIBS})
+    FreeDVUnitTestUsesWxWidgets(TciAudioTest)
+    target_include_directories(TciAudioTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
+    target_include_directories(TciAudioTest BEFORE PRIVATE ${freedv_backend_SOURCE_DIR}/src/3rdparty)
 endif(NOT WIN32)
 endif(UNITTEST)

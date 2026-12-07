@@ -21,6 +21,7 @@
 //=========================================================================
 
 #include "AudioEngineFactory.h"
+#include "TciAudioEngine.h"
 #if defined(AUDIO_ENGINE_NATIVE_ENABLE)
 #if defined(__linux)
 #include "PulseAudioEngine.h"
@@ -43,7 +44,7 @@ std::shared_ptr<IAudioEngine> AudioEngineFactory::GetAudioEngine()
     // the session up -- whereas checking a shared pointer and then building
     // it lets both build one: the loser is freed while something is still
     // using it, and the sound server is left with two engines' connections.
-    static std::shared_ptr<IAudioEngine> systemEngine = []() {
+    static std::shared_ptr<IAudioEngine> systemEngine = []() -> std::shared_ptr<IAudioEngine> {
 #if defined(AUDIO_ENGINE_NATIVE_ENABLE)
 #if defined(__linux)
         return std::shared_ptr<IAudioEngine>(new PulseAudioEngine());
@@ -57,5 +58,7 @@ std::shared_ptr<IAudioEngine> AudioEngineFactory::GetAudioEngine()
 #endif // defined(AUDIO_ENGINE_NATIVE_ENABLE)
     }();
 
-    return systemEngine;
+    // With TCI audio added to the system's devices.
+    static std::shared_ptr<IAudioEngine> engine = std::make_shared<TciAudioEngine>(systemEngine);
+    return engine;
 }

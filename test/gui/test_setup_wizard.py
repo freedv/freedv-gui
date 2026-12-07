@@ -853,6 +853,52 @@ def test_tci():
         quit_and_check_log(app)
 
 
+def test_tci_audio():
+    """The TCI sound device, offered on the audio pages while TCI is checked
+    on the Radio Control page."""
+    lists = ["cbRadioIn", "cbSpeakerOut", "cbMicIn", "cbRadioOut"]
+
+    def tci_listed(app):
+        return [any(item.get("data") == "TCI" for item in app.get("wizard." + control)["items"])
+                for control in lists]
+
+    with freedvtest.start() as app:
+        app.wait_for_window("wizard")
+        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed without TCI")
+        go_to_page(app, 2)
+        app.set_value("wizard.ckTci", True)
+        check_equal(tci_listed(app), [True] * 4, "TCI sound device listed with TCI checked")
+        app.set_value("wizard.ckHamlib", True)
+        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed with Hamlib instead")
+        app.set_value("wizard.ckTci", True)
+
+        # Nothing's kept on Cancel.
+        app.click("wizard.btnCancel")
+        app.wait_for_window_closed("wizard")
+        reopen_wizard(app)
+        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed after Cancel")
+
+        # Chosen as the radio's audio, going back to the audio pages.
+        go_to_page(app, 2)
+        app.set_value("wizard.ckTci", True)
+        go_to_page(app, 0)
+        app.set_value("wizard.cbRadioIn", data="TCI")
+        go_to_page(app, 1)
+        app.set_value("wizard.ckReceiveOnly", False)
+        app.set_value("wizard.cbRadioOut", data="TCI")
+        finish_wizard(app)
+        check_config(app, "rigControl", {"useTci": True})
+        check_audio_config(app, {"soundCard1In": "TCI", "soundCard1Out": "TCI"})
+
+        reopen_wizard(app)
+        check_equal(tci_listed(app), [True] * 4, "TCI sound device listed with TCI saved")
+        check_equal(app.get("wizard.cbRadioIn")["data"], "TCI", "Radio input")
+        app.click("wizard.btnCancel")
+        app.wait_for_window_closed("wizard")
+
+        quit_and_check_log(app)
+
+
 def test_hamlib_start():
     """FreeDV can control a radio that was set up in the wizard. Hamlib's
     "Dummy" rig stands in for the radio."""
@@ -1516,6 +1562,7 @@ SCENARIOS = {
     "auto_select": test_auto_select,
     "radio_control": test_radio_control,
     "tci": test_tci,
+    "tci_audio": test_tci_audio,
     "hamlib_start": test_hamlib_start,
     "reporting": test_reporting,
     "invalid_grid_square": test_invalid_grid_square,

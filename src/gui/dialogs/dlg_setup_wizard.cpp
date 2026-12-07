@@ -30,6 +30,7 @@
 
 #include "audio/AudioEngineFactory.h"
 #include "audio/IAudioDevice.h"
+#include "audio/TciAudioEngine.h"
 #include "rig_control/HamlibRigController.h"
 #include "../util/CallsignEntry.h"
 #include "../util/GridSquareEntry.h"
@@ -63,6 +64,7 @@ SetupWizard::SetupWizard(wxWindow* parent)
                wxDefaultPosition, wxDefaultSize,
                wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
     , m_currentPage(0)
+    , m_tciAudioListed(wxGetApp().appConfiguration.rigControlConfiguration.useTci)
 {
     WXWIDGETS_SET_LAYOUT_DIRECTION;
     
@@ -160,6 +162,9 @@ SetupWizard::SetupWizard(wxWindow* parent)
     m_ckHamlib->Bind(wxEVT_CHECKBOX,    &SetupWizard::OnHamlibChanged,    this);
     m_ckSerialPTT->Bind(wxEVT_CHECKBOX, &SetupWizard::OnSerialPTTChanged, this);
     m_ckTci->Bind(wxEVT_CHECKBOX,       &SetupWizard::OnTciChanged,       this);
+    m_txtTciHost->Bind(wxEVT_TEXT,      [this](wxCommandEvent&) { updateTciAudioDevices(); });
+    m_txtTciPort->Bind(wxEVT_TEXT,      [this](wxCommandEvent&) { updateTciAudioDevices(); });
+    m_cbTciTrx->Bind(wxEVT_COMBOBOX,    [this](wxCommandEvent&) { updateTciAudioDevices(); });
     m_cbRigName->Bind(wxEVT_COMBOBOX,   &SetupWizard::OnRigNameChanged,   this);
     // Whether the PTT serial device applies depends on the PTT method.
     m_cbPttMethod->Bind(wxEVT_COMBOBOX, [this](wxCommandEvent&) { updateRadioState(); });
@@ -173,6 +178,14 @@ SetupWizard::SetupWizard(wxWindow* parent)
 #endif
 
     m_ckReportingEnable->Bind(wxEVT_CHECKBOX, &SetupWizard::OnReportingEnableChanged, this);
+}
+
+SetupWizard::~SetupWizard()
+{
+    // The TCI sound device goes back to the server FreeDV uses: the one set
+    // up here after Finish, otherwise the one it had.
+    auto& rigConfig = wxGetApp().appConfiguration.rigControlConfiguration;
+    TciAudioEngine::SetServer(rigConfig.useTci, (const char*)rigConfig.tciHost.get().ToUTF8(), (int)rigConfig.tciPort.get(), (int)rigConfig.tciTrx.get());
 }
 
 // --------------------------------------------------------------------------
@@ -1355,6 +1368,60 @@ void SetupWizard::updateRadioState()
     m_stTciTrx->Enable(tci);
     m_cbTciTrx->Enable(tci);
     m_ckUseAnalogModes->Enable(hl || omni || tci);
+
+    updateTciAudioDevices();
+}
+
+// The TCI sound device (see TciAudioEngine) is offered on the audio pages
+// while TCI is ticked, as the audio of the server set up here. (A host or
+// port that isn't one leaves the saved one, as Finish does.)
+void SetupWizard::updateTciAudioDevices()
+{
+    auto& rigConfig = wxGetApp().appConfiguration.rigControlConfiguration;
+
+    wxString host = m_txtTciHost->GetValue();
+    host.Trim(true).Trim(false);
+    if (host.IsEmpty())
+    {
+        host = rigConfig.tciHost.get();
+    }
+
+    long long number = 0;
+    int port = (int)rigConfig.tciPort.get();
+    if (m_txtTciPort->GetValue().Strip(wxString::both).ToLongLong(&number) && number >= 1 && number <= 65535)
+    {
+        port = (int)number;
+    }
+
+    int trx = m_cbTciTrx->GetCurrentSelection();
+    if (trx < 0)
+    {
+        trx = (int)rigConfig.tciTrx.get();
+    }
+
+    bool useTci = m_ckTci->GetValue();
+    TciAudioEngine::SetServer(useTci, (const char*)host.ToUTF8(), port, trx);
+
+    if (useTci != m_tciAudioListed)
+    {
+        // Listed again, keeping the devices chosen where they're still there.
+        m_tciAudioListed = useTci;
+        struct { wxComboBox* combo; IAudioEngine::AudioDirection direction; } lists[] = {
+            { m_cbRadioIn,    IAudioEngine::AUDIO_ENGINE_IN },
+            { m_cbSpeakerOut, IAudioEngine::AUDIO_ENGINE_OUT },
+            { m_cbMicIn,      IAudioEngine::AUDIO_ENGINE_IN },
+            { m_cbRadioOut,   IAudioEngine::AUDIO_ENGINE_OUT },
+        };
+        for (auto& list : lists)
+        {
+            wxString selected = getAudioComboDevice(list.combo);
+            populateAudioCombo(list.combo, list.direction);
+            if (!selected.IsEmpty())
+            {
+                setAudioComboDevice(list.combo, selected);
+            }
+        }
+    }
 }
 
 void SetupWizard::updateReportingState()

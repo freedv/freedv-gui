@@ -33,10 +33,13 @@ add_library(fdv_audio STATIC
     AudioEngineFactory.cpp
     IAudioDevice.cpp
     IAudioEngine.cpp
+    TciAudioDevice.cpp
+    TciAudioEngine.cpp
     ${AUDIO_ENGINE_LIBRARY_SPECIFIC_FILES}
 )
 
-target_link_libraries(fdv_audio PUBLIC fdv_util)
+# fdv_tci (the connection to a TCI server) is defined with rig control.
+target_link_libraries(fdv_audio PUBLIC fdv_util fdv_tci)
 
 if(APPLE AND NATIVE_AUDIO_AVAILABLE)
     target_link_libraries(fdv_audio PUBLIC

@@ -736,6 +736,7 @@ class MainFrame : public TopFrame
         bool applyingSettings_ = false;
 
         void onSettingsChanged_(uint32_t effects);
+        void updateTciAudioServer_();
 
         // Updates the running audio's copies of settings it keeps (see
         // ConfigChange::UPDATES_RUNNING_AUDIO), unless it's being started,
