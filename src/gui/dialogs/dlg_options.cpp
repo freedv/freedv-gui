@@ -604,8 +604,23 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_ckboxSaveRestoreFrequency->SetToolTip(_("When checked, Start sets the radio to the frequency FreeDV last used, and Stop returns the radio to the frequency and mode it had before Start. When unchecked, FreeDV shows the radio's current frequency on Start and leaves the radio where it is on Stop."));
     sbSizer_hamlib->Add(m_ckboxSaveRestoreFrequency, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
     
+    // Units, then dial or centre (display only), on one row.
+    wxSizer* freqDisplaySizer = new wxBoxSizer(wxHORIZONTAL);
     m_ckboxFrequencyEntryAsKHz = new wxCheckBox(sb_hamlib, wxID_ANY, _("Frequency entry in kHz"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    sbSizer_hamlib->Add(m_ckboxFrequencyEntryAsKHz, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
+    freqDisplaySizer->Add(m_ckboxFrequencyEntryAsKHz, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+
+    wxString freqDisplayTip = _("Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial, including in FreeDV Reporter's Frequency column. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency.");
+    wxStaticText* labelFreqDisplay = new wxStaticText(sb_hamlib, wxID_ANY, _("Show frequencies as:"), wxDefaultPosition, wxDefaultSize, 0);
+    labelFreqDisplay->SetToolTip(freqDisplayTip);
+    freqDisplaySizer->Add(labelFreqDisplay, 0, static_cast<int>(wxLEFT) | static_cast<int>(wxTOP) | static_cast<int>(wxBOTTOM) | wxALIGN_CENTER_VERTICAL, 5);
+    freqDisplaySizer->AddSpacer(15);
+    m_rbFrequencyDial = new wxRadioButton(sb_hamlib, wxID_ANY, _("Dial"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
+    m_rbFrequencyDial->SetToolTip(freqDisplayTip);
+    freqDisplaySizer->Add(m_rbFrequencyDial, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    m_rbFrequencyCentre = new wxRadioButton(sb_hamlib, wxID_ANY, _("Center"), wxDefaultPosition, wxDefaultSize);
+    m_rbFrequencyCentre->SetToolTip(freqDisplayTip);
+    freqDisplaySizer->Add(m_rbFrequencyCentre, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    sbSizer_hamlib->Add(freqDisplaySizer, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 0);
 
     sizerRigControl->Add(sbSizer_hamlib,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
     sizerRigControl->Add(
@@ -753,18 +768,6 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     sbSizer_PlotSettings->Add(spectrumPanelControlSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
     sizerDisplay->Add(sbSizer_PlotSettings, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
 
-    // Frequency display: dial or centre. Display only.
-    wxStaticBox* sb_freqDisplay = new wxStaticBox(m_displayTab, wxID_ANY, _("Frequency display"));
-    wxStaticBoxSizer* sbSizer_freqDisplay = new wxStaticBoxSizer(sb_freqDisplay, wxHORIZONTAL);
-    wxString freqDisplayTip = _("Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial, and adds a Center column to FreeDV Reporter. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency.");
-    m_rbFrequencyDial = new wxRadioButton(sb_freqDisplay, wxID_ANY, _("Dial"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
-    m_rbFrequencyDial->SetToolTip(freqDisplayTip);
-    sbSizer_freqDisplay->Add(m_rbFrequencyDial, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-    m_rbFrequencyCentre = new wxRadioButton(sb_freqDisplay, wxID_ANY, _("Center"), wxDefaultPosition, wxDefaultSize);
-    m_rbFrequencyCentre->SetToolTip(freqDisplayTip);
-    sbSizer_freqDisplay->Add(m_rbFrequencyCentre, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-    sizerDisplay->Add(sbSizer_freqDisplay, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
-    
     m_displayTab->SetSizer(sizerDisplay);
     
     //----------------------------------------------------------------------

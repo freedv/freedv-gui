@@ -2118,7 +2118,7 @@ def test_opened_while_running():
 
 
 def test_centre_frequency_display():
-    """The Display tab's Dial/Center choice: with Center, frequencies are
+    """The Rig Control tab's Dial/Center choice: with Center, frequencies are
     shown and entered 1.5kHz above the dial, but what's saved (and sent to
     the radio and reporters) is still the dial frequency."""
     def ungrouped(text):
@@ -2148,7 +2148,7 @@ def test_centre_frequency_display():
         check_equal(box(app), "14.2360", "Frequency box")
         check_equal(tooltip(app), None, "Frequency box tooltip")
         check_equal(offered(app), ["7.1770", "14.2360"], "Frequencies offered")
-        open_settings(app, "Display")
+        open_settings(app, "Rig Control")
         check_values(app, {"rbFrequencyDial": True, "rbFrequencyCentre": False})
 
         # Center.
@@ -2179,7 +2179,7 @@ def test_centre_frequency_display():
 
         # Back to Dial: everything as it was, with the additions at their dial
         # frequencies.
-        open_settings(app, "Display")
+        open_settings(app, "Rig Control")
         app.click(name("rbFrequencyDial"))
         press_ok(app)
         check_saved(app, {"/Reporting/FrequencyAsCentre": 0})

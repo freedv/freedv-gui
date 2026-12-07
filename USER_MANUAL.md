@@ -309,8 +309,8 @@ Note that if in Analog mode, FreeDV will use the appropriate sideband for the ba
 ### Dial or Center Frequency
 
 By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 is always on USB, its signal is centered
-1.5kHz above the dial, and some operators prefer to see that center frequency instead. To do this, select "Center" under
-"Frequency display" in Settings->Edit Settings->Display. With "Center" selected:
+1.5kHz above the dial, and some operators prefer to see that center frequency instead. To do this, select "Center" for
+"Show frequencies as" in Settings->Edit Settings->Rig Control, next to "Frequency entry in kHz". With "Center" selected:
 
 * The frequency box in the main window is labeled "Center Freq." and shows and accepts center frequencies (e.g. 14.2375
   for a dial of 14.2360). Hovering over it shows the matching dial frequency and the radio's mode, e.g. "14.2360MHz USB
