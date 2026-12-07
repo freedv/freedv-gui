@@ -67,14 +67,11 @@ extern std::atomic<int> g_analog;
 #define LAST_RX_CALLSIGN_COL (10)
 #define SNR_COL (11)
 #define LAST_UPDATE_DATE_COL (12)
-// (Last, as the stored column order and visibility go by these numbers; it's
-// put beside FREQUENCY_COL by default.)
-#define CENTRE_FREQUENCY_COL (13)
-#define RIGHTMOST_COL (CENTRE_FREQUENCY_COL + 1)
+#define RIGHTMOST_COL (LAST_UPDATE_DATE_COL + 1)
 
 #define UNKNOWN_SNR_VAL (-99)
 
-#define NUM_COLS (CENTRE_FREQUENCY_COL + 1)
+#define NUM_COLS (LAST_UPDATE_DATE_COL + 1)
 #define RX_ONLY_STATUS "RX Only"
 #define RX_COLORING_LONG_TIMEOUT_SEC (20)
 #define RX_COLORING_SHORT_TIMEOUT_SEC (5)
@@ -84,30 +81,51 @@ extern std::atomic<int> g_analog;
 
 using namespace std::placeholders;
 
-// A station's RADE V2 centre frequency, as the Centre Freq. column shows it
-// (V2 is USB only, so it's always above the dial).
-static wxString centreFrequencyString_(uint64_t dialHz, wxString const& unknown)
-{
-    if (dialHz == 0)
-    {
-        return unknown;
-    }
-    return ReportingConfiguration::HzToDisplayedFrequency(
-        dialHz + MainApp::RADE_V2_CENTRE_OFFSET_HZ,
-        wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
-}
-
 // Whether the list is sorted by the given model column.
 static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int modelCol)
 {
     return sortingColumn != nullptr && sortingColumn->GetModelColumn() == modelCol;
 }
 
+// Whether the Frequency column shows centre frequencies (Settings, Rig
+// Control, "Show frequencies as: Center") rather than dial frequencies.
+static bool showingCentreFrequency_()
+{
+    return wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre;
+}
+
+// A station's dial frequency as the Frequency column shows it: the dial, or
+// with Center chosen, the RADE V2 centre (V2 is USB only, so always above the
+// dial).
+static uint64_t displayedFrequencyHz_(uint64_t dialHz)
+{
+    if (dialHz != 0 && showingCentreFrequency_())
+    {
+        return dialHz + MainApp::RADE_V2_CENTRE_OFFSET_HZ;
+    }
+    return dialHz;
+}
+
+// The Frequency column's title: its units, marked "Ctr" for centre
+// frequencies.
+static wxString frequencyColumnTitle_()
+{
+    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    if (showingCentreFrequency_())
+    {
+        // TRANSLATORS: Abbreviation of "Center" (centre frequency).
+        return asKhz ? _("Ctr kHz") : _("Ctr MHz");
+    }
+    return asKhz ? wxT("kHz") : wxT("MHz");
+}
+
 // A station's frequency as the Frequency column shows it, in the units chosen
 // in Settings, followed by the sideband it's on if it's said ("14.2360 USB").
+// With centre frequencies, no sideband follows (the centre's only for USB).
 // (The column's sorted and filtered by the frequency itself, not this.)
-static wxString frequencyDisplayString_(uint64_t frequencyHz, IReporter::Sideband sideband)
+static wxString frequencyDisplayString_(uint64_t dialHz, IReporter::Sideband sideband)
 {
+    uint64_t frequencyHz = displayedFrequencyHz_(dialHz);
     wxString frequencyString;
     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
     {
@@ -118,7 +136,7 @@ static wxString frequencyDisplayString_(uint64_t frequencyHz, IReporter::Sideban
         frequencyString = wxNumberFormatter::ToString(frequencyHz / 1000.0 / 1000.0, 4);
     }
 
-    switch (sideband)
+    switch (showingCentreFrequency_() ? IReporter::Sideband::UNKNOWN : sideband)
     {
         case IReporter::Sideband::USB:
             frequencyString += wxT(" USB");
@@ -166,13 +184,7 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
             minWidth = 70;
             break;
         case FREQUENCY_COL:
-            colName = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? wxT("kHz") : wxT("MHz");
-            minWidth = 60;
-            alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
-            break;
-        case CENTRE_FREQUENCY_COL:
-            // TRANSLATORS: Abbreviation of "Center" (centre frequency).
-            colName = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("Ctr kHz") : _("Ctr MHz");
+            colName = frequencyColumnTitle_();
             minWidth = 60;
             alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
             break;
@@ -230,7 +242,7 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
     }
     auto renderer = colObj->GetRenderer();
     renderer->SetAlignment(alignment);
-    if (col == SNR_COL || col == CENTRE_FREQUENCY_COL)
+    if (col == SNR_COL)
         colObj->SetAlignment(wxALIGN_RIGHT);
     if (ellipsize)
     {
@@ -321,17 +333,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
                 {
                     if (presentIndices.find(index) == presentIndices.end())
                     {
-                        // The Centre Freq. column goes beside the Frequency
-                        // one when it's new to the stored order.
-                        auto freqPos = std::find(order.begin(), order.end(), FREQUENCY_COL);
-                        if (index == CENTRE_FREQUENCY_COL && freqPos != order.end())
-                        {
-                            order.insert(freqPos + 1, index);
-                        }
-                        else
-                        {
-                            order.push_back(index);
-                        }
+                        order.push_back(index);
                     }
                 }
             }
@@ -362,10 +364,6 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
         {
             log_info("Creating col %d", col);
             auto visible = (bool)visibility.at(col);
-            if (col == CENTRE_FREQUENCY_COL && !wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre)
-            {
-                visible = false;
-            }
             createColumn_(col, visible);
         }
     }
@@ -512,11 +510,6 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
         menuItem->Check(visibility.at(item.first));
         this->Connect(wxID_HIGHEST + 100 + item.first, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(FreeDVReporterDialog::OnShowColumn));
     }
-
-    // Put in the menu by updateCentreFrequencyColumn_(), while it applies.
-    centreFreqMenuItem_ = new wxMenuItem(showMenu_, wxID_HIGHEST + 100 + CENTRE_FREQUENCY_COL, _("Center Frequency"), wxEmptyString, wxITEM_CHECK);
-    this->Connect(wxID_HIGHEST + 100 + CENTRE_FREQUENCY_COL, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(FreeDVReporterDialog::OnShowColumn));
-    updateCentreFrequencyColumn_();
 
     std::vector<int> idleLongerThanMinutes { 30, 60, 90, 120 };
     filterMenu_ = new wxMenu();
@@ -764,12 +757,6 @@ void FreeDVReporterDialog::stopTrackingPosition()
 
 FreeDVReporterDialog::~FreeDVReporterDialog()
 {
-    // (The menu deletes it while it's in it.)
-    if (centreFreqMenuItem_ != nullptr && showMenu_->FindItem(centreFreqMenuItem_->GetId()) == nullptr)
-    {
-        delete centreFreqMenuItem_;
-    }
-
     m_highlightClearTimer->Stop();
     delete m_highlightClearTimer;
     
@@ -860,17 +847,7 @@ void FreeDVReporterDialog::refreshLayout()
     
     // Refresh frequency units as appropriate.
     item = getColumnForModelColId_(FREQUENCY_COL);
-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-    {
-        item->SetTitle("kHz");
-    }
-    else
-    {
-        item->SetTitle("MHz");
-    }
-    item = getColumnForModelColId_(CENTRE_FREQUENCY_COL);
-    item->SetTitle(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("Ctr kHz") : _("Ctr MHz"));
-    updateCentreFrequencyColumn_();
+    item->SetTitle(frequencyColumnTitle_());
 
     // Change direction/heading column label based on preferences
     item = getColumnForModelColId_(HEADING_COL);
@@ -950,44 +927,6 @@ void FreeDVReporterDialog::setReporter(std::shared_ptr<FreeDVReporter> const& re
         // Update status message
         auto statusMsg = m_statusMessage->GetValue();
         reporter->updateMessage((const char*)statusMsg.utf8_str());
-    }
-}
-
-void FreeDVReporterDialog::updateCentreFrequencyColumn_()
-{
-    bool asCentre = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre;
-    bool visible = false;
-    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnVisibility.update([&](std::vector<bool>& visibility) {
-        if ((int)visibility.size() > CENTRE_FREQUENCY_COL)
-        {
-            visible = visibility.at(CENTRE_FREQUENCY_COL);
-        }
-    });
-
-    // In the Show menu after Frequency, only while it applies.
-    bool inMenu = showMenu_->FindItem(centreFreqMenuItem_->GetId()) != nullptr;
-    if (asCentre && !inMenu)
-    {
-        size_t pos = 0;
-        showMenu_->FindChildItem(wxID_HIGHEST + 100 + FREQUENCY_COL, &pos);
-        showMenu_->Insert(pos + 1, centreFreqMenuItem_);
-    }
-    else if (!asCentre && inMenu)
-    {
-        showMenu_->Remove(centreFreqMenuItem_);
-    }
-    if (asCentre)
-    {
-        centreFreqMenuItem_->Check(visible);
-    }
-
-    auto col = getColumnForModelColId_(CENTRE_FREQUENCY_COL);
-    bool hide = !(asCentre && visible);
-    if (col->IsHidden() != hide)
-    {
-        col->SetHidden(hide);
-        FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
-        model->requestColumnAutosize();
     }
 }
 
@@ -2809,7 +2748,7 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::getColumnFilter(int col, int
 
 bool FreeDVReporterDialog::FreeDVReporterDataModel::isNumericColumn_(int col)
 {
-    return col == DISTANCE_COL || col == HEADING_COL || col == FREQUENCY_COL || col == CENTRE_FREQUENCY_COL || col == SNR_COL;
+    return col == DISTANCE_COL || col == HEADING_COL || col == FREQUENCY_COL || col == SNR_COL;
 }
 
 wxString FreeDVReporterDialog::FreeDVReporterDataModel::getColumnDisplayValue_(ReporterData* data, int col) const
@@ -2822,7 +2761,6 @@ wxString FreeDVReporterDialog::FreeDVReporterDataModel::getColumnDisplayValue_(R
         case HEADING_COL:        return data->heading;
         case VERSION_COL:        return data->version;
         case FREQUENCY_COL:      return data->freqString;
-        case CENTRE_FREQUENCY_COL: return data->centreFreqString;
         case TX_MODE_COL:        return data->txMode;
         case STATUS_COL:         return data->status;
         case USER_MESSAGE_COL:   return data->userMessage;
@@ -2878,10 +2816,6 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
         int op = columnFilterOperators_[col];
         if (op == FreeDVReporterDialog::FILTER_NONE) continue;
 
-        // (A filter left on the Centre Freq. column doesn't hide rows while
-        // that column isn't there.)
-        if (col == CENTRE_FREQUENCY_COL && !wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre) continue;
-
         wxString filterVal = columnFilterValues_[col];
 
         int cmpResult = 0;
@@ -2907,20 +2841,16 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
                     rowNum = data->snrVal;
                     break;
                 case FREQUENCY_COL:
-                    // Filter value is entered in the same display units as the column (kHz or MHz)
+                    // Filter value is entered as the column shows it: in its
+                    // units (kHz or MHz), and as dial or centre.
                     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
                     {
-                        rowNum = data->frequency / 1000.0;
+                        rowNum = displayedFrequencyHz_(data->frequency) / 1000.0;
                     }
                     else
                     {
-                        rowNum = data->frequency / 1000000.0;
+                        rowNum = displayedFrequencyHz_(data->frequency) / 1000000.0;
                     }
-                    break;
-                case CENTRE_FREQUENCY_COL:
-                    // As the column shows it: the centre, in its units.
-                    rowNum = (data->frequency + MainApp::RADE_V2_CENTRE_OFFSET_HZ) /
-                        (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? 1000.0 : 1000000.0);
                     break;
                 default:
                     break;
@@ -3155,7 +3085,6 @@ int FreeDVReporterDialog::FreeDVReporterDataModel::Compare (const wxDataViewItem
             result = leftData->version.CmpNoCase(rightData->version);
             break;
         case FREQUENCY_COL:
-        case CENTRE_FREQUENCY_COL:
             result = compareNumbers(leftData->frequency, rightData->frequency);
             break;
         case TX_MODE_COL:
@@ -3408,9 +3337,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::GetValue (wxVariant &variant
             case FREQUENCY_COL:
                 variant = wxVariant(row->freqString);
                 break;
-            case CENTRE_FREQUENCY_COL:
-                variant = wxVariant(row->centreFreqString);
-                break;
             case STATUS_COL:
                 variant = wxVariant(row->status);
                 break;
@@ -3479,9 +3405,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::refreshAllRows()
         
         updated |= kvp.second->freqString != frequencyString;
         kvp.second->freqString = frequencyString;
-        wxString centreString = centreFrequencyString_(kvp.second->frequency, parent_->UNKNOWN_STR);
-        updated |= kvp.second->centreFreqString != centreString;
-        kvp.second->centreFreqString = centreString;
 
         // Refresh cardinal vs. degree directions. (There's no direction to
         // or from somewhere that isn't a usable grid square.)
@@ -3701,7 +3624,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onUserConnectFn_(std::string
 
         temp->version = version;
         temp->freqString = parent_->UNKNOWN_STR;
-        temp->centreFreqString = parent_->UNKNOWN_STR;
         temp->userMessage = parent_->UNKNOWN_STR;
         temp->transmitting = false;
         
@@ -3875,7 +3797,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
 
             auto sortingColumn = parent_->m_listSpots->GetSortingColumn();
             bool isChanged = 
-                ((isSortingColumn_(sortingColumn, FREQUENCY_COL) || isSortingColumn_(sortingColumn, CENTRE_FREQUENCY_COL)) && iter->second->frequency != frequencyHz) ||
+                (isSortingColumn_(sortingColumn, FREQUENCY_COL) && iter->second->frequency != frequencyHz) ||
                 (isSortingColumn_(sortingColumn, LAST_UPDATE_DATE_COL) && iter->second->lastUpdate != lastUpdateTime);
             bool isDataChanged = 
                 (iter->second->frequency != frequencyHz ||
@@ -3883,7 +3805,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
             
             iter->second->frequency = frequencyHz;
             iter->second->freqString = frequencyString;
-            iter->second->centreFreqString = centreFrequencyString_(frequencyHz, parent_->UNKNOWN_STR);
             iter->second->lastUpdate = lastUpdateTime;
 
             if (iter->second->isVisible)

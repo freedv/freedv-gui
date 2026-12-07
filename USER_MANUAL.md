@@ -317,8 +317,8 @@ By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 
   dial" (or "LSB" if the radio is on the wrong sideband).
 * The Predefined Frequencies list in Settings->Edit Settings->Rig Control shows and accepts center frequencies.
 * The waterfall and spectrum plots are labeled relative to the center of the signal (0 at the center, 1.5kHz above the dial).
-* The Tools->FreeDV Reporter window can show an extra "Ctr" column with each station's center frequency, turned on or off
-  with Show->Center Frequency in that window like the other columns.
+* The frequency column in the Tools->FreeDV Reporter window is titled "Ctr MHz" (or "Ctr kHz") and shows each station's
+  center frequency, without the sideband. Column filters on it take center frequencies.
 
 Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
 the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
