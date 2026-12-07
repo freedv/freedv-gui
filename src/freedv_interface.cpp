@@ -133,8 +133,8 @@ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
     // RADE's large statically-compiled neural net weight tables -- rade_open() above
     // only points internal structs at that memory, it doesn't touch it. On a loaded
     // machine those pages can still need to be faulted in from scratch, which has been
-    // observed to stall the real-time TX/RX thread by hundreds of ms on its very first
-    // live frame (right after PTT, or right after initial sync).
+    // observed to stall the real-time TX/RX thread by hundreds of ms on its very
+    // first live frame after PTT.
     //
     // Run the dummy inference on a throwaway instance, NOT rade_ itself: rade_rx()'s
     // sync detector keeps IIR-smoothed state (Ry_smooth, frame_sync_odd/even, etc.)
@@ -144,6 +144,12 @@ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
     // The weight tables a throwaway instance touches are the same static, read-only
     // memory the real rade_ instance reads, so paging them in this way still avoids
     // the first-frame stall without perturbing any state rade_ will actually use.
+    //
+    // shortcut: what's paged in here is only what rade_tx() and a rade_rx() that
+    // hasn't found sync read. rade_rx_v2.c runs update_frame_sync_decode() (the
+    // decoder and sync nets) only from its RADE_RX_V2_SYNC branch, which a warmup
+    // frame from a fresh instance never reaches, so the first frame that acquires
+    // sync can still stall; drive the throwaway instance to sync if that shows up.
     {
         struct rade* warmupRade = rade_open(modelFile, RADE_USE_C_ENCODER | RADE_USE_C_DECODER | RADE_MODE_V2 | RADE_VERBOSE_0);
         if (warmupRade != nullptr)
