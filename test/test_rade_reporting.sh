@@ -117,7 +117,23 @@ if [ $FREEDV_EXIT_CODE -eq 0 ]; then
     FADING_DIR="$SCRIPTPATH/fading"
 
     # Add noise to the recording to check reporting still decodes in a
-    # degraded channel.
+    # degraded channel. ch fixes the noise density (--No), not the SNR: for
+    # this recording (all.wav, -txtime 30 -txattempts 1, 11 overs) its SNR3k
+    # is |No| - 11.3 dB, so --No -14 is ~2.7 dB and --No -18 ~6.7 dB; below
+    # --No -22 that saturates, the added noise being under the recording's.
+    #
+    # Measured on this build (Linux/PipeWire; overs carrying the callsign out
+    # of 11, then tests passing -- one over reporting is enough):
+    #   awgn  -14: 10/11, 10/10   -12: 9/11, 10/10   -10: 9/11, 5/5
+    #         -8:   9/11,  5/5     -7: 2/11,  5/5     -6: 0/11,  0/5
+    #   mpp   -18:  9/11, 10/10    -16: 9/11, 10/10   -14: 7/11, 5/5
+    #         -12:  5/11,  5/5    -10: 1/11,  5/5     -9: 1/11, 5/5
+    #         -8:   0/11,  0/5
+    # The levels below have 7 dB (awgn) and 9 dB (mpp) of noise to spare
+    # before the first one that fails every run. ch never seeds rand() and
+    # this recording is repeatable, so a level gives the same count every
+    # run and the end comes as a step, from a couple of overs to none: a
+    # level that fails only sometimes is the sign no margin is left.
     CH_EXIT_CODE=0
     if [ "$1" == "mpp" ]; then
         sox $(pwd)/test.wav -t raw -r 8000 -c 1 -e signed-integer -b 16 - | $(pwd)/codec2/build_linux/src/ch - - --No -18 --mpp --fading_dir $FADING_DIR | sox -t raw -r 8000 -c 1 -e signed-integer -b 16 - -t wav $(pwd)/testwithnoise.wav
