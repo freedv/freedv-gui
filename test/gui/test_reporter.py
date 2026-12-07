@@ -2469,6 +2469,40 @@ def test_filter_files():
                       "Messages displayed: %r" % messages)
                 check("Far away" not in item_labels(app, "reporterFilters.cbSet"), "Far away was saved")
 
+                # Nor is one with a condition this version can't read (from a
+                # later version, say), rather than taking the rest of it.
+                with open(other, "w") as f:
+                    f.write("FreeDV Reporter filter 1\nname=Yagis\nstatus|is_not|RX Only\nantenna|is|yagi\n")
+                app.choose_next_path(other)
+                app.click("reporterFilters.btnImport")
+                app.wait_until(lambda: app.message_boxes() != [], description="FreeDV to say it can't be used")
+                messages = [box["message"] for box in app.message_boxes(clear=True)]
+                check(len(messages) == 1 and
+                      "can't be imported: this version of FreeDV can't use its condition \"antenna|is|yagi\"" in
+                      messages[0], "Messages displayed: %r" % messages)
+                check("Yagis" not in item_labels(app, "reporterFilters.cbSet"), "Yagis was saved")
+
+                # Nor one with no conditions, which wouldn't do anything.
+                with open(other, "w") as f:
+                    f.write("FreeDV Reporter filter 1\nname=Nothing\n")
+                app.choose_next_path(other)
+                app.click("reporterFilters.btnImport")
+                app.wait_until(lambda: app.message_boxes() != [], description="FreeDV to say it can't be used")
+                messages = [box["message"] for box in app.message_boxes(clear=True)]
+                check(len(messages) == 1 and "can't be imported: it has no conditions" in messages[0],
+                      "Messages displayed: %r" % messages)
+                check("Nothing" not in item_labels(app, "reporterFilters.cbSet"), "Nothing was saved")
+                check_equal(app.get("reporterFilters.cbSet")["value"], "UK NET", "Saved filter chosen")
+
+                # A saved filter can't be exported with no conditions either.
+                check_equal(app.get("reporterFilters.btnExport")["enabled"], True, "Export enabled")
+                app.click("reporterFilters.remove1")
+                app.click("reporterFilters.remove0")
+                app.wait_until(lambda: editor_rows(app) == [], description="the conditions to be removed")
+                check_equal(app.get("reporterFilters.btnExport")["enabled"], False, "Export enabled with none")
+                app.set_value("reporterFilters.cbSet", "UK NET")
+                app.wait_until(lambda: len(editor_rows(app)) == 2, description="the conditions to be put back")
+
                 close_filter_editor(app)
                 wait_for_callsigns(app, ["W6XYZ"])
                 check_equal(label(app, "reporter.btnFilter"), "Filter: UK NET", "Filter button")

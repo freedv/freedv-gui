@@ -169,9 +169,11 @@ public:
     static Conditions ParseList(const wxString& text);
 
     // A named set as a file that can be passed to someone else, and back.
-    // Import() returns false if the text isn't one.
+    // Import() returns false if the text isn't one, or if it has a condition
+    // this version can't read (one from a later version, say), which is put
+    // in unreadable: a filter is taken whole or not at all.
     static wxString Export(const NamedSet& set);
-    static bool Import(const wxString& text, NamedSet& set);
+    static bool Import(const wxString& text, NamedSet& set, wxString* unreadable = nullptr);
 
     // The sets a new installation starts with, named in the units used.
     static std::vector<NamedSet> StarterSets(bool metricDistances);

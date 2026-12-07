@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv 3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-12-06 15:49-0800\n"
+"POT-Creation-Date: 2026-12-06 22:35-0800\n"
 "PO-Revision-Date: 2026-11-07 20:35+0200\n"
 "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
 "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
@@ -987,6 +987,13 @@ msgstr "Filtrs"
 msgid "Import Filter"
 msgstr "Importēšanas kļūda"
 
+#. TRANSLATORS: e.g. "net.fdvfilter can't be imported: this version of FreeDV can't use its
+#. condition "antenna|is|yagi"."
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid "%s can't be imported: this version of FreeDV can't use its condition \"%s\"."
+msgstr ""
+
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 #, fuzzy, c-format
 msgid "%s isn't a FreeDV Reporter filter."
@@ -997,6 +1004,11 @@ msgstr "Aizver FreeDV Reporter logu."
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 #, c-format
 msgid "%s can't be imported: its %s condition has \"%s\", which isn't a number it can use."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid "%s can't be imported: it has no conditions."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
