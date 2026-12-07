@@ -134,6 +134,7 @@ TciSession::TciSession(std::string host, int port)
     , state_(State::Disconnected)
     , generation_(0)
     , wsOpen_(false)
+    , audioFormatSet_(false)
     , connectTimer_(TCI_CONNECT_TIMEOUT_MS, [this](ThreadedTimer&) {
         auto generation = generation_.load();
         enqueue_([this, generation]() {
@@ -202,6 +203,23 @@ void TciSession::sendText(std::string const& text)
     });
 }
 
+void TciSession::sendBinary(std::string data)
+{
+    enqueue_([this, data = std::move(data)]() mutable {
+        if (ws_ && state_ == State::Ready)
+        {
+            ws_->sendBinary(std::move(data));
+        }
+    });
+}
+
+bool TciSession::hasTxAudio(int trx)
+{
+    std::unique_lock<std::mutex> lk(txAudioMutex_);
+    auto it = txAudioClients_.find(trx);
+    return it != txAudioClients_.end() && it->second > 0;
+}
+
 std::vector<TciSession::Command> TciSession::ParseCommands(std::string& buffer)
 {
     std::vector<Command> result;
@@ -247,6 +265,7 @@ void TciSession::attachImpl_(Client* client)
         return;
     }
     clients_.push_back(client);
+    noteTxAudio_(client, 1);
 
     switch (state_)
     {
@@ -258,6 +277,7 @@ void TciSession::attachImpl_(Client* client)
             break;
         case State::Ready:
             tellReady_(client);
+            updateAudio_();
             break;
     }
 }
@@ -270,6 +290,7 @@ void TciSession::detachImpl_(Client* client)
         return;
     }
     clients_.erase(it);
+    noteTxAudio_(client, -1);
 
     if (clients_.empty() && state_ != State::Disconnected)
     {
@@ -280,6 +301,10 @@ void TciSession::detachImpl_(Client* client)
             ws_->close().wait();
         }
         dropConnection_();
+    }
+    else
+    {
+        updateAudio_();
     }
 }
 
@@ -308,6 +333,11 @@ void TciSession::connectImpl_()
         [this, generation](std::string const& text) {
             enqueue_([this, generation, text]() {
                 if (generation == generation_.load()) onWsText_(text);
+            });
+        },
+        [this, generation](std::string const& data) {
+            enqueue_([this, generation, data]() {
+                if (generation == generation_.load()) onWsBinary_(data);
             });
         });
 
@@ -400,6 +430,20 @@ void TciSession::onWsText_(std::string const& text)
     }
 }
 
+void TciSession::onWsBinary_(std::string const& data)
+{
+    if (state_ != State::Ready)
+    {
+        return;
+    }
+
+    auto clients = clients_;
+    for (auto* client : clients)
+    {
+        client->onTciBinary(data);
+    }
+}
+
 void TciSession::onConnectTimeout_()
 {
     if (state_ != State::Connecting)
@@ -432,6 +476,7 @@ void TciSession::onReady_()
     {
         tellReady_(client);
     }
+    updateAudio_();
 }
 
 void TciSession::tellReady_(Client* client)
@@ -465,12 +510,76 @@ void TciSession::cacheCommand_(Command const& cmd)
     }
 }
 
+void TciSession::updateAudio_()
+{
+    if (state_ != State::Ready)
+    {
+        return;
+    }
+
+    std::set<int> wanted;
+    for (auto* client : clients_)
+    {
+        if (client->tciAudioTrx() >= 0)
+        {
+            wanted.insert(client->tciAudioTrx());
+        }
+    }
+
+    std::string commands;
+    for (int trx : wanted)
+    {
+        if (audioStarted_.count(trx) == 0)
+        {
+            if (!audioFormatSet_)
+            {
+                // Mono: in TCI, two channels of a data mode are I and Q.
+                commands += "audio_samplerate:" + std::to_string(AUDIO_SAMPLE_RATE) + ";";
+                commands += "audio_stream_sample_type:float32;";
+                commands += "audio_stream_channels:1;";
+                commands += "audio_stream_samples:" + std::to_string(AUDIO_FRAME_SAMPLES) + ";";
+                audioFormatSet_ = true;
+            }
+            commands += "audio_start:" + std::to_string(trx) + ";";
+            log_info("TCI: starting audio of transceiver %d", trx);
+        }
+    }
+    for (int trx : audioStarted_)
+    {
+        if (wanted.count(trx) == 0)
+        {
+            commands += "audio_stop:" + std::to_string(trx) + ";";
+            log_info("TCI: stopping audio of transceiver %d", trx);
+        }
+    }
+    audioStarted_ = wanted;
+
+    if (!commands.empty() && ws_)
+    {
+        log_debug("TCI: sending %s", commands.c_str());
+        ws_->sendText(commands);
+    }
+}
+
+void TciSession::noteTxAudio_(Client* client, int change)
+{
+    if (client->tciAudioTrx() >= 0 && client->tciSendsTxAudio())
+    {
+        std::unique_lock<std::mutex> lk(txAudioMutex_);
+        txAudioClients_[client->tciAudioTrx()] += change;
+    }
+}
+
 void TciSession::fail_(std::string const& error)
 {
     log_error("TCI: %s", error.c_str());
 
     auto clients = clients_;
     clients_.clear();
+    for (auto* client : clients)
+    {
+        noteTxAudio_(client, -1);
+    }
     dropConnection_();
 
     for (auto* client : clients)
@@ -490,5 +599,7 @@ void TciSession::dropConnection_()
     wsOpen_ = false;
     rxBuffer_.clear();
     stateCache_.clear();
+    audioStarted_.clear();
+    audioFormatSet_ = false;
     state_ = State::Disconnected;
 }

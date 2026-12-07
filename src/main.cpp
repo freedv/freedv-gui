@@ -68,6 +68,7 @@ static void waitWhileTestAgentHoldsOnOff_()
 }
 #endif // defined(ENABLE_TEST_AGENT)
 #include "audio/AudioEngineFactory.h"
+#include "audio/TciAudioEngine.h"
 #include "pipeline/TxRxThread.h"
 #include "reporting/pskreporter.h"
 #include "reporting/FreeDVReporter.h"
@@ -1167,6 +1168,7 @@ int MainApp::OnExit()
 void MainFrame::loadConfiguration_()
 {
     wxGetApp().appConfiguration.load(pConfig);
+    updateTciAudioServer_();
     
     // restore frame position and size
     int x = wxGetApp().appConfiguration.mainWindowLeft;
@@ -3349,8 +3351,32 @@ bool MainFrame::isTransmitBusy_()
         g_recFileFromMic.load(std::memory_order_acquire);
 }
 
+void MainFrame::updateTciAudioServer_()
+{
+    // The radio's audio is offered as a device when it's controlled via TCI.
+    auto& rigConfig = wxGetApp().appConfiguration.rigControlConfiguration;
+    TciAudioEngine::SetServer(rigConfig.useTci, (const char*)rigConfig.tciHost.get().ToUTF8(), (int)rigConfig.tciPort.get(), (int)rigConfig.tciTrx.get());
+}
+
 void MainFrame::onSettingsChanged_(uint32_t effects)
 {
+    if (effects & ConfigChange::RECONNECTS_RADIO)
+    {
+        updateTciAudioServer_();
+
+        // The TCI sound device connects to the TCI server on its own, so it
+        // has to be opened again to follow the radio to another server.
+        auto& audioConfig = wxGetApp().appConfiguration.audioConfiguration;
+        for (auto* deviceName : { &audioConfig.soundCard1In.deviceName, &audioConfig.soundCard1Out.deviceName,
+                                  &audioConfig.soundCard2In.deviceName, &audioConfig.soundCard2Out.deviceName })
+        {
+            if (deviceName->get() == TciAudioEngine::DEVICE_NAME)
+            {
+                effects |= ConfigChange::RESTARTS_AUDIO;
+            }
+        }
+    }
+
     if (effects & ConfigChange::UPDATES_RUNNING_AUDIO)
     {
         updateRunningAudio_();

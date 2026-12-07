@@ -26,7 +26,10 @@
 
 #include <atomic>
 #include <future>
+#include <map>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -74,7 +77,20 @@ public:
         // The connection couldn't be made, or was lost. The client has been
         // detached.
         virtual void onTciClosed(std::string const& error) = 0;
+
+        // A binary (audio) frame from the server, once it's ready.
+        virtual void onTciBinary(std::string const& frame) { (void)frame; }
+
+        // The transceiver whose audio the client wants streamed (-1 for
+        // none), and whether it sends that transceiver audio to transmit.
+        // Neither may change while the client is attached.
+        virtual int tciAudioTrx() const { return -1; }
+        virtual bool tciSendsTxAudio() const { return false; }
     };
+
+    // The audio format asked of the server, for every stream.
+    static constexpr int AUDIO_SAMPLE_RATE = 48000;
+    static constexpr int AUDIO_FRAME_SAMPLES = 960; // 20 ms
 
     // The session for a server, shared with anything else using it. It's
     // not connected until a client attaches.
@@ -99,6 +115,14 @@ public:
 
     // Queues a command (or several) to be sent. Dropped if not connected.
     void sendText(std::string const& text);
+
+    // Queues a binary (audio) frame to be sent. Dropped if not connected.
+    void sendBinary(std::string data);
+
+    // Whether a client attached now sends audio for the transceiver to
+    // transmit, so that it should be keyed with TCI as the audio source.
+    // Can be called from any thread.
+    bool hasTxAudio(int trx);
 
     // Takes the complete commands off the front of what's been received,
     // leaving any incomplete one in the buffer.
@@ -126,6 +150,11 @@ private:
     std::string rxBuffer_;
     std::vector<Client*> clients_;
     std::vector<Command> stateCache_;
+    std::set<int> audioStarted_; // transceivers whose audio's been asked for
+    bool audioFormatSet_;
+
+    std::mutex txAudioMutex_;
+    std::map<int, int> txAudioClients_; // per transceiver; guarded by txAudioMutex_
 
     ThreadedTimer connectTimer_;
 
@@ -136,11 +165,14 @@ private:
     void onWsOpen_();
     void onWsClose_();
     void onWsText_(std::string const& text);
+    void onWsBinary_(std::string const& data);
     void onConnectTimeout_();
 
     void onReady_();
     void tellReady_(Client* client);
     void cacheCommand_(Command const& cmd);
+    void updateAudio_();
+    void noteTxAudio_(Client* client, int change);
     void fail_(std::string const& error);
     void dropConnection_();
 };

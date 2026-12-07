@@ -294,6 +294,7 @@ class OptionsDlg : public wxDialog
         void PTTUseOmniRigClicked(wxCommandEvent& event);
 #endif
         void PTTUseTciClicked(wxCommandEvent& event);
+        void OnTciServerChanged(wxCommandEvent& event);
         void PTTUseSerialInputClicked(wxCommandEvent& event);
         void HamlibRigNameChanged(wxCommandEvent& event);
         void OnHamlibSerialPortChanged(wxCommandEvent& event);
@@ -322,6 +323,9 @@ class OptionsDlg : public wxDialog
          void populateBaudRateList(int min = 0, int max = 0);
 
          void populateAudioDeviceList(wxListCtrl* list, IAudioEngine::AudioDirection direction);
+         void repopulateAudioDeviceLists_();
+         void updateTciAudioServer_();
+         void updateTciAudioDevices_();
          void selectListDevice(wxListCtrl* list, wxTextCtrl* tc, const wxString& devName);
          void onAudioDeviceSelected(wxListCtrl* list, wxTextCtrl* tc, long index);
          static wxString getSelectedAudioDeviceName(wxTextCtrl* tc);
@@ -349,6 +353,7 @@ class OptionsDlg : public wxDialog
          wxStaticText* addRunningNote_(wxWindow* page, wxString const& text, const char* name);
          void wrapRunningNote_(RunningNote& entry);
          bool isTesting_;
+         bool tciAudioListed_ = false; // whether the audio device lists have the TCI sound device
          std::thread* m_audioPlotThread;
 
          // Internal (config) device names for each row of the audio device lists.

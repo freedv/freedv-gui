@@ -827,6 +827,69 @@ def test_tci():
         quit_and_check_log(app)
 
 
+def test_tci_audio():
+    """The TCI sound device, offered in the audio lists while TCI is ticked."""
+    lists = ["lcSoundCard1InDevice", "lcSoundCard1OutDevice", "lcSoundCard2InDevice", "lcSoundCard2OutDevice"]
+
+    def tci_listed(app):
+        return ["TCI" in device_labels(app, control) for control in lists]
+
+    with audio_devices(), freedvtest.start(settings={}) as app:
+        open_settings(app, "Radio")
+        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed without TCI")
+
+        # Listed as soon as TCI's ticked, and no longer once another way of
+        # controlling the radio takes its place.
+        set_value(app, "ckUseTci", True)
+        check_equal(tci_listed(app), [True] * 4, "TCI sound device listed with TCI ticked")
+        set_value(app, "ckUseHamlibPTT", True)
+        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed with Hamlib instead")
+        set_value(app, "ckUseTci", True)
+
+        # Nothing's kept on Cancel.
+        press_cancel(app)
+        open_settings(app, "RX Audio")
+        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed after Cancel")
+
+        # Chosen as the radio's audio, both ways, with the computer's own
+        # microphone and speaker.
+        go_to_tab(app, "Radio")
+        set_value(app, "ckUseTci", True)
+        go_to_tab(app, "RX Audio")
+        set_value(app, "lcSoundCard1InDevice", "TCI")
+        set_value(app, "lcSoundCard1OutDevice", SPEAKER)
+        go_to_tab(app, "TX Audio")
+        set_value(app, "ckTxReceiveOnly", False)
+        set_value(app, "lcSoundCard2InDevice", VirtualAudioDevices.input_label(MICROPHONE))
+        set_value(app, "lcSoundCard2OutDevice", "TCI")
+        press_ok(app)
+        check_saved(app, {
+            "/Rig/UseTCI": 1,
+            "/Audio/soundCard1InDeviceName": "TCI", "/Audio/soundCard1InSampleRate": 48000,
+            "/Audio/soundCard1OutDeviceName": "TCI", "/Audio/soundCard1OutSampleRate": 48000,
+            "/Audio/soundCard2InDeviceName": MICROPHONE_IN, "/Audio/soundCard2OutDeviceName": SPEAKER,
+        })
+
+        open_settings(app, "RX Audio")
+        check_equal(tci_listed(app), [True] * 4, "TCI sound device listed with TCI saved")
+        check_values(app, {"tcSoundCard1InDevice": "TCI", "tcSoundCard2OutDevice": "TCI"})
+
+        # The other devices chosen stay chosen as the lists change.
+        go_to_tab(app, "Radio")
+        set_value(app, "ckUseTci", False)
+        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed with TCI unticked")
+        check_values(app, {"tcSoundCard1InDevice": "", "tcSoundCard1OutDevice": SPEAKER,
+                           "tcSoundCard2InDevice": VirtualAudioDevices.input_label(MICROPHONE),
+                           "tcSoundCard2OutDevice": ""})
+        press_cancel(app)
+
+        open_settings(app, "RX Audio")
+        check_values(app, {"tcSoundCard1InDevice": "TCI", "tcSoundCard2OutDevice": "TCI"})
+        press_cancel(app)
+
+        quit_and_check_log(app)
+
+
 def test_rig_control():
     """The Rig Control tab, other than its list of frequencies."""
     with freedvtest.start(settings={}) as app:
@@ -2181,6 +2244,7 @@ SCENARIOS = {
     "radio": test_radio,
     "ptt_test": test_ptt_test,
     "tci": test_tci,
+    "tci_audio": test_tci_audio,
     "rig_control": test_rig_control,
     "frequency_list": test_frequency_list,
     "frequency_list_from_main_window": test_frequency_list_from_main_window,

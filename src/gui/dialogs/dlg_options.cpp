@@ -48,6 +48,7 @@
 #include "rig_control/tci/TciRigController.h"
 
 #include "audio/AudioEngineFactory.h"
+#include "audio/TciAudioEngine.h"
 #include "audio/IAudioDevice.h"
 #include "samplerate.h"
 #include "../util/CallsignEntry.h"
@@ -1387,6 +1388,9 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_ckUseOmniRig->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseOmniRigClicked), NULL, this);
 #endif
     m_ckUseTci->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseTciClicked), NULL, this);
+    m_tcTciHost->Connect(wxEVT_TEXT, wxCommandEventHandler(OptionsDlg::OnTciServerChanged), NULL, this);
+    m_tcTciPort->Connect(wxEVT_TEXT, wxCommandEventHandler(OptionsDlg::OnTciServerChanged), NULL, this);
+    m_cbTciTrx->Connect(wxEVT_COMBOBOX, wxCommandEventHandler(OptionsDlg::OnTciServerChanged), NULL, this);
     m_ckUsePTTInput->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseSerialInputClicked), NULL, this);
     m_cbRigName->Connect(wxEVT_COMBOBOX, wxCommandEventHandler(OptionsDlg::HamlibRigNameChanged), NULL, this);
     m_buttonTestPTT->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnTestPTT), NULL, this);
@@ -1458,6 +1462,10 @@ OptionsDlg::~OptionsDlg()
 
     // Radio tab events
     m_ckUseHamlibPTT->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseHamLibClicked), NULL, this);
+    m_ckUseTci->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseTciClicked), NULL, this);
+    m_tcTciHost->Disconnect(wxEVT_TEXT, wxCommandEventHandler(OptionsDlg::OnTciServerChanged), NULL, this);
+    m_tcTciPort->Disconnect(wxEVT_TEXT, wxCommandEventHandler(OptionsDlg::OnTciServerChanged), NULL, this);
+    m_cbTciTrx->Disconnect(wxEVT_COMBOBOX, wxCommandEventHandler(OptionsDlg::OnTciServerChanged), NULL, this);
     m_ckUseSerialPTT->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseSerialClicked), NULL, this);
     m_ckUsePTTInput->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseSerialInputClicked), NULL, this);
     m_cbRigName->Disconnect(wxEVT_COMBOBOX, wxCommandEventHandler(OptionsDlg::HamlibRigNameChanged), NULL, this);
@@ -1614,7 +1622,10 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         m_txtCtrlQuickRecordRawPath->SetValue(editedConfig_.quickRecordRawPath);
         m_txtCtrlQuickRecordDecodedPath->SetValue(editedConfig_.quickRecordDecodedPath);
 
-        // Audio device selection
+        // Audio device selection. The TCI sound device is listed while TCI
+        // is ticked (see updateTciAudioDevices_()).
+        updateTciAudioServer_();
+        tciAudioListed_ = m_ckUseTci->GetValue();
         populateAudioDeviceList(m_lcSoundCard1InDevice,  IAudioEngine::AUDIO_ENGINE_IN);
         populateAudioDeviceList(m_lcSoundCard1OutDevice, IAudioEngine::AUDIO_ENGINE_OUT);
         populateAudioDeviceList(m_lcSoundCard2InDevice,  IAudioEngine::AUDIO_ENGINE_IN);
@@ -2157,6 +2168,10 @@ void OptionsDlg::OnOK(wxCommandEvent&)
 //-------------------------------------------------------------------------
 void OptionsDlg::OnCancel(wxCommandEvent&)
 {
+    // The TCI sound device goes back to the server in use.
+    auto& rigConfig = wxGetApp().appConfiguration.rigControlConfiguration;
+    TciAudioEngine::SetServer(rigConfig.useTci, (const char*)rigConfig.tciHost.get().ToUTF8(), (int)rigConfig.tciPort.get(), (int)rigConfig.tciTrx.get());
+
     //this->EndModal(wxID_CANCEL);
     EndModal(wxCANCEL);
     
@@ -2838,6 +2853,7 @@ void OptionsDlg::PTTUseHamLibClicked(wxCommandEvent&)
 #endif
     m_ckUseTci->SetValue(false);
     updateRadioControlState();
+    updateTciAudioDevices_();
 }
 
 void OptionsDlg::PTTUseSerialClicked(wxCommandEvent&)
@@ -2857,6 +2873,7 @@ void OptionsDlg::PTTUseOmniRigClicked(wxCommandEvent&)
     m_ckUseHamlibPTT->SetValue(false);
     m_ckUseTci->SetValue(false);
     updateRadioControlState();
+    updateTciAudioDevices_();
 }
 #endif
 
@@ -2872,6 +2889,60 @@ void OptionsDlg::PTTUseTciClicked(wxCommandEvent&)
 #endif
     }
     updateRadioControlState();
+    updateTciAudioDevices_();
+}
+
+void OptionsDlg::OnTciServerChanged(wxCommandEvent&)
+{
+    updateTciAudioServer_();
+}
+
+//-------------------------------------------------------------------------
+// updateTciAudioServer_() - points the TCI sound device (see TciAudioEngine)
+// at the TCI server set up here, so that testing it here uses that server.
+// As when saving, a host or port that isn't one leaves the saved one.
+//-------------------------------------------------------------------------
+void OptionsDlg::updateTciAudioServer_()
+{
+    auto& rigConfig = editedConfig_.rigControlConfiguration;
+
+    wxString host = m_tcTciHost->GetValue();
+    host.Trim(true).Trim(false);
+    if (host.IsEmpty())
+    {
+        host = rigConfig.tciHost.get();
+    }
+
+    long long number = 0;
+    int port = (int)rigConfig.tciPort.get();
+    if (ReadWholeNumber(m_tcTciPort->GetValue(), number) && number >= 1 && number <= 65535)
+    {
+        port = (int)number;
+    }
+
+    int trx = m_cbTciTrx->GetCurrentSelection();
+    if (trx < 0)
+    {
+        trx = (int)rigConfig.tciTrx.get();
+    }
+
+    TciAudioEngine::SetServer(m_ckUseTci->GetValue(), (const char*)host.ToUTF8(), port, trx);
+}
+
+//-------------------------------------------------------------------------
+// updateTciAudioDevices_() - lists the TCI sound device, or stops listing
+// it, as TCI is ticked or unticked.
+//-------------------------------------------------------------------------
+void OptionsDlg::updateTciAudioDevices_()
+{
+    updateTciAudioServer_();
+
+    bool useTci = m_ckUseTci->GetValue();
+    if (useTci != tciAudioListed_)
+    {
+        tciAudioListed_ = useTci;
+        repopulateAudioDeviceLists_();
+    }
 }
 
 void OptionsDlg::HamlibRigNameChanged(wxCommandEvent&)
@@ -3246,16 +3317,25 @@ void OptionsDlg::OnTxReceiveOnlyChanged(wxCommandEvent&)
 
 void OptionsDlg::OnRefreshAudioDevices(wxCommandEvent&)
 {
+    // Restart engine so it re-enumerates available devices
+    auto engine = AudioEngineFactory::GetAudioEngine();
+    engine->stop();
+    engine->start();
+
+    repopulateAudioDeviceLists_();
+}
+
+//-------------------------------------------------------------------------
+// repopulateAudioDeviceLists_() - lists the audio devices again, keeping
+// the ones chosen where they're still there.
+//-------------------------------------------------------------------------
+void OptionsDlg::repopulateAudioDeviceLists_()
+{
     // Preserve the user's current selections so they survive the repopulation
     wxString sel1In  = getSelectedAudioDeviceName(m_tcSoundCard1InDevice);
     wxString sel1Out = getSelectedAudioDeviceName(m_tcSoundCard1OutDevice);
     wxString sel2In  = getSelectedAudioDeviceName(m_tcSoundCard2InDevice);
     wxString sel2Out = getSelectedAudioDeviceName(m_tcSoundCard2OutDevice);
-
-    // Restart engine so it re-enumerates available devices
-    auto engine = AudioEngineFactory::GetAudioEngine();
-    engine->stop();
-    engine->start();
 
     // Repopulate all four lists with fresh device data
     populateAudioDeviceList(m_lcSoundCard1InDevice,  IAudioEngine::AUDIO_ENGINE_IN);
