@@ -105,6 +105,7 @@ public:
         , pendingEooCount_(0)
         , helper_(std::move(helper))
         , deferReset_(false)
+        , rxPipelineRuns_(0)
         , reachedMinimumTxInput_(false)
         , coveredInputSamples_(0)
         , totalCoveredInputSamples_(0)
@@ -177,6 +178,9 @@ private:
     std::unique_ptr<short[]> inputSamples_;
     std::unique_ptr<short[]> inputSamplesZeros_;
     bool deferReset_;
+    // RX side: counts pipeline_ executions, so the demodulator can tell when
+    // it was switched out for a while (see ResetAfterGapStep).
+    uint64_t rxPipelineRuns_;
     std::thread thread_;
 
     Semaphore readySem_;

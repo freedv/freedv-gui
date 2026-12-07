@@ -65,6 +65,7 @@ using namespace std::chrono_literals;
 #include "LinkStep.h"
 #include "BeepStep.h"
 #include "MixStep.h"
+#include "ResetAfterGapStep.h"
 
 #include "util/DiagnosticCsvLogger.h"
 #include "util/logging/ulog.h"
@@ -432,7 +433,7 @@ void TxRxThread::initializePipeline_()
             +[]() FREEDV_NONBLOCKING { return g_RxFreqOffsetHz.load(std::memory_order_relaxed); },
             +[]() FREEDV_NONBLOCKING { return &g_sig_pwr_av; }
         );
-        rfDemodulationPipeline->appendPipelineStep(rfDemodulationStep);
+        rfDemodulationPipeline->appendPipelineStep(new ResetAfterGapStep(rfDemodulationStep, &rxPipelineRuns_));
 
         // Resample for plot step (speech out)
         auto resampleForPlotOutStep = new ResampleForPlotStep(&g_plotSpeechOutFifo);
@@ -1187,6 +1188,7 @@ void TxRxThread::rxProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
         processingStats_.start();
 #endif // defined(ENABLE_PROCESSING_STATS)
 
+        rxPipelineRuns_++;
         auto outputSamples = pipeline_->execute(inputSamples_.get(), nsam, &nout);
 
         if (nout > 0 && outputSamples != nullptr)
