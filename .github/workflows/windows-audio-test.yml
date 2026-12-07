@@ -188,8 +188,8 @@ jobs:
             -ComputerToSpeakerDevice "${{env.COMPUTER_TO_SPEAKER_DEVICE}}" `
             -Level1Log rade_loss.log `
             -RepoRoot ${{github.workspace}} `
-            -RadeCCommit ${{ inputs['rade-c-commit'] }} `
-            -RadaeCommit ${{ inputs['radae-commit'] }} `
+            -RadeCCommit "${{ inputs['rade-c-commit'] }}" `
+            -RadaeCommit "${{ inputs['radae-commit'] }}" `
             -Tester "FreeDV CI" `
             -OutputFile ${{github.workspace}}\rade_verification_report.md
 
