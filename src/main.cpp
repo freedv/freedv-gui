@@ -2103,6 +2103,21 @@ int MainFrame::getIdealStationsHeardColumnLength_(int col)
 }
 
 #ifdef _USE_TIMER
+
+// The demodulator only reports how far off the signal is while its RX chain
+// runs, and that chain is muted while transmitting half duplex: drop the last
+// verdict rather than painting it through the whole transmission.
+// shortcut: like the pipeline, stays muted briefly after releasing PTT
+// (g_rxMutedUntilNs), so the arrow can be up to that late; include it here if
+// that ever shows.
+MistuneState MainFrame::plotMistuneState_()
+{
+    if (g_half_duplex.load(std::memory_order_relaxed) && g_tx.load(std::memory_order_relaxed))
+    {
+        return MistuneState::UNKNOWN;
+    }
+    return freedvInterface.getMistuneState();
+}
 //----------------------------------------------------------------
 // OnTimer()
 //
@@ -2168,7 +2183,7 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
               m_panelWaterfall->m_newdata = true;
               m_panelWaterfall->setColor(wxGetApp().appConfiguration.waterfallColor);
               m_panelWaterfall->addOffset(freedvInterface.getCurrentRxModemOffset());
-              m_panelWaterfall->setMistuneState(freedvInterface.getMistuneState());
+              m_panelWaterfall->setMistuneState(plotMistuneState_());
               m_panelWaterfall->setSync(syncState ? true : false);
               m_panelWaterfall->Refresh();
           }
@@ -2182,7 +2197,7 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
           m_panelSpectrum->setNumAveraging(wxGetApp().appConfiguration.currentSpectrumAveraging + 1);
           m_panelSpectrum->addOffset(freedvInterface.getCurrentRxModemOffset());
           m_panelSpectrum->setSync(syncState ? true : false);
-          m_panelSpectrum->setMistuneState(freedvInterface.getMistuneState());
+          m_panelSpectrum->setMistuneState(plotMistuneState_());
           m_panelSpectrum->m_newdata = true;
           m_panelSpectrum->Refresh();
       }

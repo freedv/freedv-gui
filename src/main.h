@@ -523,6 +523,9 @@ class MainFrame : public TopFrame
         void OnDeleteConfigUI( wxUpdateUIEvent& event );
 #ifdef _USE_TIMER
         void OnTimer(wxTimerEvent &evt);
+
+        // The demodulator's tuning verdict for the spectrum and waterfall.
+        MistuneState plotMistuneState_();
 #endif
 
         int VoiceKeyerStartTx(void);

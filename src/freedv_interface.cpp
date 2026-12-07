@@ -118,6 +118,9 @@ const char* FreeDVInterface::getReliableText()
 void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
 {
     sync_.store(0, std::memory_order_release);
+    // The plots ask for this every tick, so a stop and a start must not carry
+    // the last arrow in.
+    mistuneState_.store(0, std::memory_order_release);
 
     modemStatsList_ = new MODEM_STATS[1];
     modem_stats_open(&modemStatsList_[0]);
