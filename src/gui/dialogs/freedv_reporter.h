@@ -171,9 +171,12 @@ class FreeDVReporterDialog : public wxFrame
         // station's dial frequency).
         void showTipWindow_(wxString const& text, wxRect rect);
 
-        // With centre frequencies shown, a station's dial frequency appears
-        // over its Frequency cell after the pointer's been there a second.
-        void showFrequencyTip_();
+        // With centre frequencies shown, a station's dial frequency is the
+        // list's tooltip while the pointer's over its Frequency cell. (A
+        // tooltip, not the tip window: that would sit over the cell and take
+        // the first click of a double-click, so no QSY.)
+        void setFrequencyTip_(wxDataViewItem const& item);
+        wxWindow* listToolTipWindow_();
         void OnFilterTrackingEnable(wxCommandEvent& event);
         void OnCopyUserMessage(wxCommandEvent& event);
         void SkipMouseEvent(wxMouseEvent& event);
@@ -230,7 +233,6 @@ class FreeDVReporterDialog : public wxFrame
         wxTimer* m_resortTimer;
         wxTimer* m_highlightClearTimer;
         wxTimer* m_deleteTimer;
-        wxTimer* m_freqTipTimer;
         wxDataViewItem freqTipItem_;
 
 #if wxCHECK_VERSION(3,3,2)

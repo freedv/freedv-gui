@@ -2909,14 +2909,26 @@ def test_centre_frequency_column():
             wait_for_cell(app, "K1ABC", FREQUENCY, "14.2375")
             wait_for_cell(app, "W6XYZ", FREQUENCY, "7.1755")
 
-            # Resting on a Frequency cell brings up the station's dial
-            # frequency after a second. (The tip window isn't one the harness
-            # can find, as with the message tips, so this checks only that it
-            # comes and goes without selecting anything or logging an error.)
-            for callsign in ["K1ABC", "W6XYZ", "K1ABC"]:
-                app.activate("reporter")
-                app.hover_row(LIST, (CALLSIGN, callsign), FREQUENCY)
-                time.sleep(1.5)
+            # Hovering over a Frequency cell gives the station's dial
+            # frequency, and its sideband where it's reported, as the list's
+            # tooltip (a tooltip rather than a tip window over the cell, so
+            # that a double-click there still reaches the list). (On Windows
+            # the tooltip is on the list's inner window, which isn't checked.)
+            def list_tooltip():
+                return app.get(LIST).get("tooltip")
+
+            app.activate("reporter")
+            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
+            if sys.platform.startswith("linux"):
+                app.wait_until(lambda: list_tooltip() in ("14.2360MHz USB dial", "14.2360MHz dial"), 5,
+                               "K1ABC's dial frequency as the list's tooltip")
+            app.hover_row(LIST, (CALLSIGN, "W6XYZ"), FREQUENCY)
+            if sys.platform.startswith("linux"):
+                app.wait_until(lambda: list_tooltip() == "7.1740MHz dial", 5,
+                               "W6XYZ's dial frequency as the list's tooltip")
+            app.hover_row(LIST, (CALLSIGN, "W6XYZ"), CALLSIGN)
+            if sys.platform.startswith("linux"):
+                app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
             check_equal([row[CALLSIGN] for row in app.rows(LIST) if row["selected"]], [],
                         "Selected stations after hovering frequencies")
 

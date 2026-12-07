@@ -565,7 +565,6 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     m_resortTimer->Start(100);
     m_deleteTimer = new wxTimer(this);
     m_deleteTimer->Start(1000);
-    m_freqTipTimer = new wxTimer(this);
     
     // Create Set popup menu
     setPopupMenu_ = new wxMenu();
@@ -766,8 +765,6 @@ FreeDVReporterDialog::~FreeDVReporterDialog()
     
     m_deleteTimer->Stop();
     delete m_deleteTimer;
-    m_freqTipTimer->Stop();
-    delete m_freqTipTimer;
 
     m_trackFrequency->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(FreeDVReporterDialog::OnFilterTrackingEnable), NULL, this);
     m_trackFreqBand->Disconnect(wxEVT_RADIOBUTTON, wxCommandEventHandler(FreeDVReporterDialog::OnFilterTrackingEnable), NULL, this);
@@ -1694,10 +1691,6 @@ void FreeDVReporterDialog::OnTimer(wxTimerEvent& event)
     {
         model->deallocateRemovedItems();
     }
-    else if (event.GetTimer().GetId() == m_freqTipTimer->GetId())
-    {
-        showFrequencyTip_();
-    }
     else
     {
         if (model->sortOnNextTimerInterval)
@@ -1810,28 +1803,38 @@ void FreeDVReporterDialog::showTipWindow_(wxString const& text, wxRect rect)
     }
 }
 
-void FreeDVReporterDialog::showFrequencyTip_()
+wxWindow* FreeDVReporterDialog::listToolTipWindow_()
 {
-    if (!freqTipItem_.IsOk() || !showingCentreFrequency_())
+#if defined(wxHAS_GENERIC_DATAVIEWCTRL)
+    // The rows are drawn in a child window, which needs the tooltip itself.
+    return m_listSpots->GetMainWindow();
+#else
+    return m_listSpots;
+#endif // defined(wxHAS_GENERIC_DATAVIEWCTRL)
+}
+
+void FreeDVReporterDialog::setFrequencyTip_(wxDataViewItem const& item)
+{
+    if (item == freqTipItem_)
     {
         return;
     }
+    freqTipItem_ = item;
 
-    // Only if the pointer's still over the same Frequency cell.
-    const wxPoint pt = wxGetMousePosition();
-    wxDataViewItem item;
-    wxDataViewColumn* col = nullptr;
-    m_listSpots->HitTest(wxPoint(pt.x - m_listSpots->GetScreenPosition().x, pt.y - m_listSpots->GetScreenPosition().y), item, col);
-    if (item != freqTipItem_ || col == nullptr || col->GetModelColumn() != FREQUENCY_COL)
+    wxString text;
+    if (item.IsOk())
     {
-        return;
+        FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
+        wxDataViewItem tipItem = item;
+        text = model->getDialFrequencyTip(tipItem);
     }
-
-    FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
-    wxString text = model->getDialFrequencyTip(item);
     if (text != wxT(""))
     {
-        showTipWindow_(text, m_listSpots->GetItemRect(item, col));
+        listToolTipWindow_()->SetToolTip(text);
+    }
+    else
+    {
+        listToolTipWindow_()->UnsetToolTip();
     }
 }
 
@@ -1870,31 +1873,24 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
         }
         else if (col->GetModelColumn() == FREQUENCY_COL && showingCentreFrequency_())
         {
-            // Wait a second on a new cell before showing its dial frequency.
-            if (item != freqTipItem_)
-            {
-                freqTipItem_ = item;
-                m_freqTipTimer->StartOnce(1000);
-            }
+            setFrequencyTip_(item);
         }
         else if (col->GetModelColumn() == LAST_RX_CALLSIGN_COL)
         {
             tempCallsign_ = model->getRxCallsign(item);
         }
 
-        // Off the Frequency cells: no dial frequency tip to come.
-        if (col->GetModelColumn() != FREQUENCY_COL && freqTipItem_.IsOk())
+        // Off the Frequency cells: no dial frequency tip.
+        if (col->GetModelColumn() != FREQUENCY_COL || !showingCentreFrequency_())
         {
-            freqTipItem_ = wxDataViewItem();
-            m_freqTipTimer->Stop();
+            setFrequencyTip_(wxDataViewItem());
         }
     }
     else
     {
         tempUserMessage_ = wxT("");
         tempCallsign_ = wxT("");
-        freqTipItem_ = wxDataViewItem();
-        m_freqTipTimer->Stop();
+        setFrequencyTip_(wxDataViewItem());
     }
 }
 
