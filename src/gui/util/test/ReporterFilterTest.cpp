@@ -136,6 +136,12 @@ bool offersWhatSuitsEachColumn()
     result &= !ReporterFilter::NeedsValue(Op::STARTS_WITH_NUMBER);
     result &= ReporterFilter::NeedsValue(Op::CONTAINS);
 
+    // Callsign columns are typed in upper case.
+    result &= ReporterFilter::IsCallsign(Field::CALLSIGN);
+    result &= ReporterFilter::IsCallsign(Field::LAST_RX_CALLSIGN);
+    result &= !ReporterFilter::IsCallsign(Field::GRID_SQUARE);
+    result &= !ReporterFilter::IsCallsign(Field::MESSAGE);
+
     // Text can still have an alphabetical comparison from an earlier
     // version; nothing else can have what it doesn't offer.
     result &= ReporterFilter::Fits(Field::CALLSIGN, Op::AT_LEAST);

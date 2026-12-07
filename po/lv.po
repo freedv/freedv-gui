@@ -1062,11 +1062,23 @@ msgid "Choosing a saved filter puts its conditions below."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "New"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid ""
+"Starts a new filter: clears the conditions below. Add some, then Save to "
+"name it."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "Save"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Saves the conditions below as the chosen saved filter."
+msgid ""
+"Saves the conditions below as the chosen saved filter, or asks for a name if "
+"none is chosen."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
@@ -3047,3 +3059,31 @@ msgstr "Pārāk daudz kanālu"
 #, c-format
 msgid "Voice Keyer: Playing file %s to mic input"
 msgstr "Balss manipulators: atskaņo failu %s mikrofona ievadē"
+
+#, c-format
+#~ msgid ""
+#~ "FreeDV GUI %s\n"
+#~ "\n"
+#~ "For Help and Support visit: http://freedv.org\n"
+#~ "\n"
+#~ "GNU Public License V2.1\n"
+#~ "\n"
+#~ "Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently "
+#~ "maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
+#~ "\n"
+#~ "freedv-gui version: %s\n"
+#~ "freedv-gui git hash: %s\n"
+#~ "Using %s\n"
+#~ msgstr ""
+#~ "FreeDV GUI %s\n"
+#~ "\n"
+#~ "Palīdzībai un atbalstam apmeklējiet: http://freedv.org\n"
+#~ "\n"
+#~ "GNU Public License V2.1\n"
+#~ "\n"
+#~ "Izveidojuši David Witten KD0EAG un David Rowe VK5DGR (2012).  Pašlaik "
+#~ "uztur Mooneer Salem K6AQ un David Rowe VK5DGR.\n"
+#~ "\n"
+#~ "freedv-gui versija: %s\n"
+#~ "freedv-gui git hash: %s\n"
+#~ "Izmanto %s\n"

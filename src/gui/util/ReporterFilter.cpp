@@ -252,6 +252,11 @@ bool ReporterFilter::NeedsValue(Op op)
     return op != Op::STARTS_WITH_NUMBER && op != Op::DOES_NOT_START_WITH_NUMBER;
 }
 
+bool ReporterFilter::IsCallsign(Field field)
+{
+    return field == Field::CALLSIGN || field == Field::LAST_RX_CALLSIGN;
+}
+
 const char* ReporterFilter::FieldLabel(Field field)
 {
     int index = static_cast<int>(field);

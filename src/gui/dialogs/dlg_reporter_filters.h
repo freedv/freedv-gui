@@ -69,10 +69,13 @@ private:
         wxString shown;
     };
 
+    // The lists are read-only combo boxes, as in the FreeDV Reporter window,
+    // rather than wxChoice: on GTK a wxChoice opens over the current item and
+    // releasing the mouse button picks whatever is under it.
     struct RowControls
     {
-        wxChoice* field;
-        wxChoice* op;
+        wxComboBox* field;
+        wxComboBox* op;
         wxComboBox* value;
         wxStaticText* unit;
         wxButton* remove;
@@ -85,7 +88,8 @@ private:
     bool frequencyInKhz_;
     Callbacks callbacks_;
 
-    wxChoice* setChoice_;
+    wxComboBox* setChoice_;
+    wxButton* newButton_;
     wxButton* saveButton_;
     wxButton* saveAsButton_;
     wxButton* deleteButton_;
@@ -115,7 +119,11 @@ private:
     int findSet_(wxString const& name) const;
     void storeSet_(wxString const& name);
 
+    // Asks for a name and saves the conditions under it.
+    void saveAsNamed_();
+
     void onSetChosen_(wxCommandEvent& event);
+    void onNew_(wxCommandEvent& event);
     void onSave_(wxCommandEvent& event);
     void onSaveAs_(wxCommandEvent& event);
     void onDelete_(wxCommandEvent& event);
