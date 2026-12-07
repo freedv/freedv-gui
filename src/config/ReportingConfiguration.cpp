@@ -389,7 +389,7 @@ wxString ReportingConfiguration::ListedFrequency(wxString const& text, bool asKh
     {
         return wxEmptyString;
     }
-    return asKhz ? wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000000.0, 4);
+    return HzToDisplayedFrequency(hz, asKhz);
 }
 
 wxString ReportingConfiguration::HzToDisplayedFrequency(uint64_t hz, bool asKhz)
