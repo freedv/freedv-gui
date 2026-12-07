@@ -1188,6 +1188,15 @@ void TxRxThread::rxProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
         processingStats_.start();
 #endif // defined(ENABLE_PROCESSING_STATS)
 
+        // One per run, so ResetAfterGapStep sees runs that went without the
+        // demodulator. It only sees those: received audio that never reaches
+        // this loop isn't counted. Starvation loses nothing (the samples are
+        // late, not gone), and the TX thread's FIFO resets are of its own
+        // FIFOs, but when infifo1 is full the sound card callback drops the
+        // block (g_infifo1_full), and that gap goes unnoticed here unless
+        // the modem loses sync over it. (A reset at the time we notice would
+        // come before the gap -- what's queued precedes it -- so handling it
+        // means marking where in the FIFO it falls.)
         rxPipelineRuns_++;
         auto outputSamples = pipeline_->execute(inputSamples_.get(), nsam, &nout);
 

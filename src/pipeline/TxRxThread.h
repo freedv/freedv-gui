@@ -179,7 +179,10 @@ private:
     std::unique_ptr<short[]> inputSamplesZeros_;
     bool deferReset_;
     // RX side: counts pipeline_ executions, so the demodulator can tell when
-    // it was switched out for a while (see ResetAfterGapStep).
+    // it was switched out for a while (see ResetAfterGapStep). Bumped and read
+    // only on the RX thread -- in rxProcessing_(), and by ResetAfterGapStep
+    // inside the pipeline_->execute() that follows -- so it needs no atomics;
+    // keep it that way.
     uint64_t rxPipelineRuns_;
     std::thread thread_;
 
