@@ -105,15 +105,13 @@ bool keepsThePreviousCallsignWhenWhatWasTypedIsNotOne()
     return result;
 }
 
-bool theCharacterSetsAreExactlyWhatTheySay()
+bool theCharacterSetIsExactlyWhatItSays()
 {
-    // The alphabet the format accepts, and the one a box lets you type, which
-    // leaves "/" out on purpose (see Callsign.h). Pinned as strings: adding,
-    // dropping or duplicating a character changes what a dialog accepts.
+    // The alphabet the format accepts, which a box also lets be typed (see
+    // Callsign.h). Pinned as a string: adding, dropping or duplicating a
+    // character changes what a dialog accepts.
     return wxString(Callsign::ALLOWED_CHARACTERS) ==
-               "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/" &&
-           wxString(Callsign::TYPABLE_CHARACTERS) ==
-               "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+               "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/";
 }
 
 } // namespace
@@ -131,7 +129,7 @@ int main()
     executeTestCase("rejectsWhatTheServerRejects", rejectsWhatTheServerRejects);
     executeTestCase("acceptsCallsignsAndNothingElseIgnoringSurroundingSpace", acceptsCallsignsAndNothingElseIgnoringSurroundingSpace);
     executeTestCase("keepsThePreviousCallsignWhenWhatWasTypedIsNotOne", keepsThePreviousCallsignWhenWhatWasTypedIsNotOne);
-    executeTestCase("theCharacterSetsAreExactlyWhatTheySay", theCharacterSetsAreExactlyWhatTheySay);
+    executeTestCase("theCharacterSetIsExactlyWhatItSays", theCharacterSetIsExactlyWhatItSays);
 
     return testResult();
 }

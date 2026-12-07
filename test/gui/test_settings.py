@@ -1813,14 +1813,24 @@ def test_invalid_callsign():
                 check_values(app, {"txt_callsign": junk})
             press_cancel(app)
 
-        # What the server accepts goes through as it was typed. ("/" can't be
-        # typed - see Callsign.h - but one put in some other way is kept.)
+        # What the server accepts goes through as it was typed, "/" included:
+        # RADEV2's on-air text carries it.
         for callsign in ["W1AW", "2E0ABC", "3DA0RU", "k1abc", "K1ABC/P", "VE3/K1ABC"]:
             open_settings(app, "Reporting")
             set_value(app, "txt_callsign", callsign)
             check_callsign_flagged(app, False)
             press_ok(app)
             check_saved(app, {"/Reporting/Callsign": callsign})
+
+        # A portable callsign goes in from the keyboard, "/" and all.
+        open_settings(app, "Reporting")
+        set_value(app, "txt_callsign", "K1ABC")
+        for ch in "/P":
+            app.key(name("txt_callsign"), ch)
+        check_values(app, {"txt_callsign": "K1ABC/P"})
+        check_callsign_flagged(app, False)
+        press_ok(app)
+        check_saved(app, {"/Reporting/Callsign": "K1ABC/P"})
 
         # Space around a callsign (pasted, say) isn't part of it.
         open_settings(app, "Reporting")
