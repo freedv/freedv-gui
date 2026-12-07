@@ -894,6 +894,14 @@ freedv_set_test_pass_criteria(rade_reporting_awgn "Reporting callsign ZZ0ZZZ @ S
 add_test(NAME rade_reporting_mpp COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test/test_rade_reporting.sh mpp)
 freedv_set_test_pass_criteria(rade_reporting_mpp "Reporting callsign ZZ0ZZZ @ SNR")
 
+# These four drive FreeDV end to end through virtual audio, and the Linux and
+# macOS test steps run them without a ctest --timeout, so a stuck FreeDV, sox
+# or parecord runs to the job's limit instead of failing the test. 900s is
+# ~6x what they take (rade_loss 160s, the reporting ones 135-150s). Killed
+# with SIGTERM, which the scripts clean up after; see TIMEOUT_SIGNAL_NAME.
+set_tests_properties(rade_loss rade_reporting_clean rade_reporting_awgn rade_reporting_mpp
+                     PROPERTIES TIMEOUT 900)
+
 # The icon files for each platform: that they hold FreeDV's icon, in the sizes
 # each looks for, and have been remade since contrib/icon last changed (see
 # contrib/icon/update-icons.sh). The same everywhere, so not run on Windows.
