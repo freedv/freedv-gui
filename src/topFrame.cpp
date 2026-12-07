@@ -814,6 +814,7 @@ TopFrame::TopFrame(wxWindow* parent, wxWindowID id, const wxString& title, const
     m_reportFrequencyList = new MsgListPopup([this](int item) { OnReportFrequencyItemMenu(item); }, freqListOptions);
     m_cboReportFrequency->SetPopupControl(m_reportFrequencyList);
     m_reportFrequencyList->SetDeleteKeyCallback([this](int item) { OnReportFrequencyItemDelete(item); });
+    m_reportFrequencyList->SetItemToolTipCallback([this](int item) { return ReportFrequencyItemToolTip(item); });
     m_cboReportFrequency->SetPopupMaxHeight(300);
     m_cboReportFrequency->SetMinSize(wxSize(150,-1));
     txtReportFreqSizer->Add(m_cboReportFrequency, 1, static_cast<int>(wxALL), 5);

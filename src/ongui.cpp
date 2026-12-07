@@ -2469,6 +2469,28 @@ void MainFrame::updateFreqBoxLabel_()
     updateFreqBoxTooltip_();
 }
 
+// With centre frequencies shown, each frequency in the open list gives its
+// dial frequency in the list's tooltip, as the box does (USB: the dial the
+// centre's worked out from).
+wxString MainFrame::ReportFrequencyItemToolTip(int item)
+{
+    auto const& list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
+    if (!wxGetApp().showingCentreFrequency() || item < 0 || item >= (int)list.size())
+    {
+        return wxEmptyString;
+    }
+
+    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    uint64_t dialHz = ReportingConfiguration::DisplayedFrequencyToHz(list[item], asKhz);
+    if (dialHz == 0)
+    {
+        return wxEmptyString;
+    }
+    wxString dialFreqString = ReportingConfiguration::HzToDisplayedFrequency(dialHz, asKhz);
+    dialFreqString += asKhz ? _("kHz") : _("MHz");
+    return wxString::Format(_("%s %s dial"), dialFreqString, wxT("USB"));
+}
+
 // With centre frequencies shown, the radio's dial frequency goes in the box's
 // tooltip, with the mode the radio reports (as the mode status beside Clear
 // shows it, e.g. a wrong "LSB"), or USB, the mode the centre is worked out

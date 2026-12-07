@@ -2909,6 +2909,17 @@ def test_centre_frequency_column():
             wait_for_cell(app, "K1ABC", FREQUENCY, "14.2375")
             wait_for_cell(app, "W6XYZ", FREQUENCY, "7.1755")
 
+            # Resting on a Frequency cell brings up the station's dial
+            # frequency after a second. (The tip window isn't one the harness
+            # can find, as with the message tips, so this checks only that it
+            # comes and goes without selecting anything or logging an error.)
+            for callsign in ["K1ABC", "W6XYZ", "K1ABC"]:
+                app.activate("reporter")
+                app.hover_row(LIST, (CALLSIGN, callsign), FREQUENCY)
+                time.sleep(1.5)
+            check_equal([row[CALLSIGN] for row in app.rows(LIST) if row["selected"]], [],
+                        "Selected stations after hovering frequencies")
+
             # Filters are given as centre frequencies: 14.2370 is above
             # K1ABC's dial but below its centre.
             set_filter(app, FREQUENCY, ">= (Greater or equal to)", "14.2370")

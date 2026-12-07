@@ -567,6 +567,7 @@ class MainFrame : public TopFrame
         void OnReportFrequencyContextMenu(wxContextMenuEvent& event) override;
         void OnReportFrequencyItemMenu(int item) override;
         void OnReportFrequencyItemDelete(int item) override;
+        wxString ReportFrequencyItemToolTip(int item) override;
 
         void OnSystemColorChanged(wxSysColourChangedEvent& event) override;
         

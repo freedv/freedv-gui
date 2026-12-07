@@ -166,6 +166,14 @@ class FreeDVReporterDialog : public wxFrame
         void DeselectItem();
         void DeselectItem(wxMouseEvent& event);
         void AdjustToolTip(wxMouseEvent& event);
+
+        // Shows the tip window over a list cell (the full message, or a
+        // station's dial frequency).
+        void showTipWindow_(wxString const& text, wxRect rect);
+
+        // With centre frequencies shown, a station's dial frequency appears
+        // over its Frequency cell after the pointer's been there a second.
+        void showFrequencyTip_();
         void OnFilterTrackingEnable(wxCommandEvent& event);
         void OnCopyUserMessage(wxCommandEvent& event);
         void SkipMouseEvent(wxMouseEvent& event);
@@ -222,6 +230,8 @@ class FreeDVReporterDialog : public wxFrame
         wxTimer* m_resortTimer;
         wxTimer* m_highlightClearTimer;
         wxTimer* m_deleteTimer;
+        wxTimer* m_freqTipTimer;
+        wxDataViewItem freqTipItem_;
 
 #if wxCHECK_VERSION(3,3,2)
         wxTipWindow::Ref tipWindow_;
@@ -302,6 +312,11 @@ class FreeDVReporterDialog : public wxFrame
                  return "";
              }
              
+             // A station's dial frequency and the sideband it reports, as
+             // shown over its Frequency cell while centre frequencies are
+             // shown, e.g. "14.2360MHz USB dial".
+             wxString getDialFrequencyTip(wxDataViewItem& item);
+
              wxString getUserMessage(wxDataViewItem& item)
              {
                  if (item.IsOk())
