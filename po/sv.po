@@ -6,8 +6,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: freedv-3.0.0-dev1\n"
-"Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-11-27 23:12-0800\n"
+"Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+"POT-Creation-Date: 2026-12-07 20:36+0000\n"
 "PO-Revision-Date: 2026-11-03 18:10+0100\n"
 "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
 "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
@@ -68,15 +68,20 @@ msgstr "TX brusreducering"
 
 #: src/gui/dialogs/dlg_filter.cpp
 msgid "Enable noise suppression, dereverberation, AGC of mic signal"
-msgstr "Aktivera brusreducering, efterklangsreducering och AGC för mikrofonsignalen"
+msgstr ""
+"Aktivera brusreducering, efterklangsreducering och AGC för mikrofonsignalen"
 
 #: src/gui/dialogs/dlg_filter.cpp
 msgid "AGC"
 msgstr "AGC"
 
 #: src/gui/dialogs/dlg_filter.cpp
-msgid "Automatic level control for microphone. Peak limiting stays on when this is off."
-msgstr "Automatisk nivåkontroll för mikrofon. Toppbegränsning förblir på när detta är avstängt."
+msgid ""
+"Automatic level control for microphone. Peak limiting stays on when this is "
+"off."
+msgstr ""
+"Automatisk nivåkontroll för mikrofon. Toppbegränsning förblir på när detta "
+"är avstängt."
 
 #: src/gui/dialogs/dlg_filter.cpp
 msgid "Speaker Audio Post-Processing"
@@ -87,8 +92,12 @@ msgid "BW Expander"
 msgstr "BW Expander"
 
 #: src/gui/dialogs/dlg_filter.cpp
-msgid "Expands RADE RX audio to 24kHz. Requires speaker or headset capable of >16kHz sample rate."
-msgstr "Utökar RADE RX-ljud till 24kHz. Kräver högtalare eller headset som klarar >16kHz samplingsfrekvens."
+msgid ""
+"Expands RADE RX audio to 24kHz. Requires speaker or headset capable of "
+">16kHz sample rate."
+msgstr ""
+"Utökar RADE RX-ljud till 24kHz. Kräver högtalare eller headset som klarar "
+">16kHz samplingsfrekvens."
 
 #: src/gui/dialogs/dlg_filter.cpp
 msgid "Enable"
@@ -254,7 +263,9 @@ msgid "Left Channel Vox Tone"
 msgstr "VOX-ton i vänster kanal"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "FreeDV is running: CAT and PTT port changes reconnect to the radio when applied."
+msgid ""
+"FreeDV is running: CAT and PTT port changes reconnect to the radio when "
+"applied."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
@@ -298,16 +309,22 @@ msgid "CAT via Data port"
 msgstr "CAT via dataport"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Always assert RTS on the Hamlib serial port (e.g. to power a radio interface)"
-msgstr "Aktivera alltid RTS på Hamlibs serieport (t.ex. för att driva ett radiogränssnitt)"
+msgid ""
+"Always assert RTS on the Hamlib serial port (e.g. to power a radio interface)"
+msgstr ""
+"Aktivera alltid RTS på Hamlibs serieport (t.ex. för att driva ett "
+"radiogränssnitt)"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Force RTS"
 msgstr "Tvinga RTS"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Always assert DTR on the Hamlib serial port (e.g. to power a radio interface)"
-msgstr "Aktivera alltid DTR på Hamlibs serieport (t.ex. för att driva ett radiogränssnitt)"
+msgid ""
+"Always assert DTR on the Hamlib serial port (e.g. to power a radio interface)"
+msgstr ""
+"Aktivera alltid DTR på Hamlibs serieport (t.ex. för att driva ett "
+"radiogränssnitt)"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Force DTR"
@@ -422,8 +439,12 @@ msgid "Enable QSO Logging"
 msgstr "Aktivera QSO-loggning"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Enables QSO logging using the WSJT-X support in your preferred logging program."
-msgstr "Aktiverar QSO-loggning med hjälp av WSJT-X-stödet i ditt föredragna loggningsprogram."
+msgid ""
+"Enables QSO logging using the WSJT-X support in your preferred logging "
+"program."
+msgstr ""
+"Aktiverar QSO-loggning med hjälp av WSJT-X-stödet i ditt föredragna "
+"loggningsprogram."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "IP Address:"
@@ -438,8 +459,12 @@ msgid "Enable UDP Broadcast"
 msgstr "Aktivera UDP Broadcast"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Broadcasts received callsign/frequency data as JSON UDP datagrams (e.g. to a multicast group or a local listener)."
-msgstr "Sänder mottagna data om anropssignal och frekvens som JSON-UDP-datagram (t.ex. till en multicastgrupp eller en lokal lyssnare)."
+msgid ""
+"Broadcasts received callsign/frequency data as JSON UDP datagrams (e.g. to a "
+"multicast group or a local listener)."
+msgstr ""
+"Sänder mottagna data om anropssignal och frekvens som JSON-UDP-datagram "
+"(t.ex. till en multicastgrupp eller en lokal lyssnare)."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Stations Heard Log File:"
@@ -503,28 +528,45 @@ msgid "Momentary PTT (hold key to transmit)"
 msgstr "Momentan PTT (håll ned knappen för att sända)"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "When enabled, you must hold the PTT button or key to keep transmitting. Releasing it returns to receive."
-msgstr "När funktionen är aktiverad måste du hålla ned PTT-knappen eller tangenten för att fortsätta sända. När du släpper den återgår programmet till mottagning."
+msgid ""
+"When enabled, you must hold the PTT button or key to keep transmitting. "
+"Releasing it returns to receive."
+msgstr ""
+"När funktionen är aktiverad måste du hålla ned PTT-knappen eller tangenten "
+"för att fortsätta sända. När du släpper den återgår programmet till "
+"mottagning."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "TX/RX Delay (milliseconds): "
 msgstr "TX/RX-fördröjning (millisekunder): "
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "The amount of time to wait between toggling PTT and stopping/starting TX audio in milliseconds."
-msgstr "Tiden att vänta mellan att växla PTT och stoppa/starta TX-ljud i millisekunder."
+msgid ""
+"The amount of time to wait between toggling PTT and stopping/starting TX "
+"audio in milliseconds."
+msgstr ""
+"Tiden att vänta mellan att växla PTT och stoppa/starta TX-ljud i "
+"millisekunder."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Enable Time-Out Timer (TOT):"
 msgstr "Aktivera Time-Out Timer (TOT):"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "When enabled, FreeDV will automatically stop transmitting after the configured time period has elapsed."
-msgstr "När den är aktiverad kommer FreeDV automatiskt att sluta sända efter att den konfigurerade tidsperioden har förflutit."
+msgid ""
+"When enabled, FreeDV will automatically stop transmitting after the "
+"configured time period has elapsed."
+msgstr ""
+"När den är aktiverad kommer FreeDV automatiskt att sluta sända efter att den "
+"konfigurerade tidsperioden har förflutit."
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "The number of seconds FreeDV will transmit before automatically dropping back to receive."
-msgstr "Antalet sekunder som FreeDV kommer att sända innan den automatiskt faller tillbaka för att ta emot."
+msgid ""
+"The number of seconds FreeDV will transmit before automatically dropping "
+"back to receive."
+msgstr ""
+"Antalet sekunder som FreeDV kommer att sända innan den automatiskt faller "
+"tillbaka för att ta emot."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "seconds"
@@ -555,15 +597,46 @@ msgid "Save and restore the frequency on start and stop"
 msgstr "Spara och återställ frekvensen vid start och stopp"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "When checked, Start sets the radio to the frequency FreeDV last used, and Stop returns the radio to the frequency and mode it had before Start. When unchecked, FreeDV shows the radio's current frequency on Start and leaves the radio where it is on Stop."
-msgstr "När det är markerat ställer Start in radion på den frekvens som FreeDV användes senast, och Stop återställer radion till den frekvens och det läge den hade före start. När avmarkerat visar FreeDV radions aktuella frekvens på Start och lämnar radion där den är på Stop."
+msgid ""
+"When checked, Start sets the radio to the frequency FreeDV last used, and "
+"Stop returns the radio to the frequency and mode it had before Start. When "
+"unchecked, FreeDV shows the radio's current frequency on Start and leaves "
+"the radio where it is on Stop."
+msgstr ""
+"När det är markerat ställer Start in radion på den frekvens som FreeDV "
+"användes senast, och Stop återställer radion till den frekvens och det läge "
+"den hade före start. När avmarkerat visar FreeDV radions aktuella frekvens "
+"på Start och lämnar radion där den är på Stop."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Frequency entry in kHz"
 msgstr "Frekvensinmatning i kHz"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "FreeDV is running: frequency/mode control changes reconnect to the radio when applied."
+msgid ""
+"Center shows and takes frequencies as the center of the signal, 1.5kHz above "
+"the USB dial, including in FreeDV Reporter's Frequency column. Analog mode "
+"always shows the dial. Only the display changes: the radio, FreeDV Reporter, "
+"PSK Reporter and logs still use the dial frequency."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Show frequencies as:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Dial"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Center"
+msgstr "C&skriv in RX"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"FreeDV is running: frequency/mode control changes reconnect to the radio "
+"when applied."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
@@ -639,7 +712,9 @@ msgid "sample(s)"
 msgstr "prov(er)"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "FreeDV is running: changes on this page briefly restart the audio when applied."
+msgid ""
+"FreeDV is running: changes on this page briefly restart the audio when "
+"applied."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
@@ -703,16 +778,24 @@ msgid "Location to save raw recordings: "
 msgstr "Plats för att spara råinspelningar: "
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Location which to save raw recordings started via the Record button in the main window."
-msgstr "Plats för att spara råinspelningar startade via knappen Spela in i huvudfönstret."
+msgid ""
+"Location which to save raw recordings started via the Record button in the "
+"main window."
+msgstr ""
+"Plats för att spara råinspelningar startade via knappen Spela in i "
+"huvudfönstret."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Location to save decoded recordings: "
 msgstr "Plats för att spara avkodade inspelningar: "
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Location which to save decoded recordings started via the Record button in the main window."
-msgstr "Plats för att spara avkodade inspelningar startade via knappen Spela in i huvudfönstret."
+msgid ""
+"Location which to save decoded recordings started via the Record button in "
+"the main window."
+msgstr ""
+"Plats för att spara avkodade inspelningar startade via knappen Spela in i "
+"huvudfönstret."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Modem Options"
@@ -775,7 +858,9 @@ msgid "Enable Experimental Features"
 msgstr "Aktivera experimentella funktioner"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "FreeDV is running: FIFO size and Verbose changes briefly restart the audio when applied."
+msgid ""
+"FreeDV is running: FIFO size and Verbose changes briefly restart the audio "
+"when applied."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
@@ -794,8 +879,21 @@ msgstr "Frekvens (Hz):"
 msgid "Amplitude (pk): "
 msgstr "Amplitud (pk): "
 
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Enter center frequency (MHz):"
+msgstr "Ange frekvens (MHz):"
+
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Enter center frequency (kHz):"
+msgstr "Ange frekvens (kHz):"
+
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or FN31pr). Enter them, or turn off reporting, and try again."
+msgid ""
+"Reporting needs a callsign FreeDV Reporter accepts (an amateur radio "
+"callsign, e.g. W1AW, 2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. "
+"FN31 or FN31pr). Enter them, or turn off reporting, and try again."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
@@ -833,8 +931,12 @@ msgid "Cancel"
 msgstr "Avbryt"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Testing of tone based PTT not supported; try PTT after pressing Start on main window"
-msgstr "Testning av tonbaserad PTT stöds inte; prova PTT efter att ha tryckt på Start i huvudfönstret"
+msgid ""
+"Testing of tone based PTT not supported; try PTT after pressing Start on "
+"main window"
+msgstr ""
+"Testning av tonbaserad PTT stöds inte; prova PTT efter att ha tryckt på "
+"Start i huvudfönstret"
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp src/main.cpp
 #: src/ongui.cpp src/util.cpp
@@ -844,20 +946,32 @@ msgstr "Fel"
 #. TRANSLATORS: %s is the error message returned by Hamlib.
 #: src/gui/dialogs/dlg_options.cpp
 #, c-format
-msgid "Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial Device, Rate, and Params match your radio"
-msgstr "Det gick inte att ansluta till radio med Hamlib (%s). Se till att Hamlib seriell enhet, hastighet och parametrar matchar din radio"
+msgid ""
+"Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial "
+"Device, Rate, and Params match your radio"
+msgstr ""
+"Det gick inte att ansluta till radio med Hamlib (%s). Se till att Hamlib "
+"seriell enhet, hastighet och parametrar matchar din radio"
 
 #. TRANSLATORS: The first %s is the serial port and the second is the error message returned by the operating system.
 #: src/gui/dialogs/dlg_options.cpp
 #, c-format
-msgid "Couldn't open serial port %s (%s). This is likely due to not having permission to access the chosen port."
-msgstr "Det gick inte att öppna serieporten %s (%s). Detta beror troligen på att du inte har behörighet att komma åt den valda porten."
+msgid ""
+"Couldn't open serial port %s (%s). This is likely due to not having "
+"permission to access the chosen port."
+msgstr ""
+"Det gick inte att öppna serieporten %s (%s). Detta beror troligen på att du "
+"inte har behörighet att komma åt den valda porten."
 
 #. TRANSLATORS: %s is the error message returned by OmniRig.
 #: src/gui/dialogs/dlg_options.cpp
 #, c-format
-msgid "Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and OmniRig configuration is correct."
-msgstr "Det gick inte att ansluta till radio med OmniRig (%s). Se till att rigg-ID och OmniRig-konfiguration är korrekt."
+msgid ""
+"Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and "
+"OmniRig configuration is correct."
+msgstr ""
+"Det gick inte att ansluta till radio med OmniRig (%s). Se till att rigg-ID "
+"och OmniRig-konfiguration är korrekt."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Device"
@@ -929,7 +1043,8 @@ msgid ""
 "Copy radio audio devices, rig control and callsign/grid square settings\n"
 "from another program installed on this computer."
 msgstr ""
-"Kopiera radioljudenheter, riggkontroll och inställningar för anropssignal/rutnät\n"
+"Kopiera radioljudenheter, riggkontroll och inställningar för anropssignal/"
+"rutnät\n"
 "från ett annat program installerat på den här datorn."
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
@@ -1061,6 +1176,11 @@ msgid "callsign"
 msgstr "anropssignal"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
+#, c-format
+msgid "callsign (%s is not an amateur radio callsign FreeDV Reporter accepts)"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "grid square"
 msgstr "lokatorruta"
 
@@ -1100,6 +1220,15 @@ msgstr "Granska varje sida innan du klickar på Slutför."
 #, fuzzy
 msgid "Setup Wizard"
 msgstr "Konfigurera &guide..."
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr MHz"
+msgstr ""
+
+#. TRANSLATORS: Abbreviation of "Center" (centre frequency).
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr kHz"
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
 msgid "Callsign"
@@ -1235,8 +1364,11 @@ msgid "Track:"
 msgstr "Spår:"
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Filters FreeDV Reporter list based on radio's current frequency or band."
-msgstr "Filtrerar FreeDV Reporter-lista baserat på radions aktuella frekvens eller band."
+msgid ""
+"Filters FreeDV Reporter list based on radio's current frequency or band."
+msgstr ""
+"Filtrerar FreeDV Reporter-lista baserat på radions aktuella frekvens eller "
+"band."
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "band"
@@ -1260,15 +1392,20 @@ msgstr "Skicka"
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Sends message to FreeDV Reporter. Right-click for additional options."
-msgstr "Skickar meddelande till FreeDV Reporter. Högerklicka för ytterligare alternativ."
+msgstr ""
+"Skickar meddelande till FreeDV Reporter. Högerklicka för ytterligare "
+"alternativ."
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Clear"
 msgstr "Rensa"
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Clears message from FreeDV Reporter. Right-click for additional options."
-msgstr "Rensar meddelande från FreeDV Reporter. Högerklicka för ytterligare alternativ."
+msgid ""
+"Clears message from FreeDV Reporter. Right-click for additional options."
+msgstr ""
+"Rensar meddelande från FreeDV Reporter. Högerklicka för ytterligare "
+"alternativ."
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Show"
@@ -1385,6 +1522,27 @@ msgstr "Max vilotid"
 #, c-format
 msgid "QSY request sent to %s"
 msgstr "QSY-begäran skickad till %s"
+
+#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
+msgid "MHz"
+msgstr "MHz"
+
+#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
+msgid "kHz"
+msgstr "kHz"
+
+#. TRANSLATORS: the first %s is a frequency with its units, e.g.
+#. 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
+#: src/gui/dialogs/freedv_reporter.cpp src/ongui.cpp
+#, c-format
+msgid "%s %s dial"
+msgstr ""
+
+#. TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "%s dial"
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid ">= (Greater or equal to)"
@@ -1533,6 +1691,13 @@ msgid_plural "%d seconds remaining"
 msgstr[0] "%d sekund återstår"
 msgstr[1] "%d sekunder återstår"
 
+#: src/gui/util/CallsignEntry.h
+msgid ""
+"Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur "
+"radio callsign has a digit after its first one to three characters and ends "
+"in a letter (e.g. W1AW, 2E0ABC or 3DA0RU)."
+msgstr ""
+
 #: src/gui/util/GridSquare.cpp
 msgid "ENE"
 msgstr "ENE"
@@ -1598,7 +1763,10 @@ msgid "WNW"
 msgstr "VNV"
 
 #: src/gui/util/GridSquareEntry.h
-msgid "Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."
+msgid ""
+"Not a valid grid square/locator, so it will not be saved. A locator is two "
+"letters A-R, optionally followed by two digits, two letters A-X and two more "
+"digits (e.g. FN31 or FN31pr)."
 msgstr ""
 
 #: src/main.cpp
@@ -1610,24 +1778,12 @@ msgid "Application Expired"
 msgstr "Ansökan har löpt ut"
 
 #: src/main.cpp
-msgid "This version of FreeDV has expired. Please download a new version from freedv.org."
-msgstr "Denna version av FreeDV har upphört att gälla. Ladda ner en ny version från freedv.org."
-
-#: src/main.cpp src/ongui.cpp
-msgid "Radio Freq. (kHz)"
-msgstr "Radiofrekv. (kHz)"
-
-#: src/main.cpp src/ongui.cpp
-msgid "kHz"
-msgstr "kHz"
-
-#: src/main.cpp src/ongui.cpp src/topFrame.cpp
-msgid "Radio Freq. (MHz)"
-msgstr "Radiofrekv. (MHz)"
-
-#: src/main.cpp src/ongui.cpp
-msgid "MHz"
-msgstr "MHz"
+msgid ""
+"This version of FreeDV has expired. Please download a new version from "
+"freedv.org."
+msgstr ""
+"Denna version av FreeDV har upphört att gälla. Ladda ner en ny version från "
+"freedv.org."
 
 #: src/main.cpp src/ongui.cpp
 msgid "Turn On"
@@ -1775,12 +1931,18 @@ msgid "Adjust Monitor Volume..."
 msgstr "Justera monitorvolymen..."
 
 #: src/main.cpp
-msgid "Microphone permissions must be granted to FreeDV for it to function properly."
-msgstr "Mikrofonbehörigheter måste ges till FreeDV för att det ska fungera korrekt."
+msgid ""
+"Microphone permissions must be granted to FreeDV for it to function properly."
+msgstr ""
+"Mikrofonbehörigheter måste ges till FreeDV för att det ska fungera korrekt."
 
 #: src/main.cpp
-msgid "Reporting requires a valid callsign and grid square in Tools->Settings. Reporting will be disabled."
-msgstr "Rapportering kräver en giltig anropssignal och lokatorruta i Verktyg->Inställningar. Rapportering kommer att inaktiveras."
+msgid ""
+"Reporting requires a valid callsign and grid square in Tools->Settings. "
+"Reporting will be disabled."
+msgstr ""
+"Rapportering kräver en giltig anropssignal och lokatorruta i Verktyg-"
+">Inställningar. Rapportering kommer att inaktiveras."
 
 #: src/main.cpp src/topFrame.cpp
 msgid "&Start Modem"
@@ -1792,27 +1954,45 @@ msgstr "&Stoppa modemet"
 
 #: src/main.cpp
 msgid "No Sound Cards configured, use Tools->Settings to configure"
-msgstr "Inga ljudkort konfigurerade, använd Verktyg->Inställningar för att konfigurera"
+msgstr ""
+"Inga ljudkort konfigurerade, använd Verktyg->Inställningar för att "
+"konfigurera"
 
 #: src/main.cpp
 #, c-format
-msgid "Could not find RX input sound device '%s'. Please check settings and try again."
-msgstr "Det gick inte att hitta RX-ingångsljudenheten '%s'. Kontrollera inställningarna och försök igen."
+msgid ""
+"Could not find RX input sound device '%s'. Please check settings and try "
+"again."
+msgstr ""
+"Det gick inte att hitta RX-ingångsljudenheten '%s'. Kontrollera "
+"inställningarna och försök igen."
 
 #: src/main.cpp
 #, c-format
-msgid "Could not find RX output sound device '%s'. Please check settings and try again."
-msgstr "Det gick inte att hitta RX-utgångsljudenheten '%s'. Kontrollera inställningarna och försök igen."
+msgid ""
+"Could not find RX output sound device '%s'. Please check settings and try "
+"again."
+msgstr ""
+"Det gick inte att hitta RX-utgångsljudenheten '%s'. Kontrollera "
+"inställningarna och försök igen."
 
 #: src/main.cpp
 #, c-format
-msgid "Could not find TX input sound device '%s'. Please check settings and try again."
-msgstr "Det gick inte att hitta TX-ingångsljudenheten '%s'. Kontrollera inställningarna och försök igen."
+msgid ""
+"Could not find TX input sound device '%s'. Please check settings and try "
+"again."
+msgstr ""
+"Det gick inte att hitta TX-ingångsljudenheten '%s'. Kontrollera "
+"inställningarna och försök igen."
 
 #: src/main.cpp
 #, c-format
-msgid "Could not find TX output sound device '%s'. Please check settings and try again."
-msgstr "Det gick inte att hitta TX-utgångsljudenheten '%s'. Kontrollera inställningarna och försök igen."
+msgid ""
+"Could not find TX output sound device '%s'. Please check settings and try "
+"again."
+msgstr ""
+"Det gick inte att hitta TX-utgångsljudenheten '%s'. Kontrollera "
+"inställningarna och försök igen."
 
 #: src/main.cpp
 #, c-format
@@ -1821,8 +2001,15 @@ msgstr "Ett fel uppstod vid initialisering av ljudmotorn: %s."
 
 #: src/main.cpp
 #, c-format
-msgid "Your %s device cannot be found and may have been removed from your system. Please reattach this device, close this message box and retry. If this fails, go to Tools->Settings to check your settings."
-msgstr "Din %s enhet kan inte hittas och kan ha tagits bort från ditt system. Anslut den här enheten igen, stäng meddelanderutan och försök igen. Om detta misslyckas, gå till Verktyg->Inställningar för att kontrollera dina inställningar."
+msgid ""
+"Your %s device cannot be found and may have been removed from your system. "
+"Please reattach this device, close this message box and retry. If this "
+"fails, go to Tools->Settings to check your settings."
+msgstr ""
+"Din %s enhet kan inte hittas och kan ha tagits bort från ditt system. Anslut "
+"den här enheten igen, stäng meddelanderutan och försök igen. Om detta "
+"misslyckas, gå till Verktyg->Inställningar för att kontrollera dina "
+"inställningar."
 
 #: src/main.cpp
 msgid "Sound Device Not Found"
@@ -1830,8 +2017,13 @@ msgstr "Ljudenhet hittades inte"
 
 #: src/main.cpp
 #, c-format
-msgid "Your %s device is set to use a sample rate of %d, which is less than the minimum of %d. Please go to Tools->Settings to check your settings."
-msgstr "Din %s-enhet är inställd på att använda en samplingsfrekvens på %d, vilket är mindre än minimum på %d. Gå till Verktyg->Inställningar för att kontrollera dina inställningar."
+msgid ""
+"Your %s device is set to use a sample rate of %d, which is less than the "
+"minimum of %d. Please go to Tools->Settings to check your settings."
+msgstr ""
+"Din %s-enhet är inställd på att använda en samplingsfrekvens på %d, vilket "
+"är mindre än minimum på %d. Gå till Verktyg->Inställningar för att "
+"kontrollera dina inställningar."
 
 #: src/main.cpp src/voicekeyer.cpp
 msgid "Sample Rate Too Low"
@@ -1840,19 +2032,43 @@ msgstr "Samplingsfrekvens för låg"
 #: src/main.cpp
 #, c-format
 msgid ""
-"The following microphone/speaker devices are set to a sample rate below the recommended minimum of %d Hz:\n"
+"The following microphone/speaker devices are set to a sample rate below the "
+"recommended minimum of %d Hz:\n"
 "%s\n"
 "\n"
-"FreeDV will still work, but speech will sound muffled to you or to other stations, depending on which device it is. If your device supports a sample rate higher than 16 kHz, consider enabling it."
+"FreeDV will still work, but speech will sound muffled to you or to other "
+"stations, depending on which device it is. If your device supports a sample "
+"rate higher than 16 kHz, consider enabling it."
 msgstr ""
-"Följande mikrofon-/högtalarenheter är inställda på en samplingsfrekvens under det rekommenderade minimum av %d Hz:\n"
+"Följande mikrofon-/högtalarenheter är inställda på en samplingsfrekvens "
+"under det rekommenderade minimum av %d Hz:\n"
 "%s\n"
 "\n"
-"FreeDV kommer fortfarande att fungera, men talet kommer att låta dämpat för dig eller för andra stationer, beroende på vilken enhet det är. Om din enhet stöder en samplingsfrekvens högre än 16 kHz, överväg att aktivera den."
+"FreeDV kommer fortfarande att fungera, men talet kommer att låta dämpat för "
+"dig eller för andra stationer, beroende på vilken enhet det är. Om din enhet "
+"stöder en samplingsfrekvens högre än 16 kHz, överväg att aktivera den."
 
 #: src/main.cpp
 msgid "Low Sample Rate"
 msgstr "Låg samplingsfrekvens"
+
+#: src/main.cpp
+#, c-format
+msgid ""
+"FreeDV Reporter refused to let \"%s\" report, so your station won't be "
+"reported. The other stations are still shown.\n"
+"\n"
+"FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or "
+"3DA0RU). Correct the callsign in Settings->Edit Settings."
+msgstr ""
+
+#: src/main.cpp
+#, c-format
+msgid ""
+"\n"
+"\n"
+"The server said: %s"
+msgstr ""
 
 #. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
 #: src/main.cpp
@@ -1904,7 +2120,8 @@ msgid ""
 "\n"
 "GNU Public License V2.1\n"
 "\n"
-"Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
+"Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently "
+"maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
 "\n"
 "freedv-gui version: %s\n"
 "freedv-gui git hash: %s\n"
@@ -1916,7 +2133,8 @@ msgstr ""
 "\n"
 "GNU Public License V2.1\n"
 "\n"
-"Skapad av David Witten KD0EAG och David Rowe VK5DGR (2012).  För närvarande underhålls av Mooneer Salem K6AQ och David Rowe VK5DGR.\n"
+"Skapad av David Witten KD0EAG och David Rowe VK5DGR (2012).  För närvarande "
+"underhålls av Mooneer Salem K6AQ och David Rowe VK5DGR.\n"
 "\n"
 "freedv-gui version: %s\n"
 "freedv-gui git hash: %s\n"
@@ -1932,8 +2150,14 @@ msgid "unk"
 msgstr "okänd"
 
 #: src/ongui.cpp
-msgid "The radio's model is empty. This is likely due to changes in Hamlib between FreeDV releases. Please click Stop Modem, double-check your CAT settings and push Start Modem again."
-msgstr "Radions modell är tom. Detta beror sannolikt på förändringar i Hamlib mellan FreeDV-släpp. Klicka på Stoppa modem, dubbelkolla dina CAT-inställningar och tryck på Start Modem igen."
+msgid ""
+"The radio's model is empty. This is likely due to changes in Hamlib between "
+"FreeDV releases. Please click Stop Modem, double-check your CAT settings and "
+"push Start Modem again."
+msgstr ""
+"Radions modell är tom. Detta beror sannolikt på förändringar i Hamlib mellan "
+"FreeDV-släpp. Klicka på Stoppa modem, dubbelkolla dina CAT-inställningar och "
+"tryck på Start Modem igen."
 
 #. TRANSLATORS: %s is the error message returned by Hamlib.
 #: src/ongui.cpp
@@ -2046,6 +2270,24 @@ msgstr "&Klistra"
 #, c-format
 msgid "&Delete %s%s from list"
 msgstr "&Radera %s%s från listan"
+
+#: src/ongui.cpp
+#, fuzzy
+msgid "Center Freq. (MHz)"
+msgstr "Ange frekvens (MHz):"
+
+#: src/ongui.cpp
+#, fuzzy
+msgid "Center Freq. (kHz)"
+msgstr "Ange frekvens (kHz):"
+
+#: src/ongui.cpp src/topFrame.cpp
+msgid "Radio Freq. (MHz)"
+msgstr "Radiofrekv. (MHz)"
+
+#: src/ongui.cpp
+msgid "Radio Freq. (kHz)"
+msgstr "Radiofrekv. (kHz)"
 
 #: src/ongui.cpp
 msgid "Export FreeDV Configuration"
@@ -2286,8 +2528,12 @@ msgid "Level"
 msgstr "Nivå"
 
 #: src/topFrame.cpp
-msgid "RX: Peak level of radio's audio output, TX: Peak level of microphone audio from the sound card (before noise reduction/AGC/level settings)."
-msgstr "RX: Toppnivå för radions ljudutgång, TX: Toppnivå för mikrofonljud från ljudkortet (före brusreducering/AGC/nivåinställningar)."
+msgid ""
+"RX: Peak level of radio's audio output, TX: Peak level of microphone audio "
+"from the sound card (before noise reduction/AGC/level settings)."
+msgstr ""
+"RX: Toppnivå för radions ljudutgång, TX: Toppnivå för mikrofonljud från "
+"ljudkortet (före brusreducering/AGC/nivåinställningar)."
 
 #: src/topFrame.cpp
 msgid "Sync"
@@ -2326,8 +2572,12 @@ msgid "FDV Reporting"
 msgstr "FDV-rapportering"
 
 #: src/topFrame.cpp
-msgid "Quick ON/OFF for FreeDV Reporting, when enabled in Tools->Settings->Reporting."
-msgstr "Snabb PÅ/AV för FreeDV-rapportering, när det är aktiverat i Verktyg->Inställningar->Rapportering."
+msgid ""
+"Quick ON/OFF for FreeDV Reporting, when enabled in Tools->Settings-"
+">Reporting."
+msgstr ""
+"Snabb PÅ/AV för FreeDV-rapportering, när det är aktiverat i Verktyg-"
+">Inställningar->Rapportering."
 
 #: src/topFrame.cpp
 msgid "Stats"
@@ -2410,7 +2660,8 @@ msgid "Toggle Voice Keyer. Right-click for additional options."
 msgstr "Växla röstnycklare. Högerklicka för fler alternativ."
 
 #: src/topFrame.cpp
-msgid "Switch between Receive and Transmit. Right-click for additional options."
+msgid ""
+"Switch between Receive and Transmit. Right-click for additional options."
 msgstr "Växla mellan mottagning och sändning. Högerklicka för fler alternativ."
 
 #: src/topFrame.h
@@ -2427,8 +2678,14 @@ msgid "Please ensure that no other applications are accessing the port."
 msgstr "Se till att inga andra applikationer har åtkomst till porten."
 
 #: src/util.cpp
-msgid "Please ensure that you have permission to access the port. Adding yourself to the 'dialout' group (and logging out/back in) along with reattaching your radio to your PC will typically ensure this."
-msgstr "Se till att du har behörighet att komma åt porten. Om du lägger till dig själv i 'dialout'-gruppen (och loggar ut/åter in) tillsammans med att du återansluter din radio till din PC, säkerställer du vanligtvis detta."
+msgid ""
+"Please ensure that you have permission to access the port. Adding yourself "
+"to the 'dialout' group (and logging out/back in) along with reattaching your "
+"radio to your PC will typically ensure this."
+msgstr ""
+"Se till att du har behörighet att komma åt porten. Om du lägger till dig "
+"själv i 'dialout'-gruppen (och loggar ut/åter in) tillsammans med att du "
+"återansluter din radio till din PC, säkerställer du vanligtvis detta."
 
 #: src/util.cpp
 msgid "Please ensure that you have permission to access the port."
@@ -2477,12 +2734,22 @@ msgid "Couldn't open: %s"
 msgstr "Kunde inte öppna: %s"
 
 #: src/voicekeyer.cpp
-msgid "The selected voice keyer file does not have a high enough sample rate to guarantee acceptable audio quality. Please ensure that your file's sample rate is 16 kHz or greater."
-msgstr "Den valda filen för röstnycklaren har inte tillräckligt hög samplingsfrekvens för att ge godtagbar ljudkvalitet. Se till att filens samplingsfrekvens är minst 16 kHz."
+msgid ""
+"The selected voice keyer file does not have a high enough sample rate to "
+"guarantee acceptable audio quality. Please ensure that your file's sample "
+"rate is 16 kHz or greater."
+msgstr ""
+"Den valda filen för röstnycklaren har inte tillräckligt hög "
+"samplingsfrekvens för att ge godtagbar ljudkvalitet. Se till att filens "
+"samplingsfrekvens är minst 16 kHz."
 
 #: src/voicekeyer.cpp
-msgid "The selected voice keyer file must only contain a single channel. Please use an audio editor to convert the file to a mono file."
-msgstr "Den valda filen för röstnycklaren får bara innehålla en kanal. Använd en ljudredigerare för att konvertera filen till mono."
+msgid ""
+"The selected voice keyer file must only contain a single channel. Please use "
+"an audio editor to convert the file to a mono file."
+msgstr ""
+"Den valda filen för röstnycklaren får bara innehålla en kanal. Använd en "
+"ljudredigerare för att konvertera filen till mono."
 
 #: src/voicekeyer.cpp
 msgid "Too Many Channels"
