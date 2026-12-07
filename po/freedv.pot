@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.0.0\n"
 "Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-12-04 18:22-0800\n"
+"POT-Creation-Date: 2026-12-06 15:49-0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -957,11 +957,23 @@ msgid "Choosing a saved filter puts its conditions below."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "New"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid ""
+"Starts a new filter: clears the conditions below. Add some, then Save to "
+"name it."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "Save"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Saves the conditions below as the chosen saved filter."
+msgid ""
+"Saves the conditions below as the chosen saved filter, or asks for a name if "
+"none is chosen."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp

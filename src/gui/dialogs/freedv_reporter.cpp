@@ -531,6 +531,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnEditFilters, this, editFiltersItem->GetId());
     filterMenu_->AppendSeparator();
     rebuildFilterSetMenu_();
+    updateFilterToggle_();
 
     // Trigger auto-layout of window.
     // ==============================
@@ -2078,11 +2079,6 @@ void FreeDVReporterDialog::rebuildFilterSetMenu_()
         filterSetMenuItems_.push_back(item);
         filterSetMenuNames_[item->GetId()] = set.name;
     }
-
-    if (filtersOnMenuItem_ != nullptr)
-    {
-        filtersOnMenuItem_->Check(model->getFiltersEnabled());
-    }
 }
 
 void FreeDVReporterDialog::updateFilterToggle_()
@@ -2115,6 +2111,15 @@ void FreeDVReporterDialog::updateFilterToggle_()
     m_filterToggle->SetLabel(on ? wxString::Format(_("Filter: %s"), which) : wxString(_("Filter Off")));
     m_filterToggle->SetValue(on);
     m_filterToggle->Enable(!conditions.empty());
+
+    // Likewise Filter->Use Filter: there's nothing to use until there are
+    // conditions (e.g. a saved filter is chosen).
+    if (filtersOnMenuItem_ != nullptr)
+    {
+        filtersOnMenuItem_->Enable(!conditions.empty());
+        filtersOnMenuItem_->Check(on);
+    }
+
     if (on)
     {
         m_filterToggle->SetToolTip(wxString::Format(
@@ -2275,9 +2280,15 @@ void FreeDVReporterDialog::OnColumnHeaderRightClick(wxDataViewEvent& event)
                     // TRANSLATORS: %s is a unit, e.g. "km" or "minutes".
                     prompt = wxString::Format(_("Enter value for column filter (%s):"), unit);
                 }
-                wxTextEntryDialog dlg(this, prompt, _("Set Column Filter"), current);
+                wxTextEntryDialog dlg(this, prompt, _("Set Column Filter"),
+                                      ReporterFilter::IsCallsign(field) ? current.Upper() : current);
+#if wxCHECK_VERSION(3,1,0)
+                if (ReporterFilter::IsCallsign(field)) dlg.ForceUpper();
+#endif // wxCHECK_VERSION(3,1,0)
                 if (dlg.ShowModal() != wxID_OK) return;
-                if (!ReporterFilter::FromDisplayValue(field, dlg.GetValue(), metric, khz, condition.value) ||
+                wxString value = dlg.GetValue();
+                if (ReporterFilter::IsCallsign(field)) value.MakeUpper();
+                if (!ReporterFilter::FromDisplayValue(field, value, metric, khz, condition.value) ||
                     !ReporterFilter::IsUsable(condition))
                 {
                     wxMessageBox(_("This column's filter needs a number (0 or more for minutes)."),

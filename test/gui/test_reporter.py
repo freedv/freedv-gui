@@ -2220,7 +2220,8 @@ def test_filter_sets():
     the Filter menu; new ones made in Filter->Edit Filters..., a table of
     conditions (column, comparison, value) that a station has to meet to be
     listed; switching between them, and turning them off and on with the
-    button beside the band filter."""
+    button beside the band filter. Callsigns are shown in upper case, and
+    New starts a filter from nothing."""
     with ReporterServer() as server:
         server.station("K1ABC", "FN42").set_frequency(14236000)
         server.station("VK5DGR", "PF95", rx_only=True).set_frequency(7177000)
@@ -2236,8 +2237,13 @@ def test_filter_sets():
                 check_equal(app.menu_checked("Filter/" + name, window="reporter"), False, "%s checked" % name)
             check_equal(label(app, "reporter.btnFilter"), "Filter Off", "Filter button")
 
+            # With no conditions, there's nothing for Use Filter to use.
+            check_equal(app.menu_enabled("Filter/Use Filter", window="reporter"), False, "Use Filter enabled")
+
             app.menu("Filter/Hide RX only", window="reporter")
             wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
+            check_equal(app.menu_enabled("Filter/Use Filter", window="reporter"), True, "Use Filter enabled")
+            check_equal(app.menu_checked("Filter/Use Filter", window="reporter"), True, "Use Filter checked")
             check_equal(label(app, "reporter.btnFilter"), "Filter: Hide RX only", "Filter button")
             check_equal(app.menu_checked("Filter/Hide RX only", window="reporter"), True, "Hide RX only checked")
             check("Status *" in column_titles(app), "The filtered column isn't marked: %r" % column_titles(app))
@@ -2249,8 +2255,8 @@ def test_filter_sets():
             check_equal(app.menu_checked("Filter/Within 1000 km", window="reporter"), True, "Within 1000 km checked")
 
             # Changed from a column's heading, it isn't that saved filter
-            # any more.
-            set_column_filter(app, CALLSIGN, "Is not", "W6XYZ")
+            # any more. (A callsign typed in lower case is upper case.)
+            set_column_filter(app, CALLSIGN, "Is not", "w6xyz")
             wait_for_callsigns(app, [])
             check_equal(label(app, "reporter.btnFilter"), "Filter: 2 conditions", "Filter button")
             check_equal(app.menu_checked("Filter/Within 1000 km", window="reporter"), False, "Within 1000 km checked")
@@ -2269,6 +2275,8 @@ def test_filter_sets():
             wait_for_editor_count(app, "1 of 3 stations listed")
             app.click("reporterFilters.btnAdd")
             app.wait_until(lambda: len(editor_rows(app)) == 2, description="a condition to be added")
+            app.set_value("reporterFilters.value1", "k1")
+            check_equal(app.get("reporterFilters.value1")["value"], "K1", "Callsign typed in lower case")
             app.set_value("reporterFilters.field1", "Status")
             check("RX Only" in item_labels(app, "reporterFilters.value1"),
                   "Statuses offered: %r" % item_labels(app, "reporterFilters.value1"))
@@ -2345,7 +2353,6 @@ def test_filter_sets():
             app.click("reporterFilters.btnDelete")
             check_equal(item_labels(app, "reporterFilters.cbSet"), ["Hide RX only", "Within 1000 km", "UK NET"],
                         "Saved filters after deleting one")
-            check_equal(app.get("reporterFilters.btnSave")["enabled"], False, "Save enabled with none chosen")
             app.set_value("reporterFilters.cbSet", "UK NET")
             app.set_value("reporterFilters.value0", "1000")
             app.click("reporterFilters.btnSave")
@@ -2353,13 +2360,36 @@ def test_filter_sets():
             wait_for_callsigns(app, ["W6XYZ"])
             check_equal(label(app, "reporter.btnFilter"), "Filter: UK NET", "Filter button")
 
+            # New starts from nothing; Save, with no saved filter chosen,
+            # asks for a name.
+            open_filter_editor(app)
+            app.click("reporterFilters.btnNew")
+            app.wait_until(lambda: editor_rows(app) == [], description="the conditions to be cleared")
+            check_equal(app.get("reporterFilters.cbSet")["value"], "", "Saved filter chosen after New")
+            wait_for_editor_count(app, "3 of 3 stations listed")
+            for button in ["btnSave", "btnSaveAs"]:
+                check_equal(app.get("reporterFilters." + button)["enabled"], False, "%s enabled with no conditions" % button)
+            app.click("reporterFilters.btnAdd")
+            app.wait_until(lambda: len(editor_rows(app)) == 1, description="a condition to be added")
+            app.set_value("reporterFilters.op0", "Starts with")
+            app.set_value("reporterFilters.value0", "k1")
+            wait_for_editor_count(app, "1 of 3 stations listed")
+            app.click("reporterFilters.btnSave")
+            app.wait_for_window("@Save Filter")
+            app.set_value("@Save Filter/wxTextCtrl", "K1 only")
+            app.click("@Save Filter/OK")
+            app.wait_for_window_closed("@Save Filter")
+            check_equal(app.get("reporterFilters.cbSet")["value"], "K1 only", "Saved filter chosen")
+            close_filter_editor(app)
+            wait_for_callsigns(app, ["K1ABC"])
+            check_equal(label(app, "reporter.btnFilter"), "Filter: K1 only", "Filter button")
+
             quit_and_check_log(app)
             saved = freedvtest.read_config(app.config_path)
-            check_equal(saved.get("/Reporting/FreeDV/Filter/SetNames"), "Hide RX only,Within 1000 km,UK NET",
+            check_equal(saved.get("/Reporting/FreeDV/Filter/SetNames"), "Hide RX only,Within 1000 km,UK NET,K1 only",
                         "Saved filters")
-            check_equal(saved.get("/Reporting/FreeDV/Filter/ActiveSet"), "UK NET", "Filter in use")
-            check_equal(saved.get("/Reporting/FreeDV/Filter/Conditions"),
-                        "distance|at_most|1000,status|is_not|RX Only", "Conditions saved")
+            check_equal(saved.get("/Reporting/FreeDV/Filter/ActiveSet"), "K1 only", "Filter in use")
+            check_equal(saved.get("/Reporting/FreeDV/Filter/Conditions"), "callsign|starts_with|K1", "Conditions saved")
 
 
 def test_filter_files():

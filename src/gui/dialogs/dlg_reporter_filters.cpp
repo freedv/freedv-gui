@@ -49,6 +49,36 @@ wxColour invalidColour()
     return wxTheColourDatabase->Find("FIREBRICK");
 }
 
+wxComboBox* newList(wxWindow* parent, wxSize size = wxDefaultSize)
+{
+    return new wxComboBox(parent, wxID_ANY, wxEmptyString, wxDefaultPosition, size, 0, nullptr,
+                          static_cast<int>(wxCB_DROPDOWN) | static_cast<int>(wxCB_READONLY));
+}
+
+void selectInList(wxComboBox* list, int selection)
+{
+    list->SetSelection(selection);
+
+    // On GTK, the text of what was chosen before stays shown otherwise.
+    if (selection == wxNOT_FOUND && !list->GetValue().IsEmpty())
+    {
+        list->ChangeValue(wxEmptyString);
+    }
+}
+
+// Callsigns are shown in upper case, as they are in the list.
+void upperCaseCallsign(wxComboBox* value)
+{
+    wxString text = value->GetValue();
+    wxString upper = text.Upper();
+    if (upper != text)
+    {
+        long insertionPoint = value->GetInsertionPoint();
+        value->ChangeValue(upper);
+        value->SetInsertionPoint(insertionPoint);
+    }
+}
+
 } // namespace
 
 ReporterFiltersDialog::ReporterFiltersDialog(wxWindow* parent, std::vector<ReporterFilter::NamedSet> sets,
@@ -67,14 +97,18 @@ ReporterFiltersDialog::ReporterFiltersDialog(wxWindow* parent, std::vector<Repor
     // The named sets.
     auto setSizer = new wxBoxSizer(wxHORIZONTAL);
     setSizer->Add(new wxStaticText(this, wxID_ANY, _("Saved filter:")), 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
-    setChoice_ = new wxChoice(this, wxID_ANY, wxDefaultPosition, wxSize(200, -1));
+    setChoice_ = newList(this, wxSize(200, -1));
     setChoice_->SetName("reporterFilters.cbSet");
     setChoice_->SetToolTip(_("Choosing a saved filter puts its conditions below."));
     setSizer->Add(setChoice_, 1, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
 
+    newButton_ = new wxButton(this, wxID_ANY, _("New"));
+    newButton_->SetName("reporterFilters.btnNew");
+    newButton_->SetToolTip(_("Starts a new filter: clears the conditions below. Add some, then Save to name it."));
     saveButton_ = new wxButton(this, wxID_ANY, _("Save"));
     saveButton_->SetName("reporterFilters.btnSave");
-    saveButton_->SetToolTip(_("Saves the conditions below as the chosen saved filter."));
+    saveButton_->SetToolTip(
+        _("Saves the conditions below as the chosen saved filter, or asks for a name if none is chosen."));
     saveAsButton_ = new wxButton(this, wxID_ANY, _("Save As..."));
     saveAsButton_->SetName("reporterFilters.btnSaveAs");
     deleteButton_ = new wxButton(this, wxID_ANY, _("Delete"));
@@ -85,7 +119,7 @@ ReporterFiltersDialog::ReporterFiltersDialog(wxWindow* parent, std::vector<Repor
     exportButton_ = new wxButton(this, wxID_ANY, _("Export..."));
     exportButton_->SetName("reporterFilters.btnExport");
     exportButton_->SetToolTip(_("Writes the chosen saved filter, with the conditions below, to a file to pass on."));
-    for (auto button : {saveButton_, saveAsButton_, deleteButton_, importButton_, exportButton_})
+    for (auto button : {newButton_, saveButton_, saveAsButton_, deleteButton_, importButton_, exportButton_})
     {
         setSizer->Add(button, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
     }
@@ -130,7 +164,8 @@ ReporterFiltersDialog::ReporterFiltersDialog(wxWindow* parent, std::vector<Repor
     Fit();
     Centre();
 
-    setChoice_->Bind(wxEVT_CHOICE, &ReporterFiltersDialog::onSetChosen_, this);
+    setChoice_->Bind(wxEVT_COMBOBOX, &ReporterFiltersDialog::onSetChosen_, this);
+    newButton_->Bind(wxEVT_BUTTON, &ReporterFiltersDialog::onNew_, this);
     saveButton_->Bind(wxEVT_BUTTON, &ReporterFiltersDialog::onSave_, this);
     saveAsButton_->Bind(wxEVT_BUTTON, &ReporterFiltersDialog::onSaveAs_, this);
     deleteButton_->Bind(wxEVT_BUTTON, &ReporterFiltersDialog::onDelete_, this);
@@ -165,7 +200,7 @@ void ReporterFiltersDialog::rebuildSetChoice_(wxString const& select)
     {
         setChoice_->Append(set.name);
     }
-    setChoice_->SetSelection(findSet_(select));
+    selectInList(setChoice_, findSet_(select));
 }
 
 void ReporterFiltersDialog::loadConditions_(ReporterFilter::Conditions const& conditions)
@@ -189,12 +224,12 @@ void ReporterFiltersDialog::rebuildRows_()
     for (int index = 0; index < (int)rows_.size(); index++)
     {
         RowControls controls;
-        controls.field = new wxChoice(rowPanel_, wxID_ANY);
+        controls.field = newList(rowPanel_);
         for (int field = 0; field < ReporterFilter::NUM_FIELDS; field++)
         {
             controls.field->Append(wxGetTranslation(ReporterFilter::FieldLabel((ReporterFilter::Field)field)));
         }
-        controls.op = new wxChoice(rowPanel_, wxID_ANY);
+        controls.op = newList(rowPanel_);
         controls.value = new wxComboBox(rowPanel_, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(180, -1));
         controls.unit = new wxStaticText(rowPanel_, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(60, -1));
         controls.remove = new wxButton(rowPanel_, wxID_ANY, _("Remove"));
@@ -212,7 +247,7 @@ void ReporterFiltersDialog::rebuildRows_()
         rowSizer_->Add(controls.remove, 0, wxALIGN_CENTER_VERTICAL);
         rowControls_.push_back(controls);
 
-        controls.field->Bind(wxEVT_CHOICE, [this, index](wxCommandEvent&) {
+        controls.field->Bind(wxEVT_COMBOBOX, [this, index](wxCommandEvent&) {
             auto field = (ReporterFilter::Field)rowControls_[index].field->GetSelection();
             if (field != rows_[index].field)
             {
@@ -228,7 +263,7 @@ void ReporterFiltersDialog::rebuildRows_()
             }
             updateState_();
         });
-        controls.op->Bind(wxEVT_CHOICE, [this, index](wxCommandEvent&) {
+        controls.op->Bind(wxEVT_COMBOBOX, [this, index](wxCommandEvent&) {
             auto ops = opsFor_(rows_[index]);
             int selection = rowControls_[index].op->GetSelection();
             if (selection >= 0 && selection < (int)ops.size()) rows_[index].op = ops[selection];
@@ -236,6 +271,7 @@ void ReporterFiltersDialog::rebuildRows_()
             updateState_();
         });
         auto valueChanged = [this, index](wxCommandEvent&) {
+            if (ReporterFilter::IsCallsign(rows_[index].field)) upperCaseCallsign(rowControls_[index].value);
             rows_[index].shown = rowControls_[index].value->GetValue();
             updateState_();
         };
@@ -278,7 +314,7 @@ void ReporterFiltersDialog::refreshRow_(int index)
     auto& row = rows_[index];
     auto& controls = rowControls_[index];
 
-    controls.field->SetSelection((int)row.field);
+    selectInList(controls.field, (int)row.field);
 
     // The comparisons this column offers, plus one it doesn't that a filter
     // from an earlier version may have.
@@ -295,10 +331,10 @@ void ReporterFiltersDialog::refreshRow_(int index)
         row.op = ops.front();
         selected = 0;
     }
-    controls.op->SetSelection(selected);
+    selectInList(controls.op, selected);
 
     // What can be chosen, where there's a short list.
-    wxString shown = row.shown;
+    wxString shown = ReporterFilter::IsCallsign(row.field) ? row.shown.Upper() : row.shown;
     controls.value->Clear();
     if (ReporterFilter::KindOf(row.field) == ReporterFilter::Kind::TEXT && callbacks_.currentValues &&
         (row.field == ReporterFilter::Field::STATUS || row.field == ReporterFilter::Field::TX_MODE ||
@@ -366,11 +402,13 @@ void ReporterFiltersDialog::updateState_()
         countText_->SetLabel(wxString::Format(_("%d of %d stations listed"), counts.first, counts.second));
     }
 
+    // (A saved filter with no conditions wouldn't do anything.)
     bool chosen = setChoice_->GetSelection() != wxNOT_FOUND;
+    bool savable = valid && !rows_.empty();
     okButton_->Enable(valid);
     applyButton_->Enable(valid);
-    saveButton_->Enable(valid && chosen);
-    saveAsButton_->Enable(valid);
+    saveButton_->Enable(savable);
+    saveAsButton_->Enable(savable);
     deleteButton_->Enable(chosen);
     exportButton_->Enable(valid && chosen);
 }
@@ -409,6 +447,15 @@ void ReporterFiltersDialog::onSetChosen_(wxCommandEvent&)
     updateState_();
 }
 
+void ReporterFiltersDialog::onNew_(wxCommandEvent&)
+{
+    // The saved filters are left as they are; these conditions become one
+    // when saved.
+    selectInList(setChoice_, wxNOT_FOUND);
+    loadConditions_({});
+    addButton_->SetFocus();
+}
+
 void ReporterFiltersDialog::onSave_(wxCommandEvent&)
 {
     int selection = setChoice_->GetSelection();
@@ -416,9 +463,18 @@ void ReporterFiltersDialog::onSave_(wxCommandEvent&)
     {
         storeSet_(sets_[selection].name);
     }
+    else
+    {
+        saveAsNamed_();
+    }
 }
 
 void ReporterFiltersDialog::onSaveAs_(wxCommandEvent&)
+{
+    saveAsNamed_();
+}
+
+void ReporterFiltersDialog::saveAsNamed_()
 {
     wxTextEntryDialog dlg(this, _("Name for this filter:"), _("Save Filter"), getActiveSet());
     if (dlg.ShowModal() != wxID_OK) return;

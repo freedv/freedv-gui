@@ -127,6 +127,10 @@ public:
     static std::vector<Op> OpsFor(Field field);
     static bool NeedsValue(Op op);
 
+    // Whether a field holds callsigns (shown and typed in upper case;
+    // matching ignores case either way).
+    static bool IsCallsign(Field field);
+
     // Whether a field can have an op at all: one OpsFor() offers, or one
     // left by an earlier version (which compared text alphabetically).
     static bool Fits(Field field, Op op);
