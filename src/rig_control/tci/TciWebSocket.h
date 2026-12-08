@@ -26,12 +26,15 @@
 #include <atomic>
 #include <functional>
 #include <future>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "websocketpp_config.h"
 #include <websocketpp/client.hpp>
 
 #include "TcpConnectionHandler.h"
+#include "ThreadedTimer.h"
 
 // A WebSocket client for one connection to a TCI server: TCI is ASCII
 // commands in text frames (binary frames carry audio and IQ, which aren't
@@ -59,7 +62,9 @@ public:
     // Queues one text frame. Dropped if the WebSocket isn't open.
     void sendText(std::string const& text);
 
-    // Sends a close frame (if open) and drops the connection.
+    // Sends a close frame (if open) and drops the connection once the server
+    // has answered it (or hasn't, in time). The future is ready once the
+    // connection's been dropped.
     std::future<void> close();
 
 private:
@@ -74,6 +79,11 @@ private:
     WebSocketClient::connection_ptr connection_;
     bool wsOpen_; // only used on the worker thread
     bool tcpConnected_; // only used on the worker thread
+
+    // The futures close() has returned while it waits for the server's close
+    // frame; only used on the worker thread.
+    std::vector<std::shared_ptr<std::promise<void>>> closePromises_;
+    ThreadedTimer closeTimer_;
 
     virtual void onConnect_() override;
     virtual void onDisconnect_() override;

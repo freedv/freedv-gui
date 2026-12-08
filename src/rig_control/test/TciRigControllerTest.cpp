@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <csignal>
 #include <condition_variable>
 #include <cstdint>
 #include <cstring>
@@ -292,10 +293,17 @@ private:
     }
 
     // The next text frame from the client, unmasked. False on timeout, EOF
-    // or a close frame (lastReadWasClose_ says which).
+    // or a close frame (lastReadWasClose_ says which). A close frame is
+    // answered, and the connection then closed, as a real server does.
     bool recvText_(std::string& payload, int timeoutMs)
     {
         lastReadWasClose_ = false;
+        if (clientFd_ < 0)
+        {
+            // Already closed.
+            lastReadWasClose_ = true;
+            return false;
+        }
         while (true)
         {
             unsigned char header[2];
@@ -325,6 +333,9 @@ private:
 
             if (opcode == 0x8)
             {
+                std::string status = data.substr(0, 2);
+                sendAll_(std::string(1, (char)0x88) + (char)status.size() + status);
+                closeClient();
                 lastReadWasClose_ = true;
                 return false;
             }
@@ -448,6 +459,13 @@ struct Fixture
         , controller(*controllerStorage)
     {
         events.listenTo(controller);
+    }
+
+    // The server goes first, so that a controller still connected doesn't
+    // wait for it to answer its close frame.
+    ~Fixture()
+    {
+        server.closeClient();
     }
 
     // Connects, with the server sending its usual state.
@@ -722,8 +740,21 @@ bool disconnects()
     Fixture f;
     if (!f.connect()) return false;
 
+    // (The controller only lets go once the server has answered its close
+    // frame, so that's read first.)
     f.controller.disconnect();
-    return f.events.disconnected() && f.server.clientCloses() && !f.controller.isConnected() && f.events.noErrors();
+    return f.server.clientCloses() && f.events.disconnected() && !f.controller.isConnected() && f.events.noErrors();
+}
+
+bool disconnectsWithoutCloseReply()
+{
+    Fixture f;
+    if (!f.connect()) return false;
+
+    // The server reads nothing, so never answers the close frame: the
+    // controller gives up waiting for it.
+    f.controller.disconnect();
+    return f.events.disconnected() && !f.controller.isConnected() && f.events.noErrors();
 }
 
 bool unkeysAndRestoresOnDisconnect()
@@ -740,6 +771,7 @@ bool unkeysAndRestoresOnDisconnect()
     return f.server.expectCommand("trx:0,false;") &&
         f.server.expectCommand("vfo:0,0,14236000;") &&
         f.server.expectCommand("modulation:0,usb;") &&
+        f.server.clientCloses() &&
         f.events.disconnected();
 }
 
@@ -758,7 +790,7 @@ bool reconnectsAfterDisconnecting()
     if (!f.connect()) return false;
 
     f.controller.disconnect();
-    if (!f.events.disconnected()) return false;
+    if (!f.server.clientCloses() || !f.events.disconnected()) return false;
 
     f.controller.connect();
     return f.server.acceptAndInit() &&
@@ -779,7 +811,8 @@ bool destroysCleanlyWhileConnected()
         if (!server.expectCommand("trx:0,true;")) return false;
     }
 
-    // Unkeyed on the way out.
+    // Unkeyed on the way out. (The server wasn't reading, so the controller
+    // didn't wait for it to answer its close frame for long.)
     return server.expectCommand("trx:0,false;");
 }
 
@@ -827,7 +860,7 @@ bool sharesConnectionWithLaterClient()
     if (!f.server.expectCommand("vfo:1,0,7160000;")) return false;
 
     second->disconnect();
-    return events1.disconnected() && f.server.clientCloses() && f.events.noErrors() && events1.noErrors();
+    return f.server.clientCloses() && events1.disconnected() && f.events.noErrors() && events1.noErrors();
 }
 
 bool sharesConnectionWhileConnecting()
@@ -867,6 +900,13 @@ int main()
 {
     ulog_set_quiet(true);
 
+    // The fake server may close the connection while the client is still
+    // writing to it: as in the app, that's a failed write rather than
+    // SIGPIPE killing the process.
+#if !defined(_WIN32)
+    signal(SIGPIPE, SIG_IGN);
+#endif // !defined(_WIN32)
+
     executeTestCase("parsesCommands", parsesCommands);
     executeTestCase("mapsModes", mapsModes);
     executeTestCase("connectsAndReportsState", connectsAndReportsState);
@@ -885,6 +925,7 @@ int main()
     executeTestCase("pttIgnoredWhenNotConnected", pttIgnoredWhenNotConnected);
     executeTestCase("reportsRefusedPtt", reportsRefusedPtt);
     executeTestCase("disconnects", disconnects);
+    executeTestCase("disconnectsWithoutCloseReply", disconnectsWithoutCloseReply);
     executeTestCase("unkeysAndRestoresOnDisconnect", unkeysAndRestoresOnDisconnect);
     executeTestCase("reportsLostConnection", reportsLostConnection);
     executeTestCase("reconnectsAfterDisconnecting", reconnectsAfterDisconnecting);

@@ -26,12 +26,24 @@
 #include "TciWebSocket.h"
 #include "logging/ulog.h"
 
+// How long close() waits for the server to answer the close frame.
+static constexpr int TCI_CLOSE_TIMEOUT_MS = 1000;
+
 TciWebSocket::TciWebSocket(OnOpenFn onOpen, OnCloseFn onClose, OnTextFn onTextReceived)
     : onOpenFn_(std::move(onOpen))
     , onCloseFn_(std::move(onClose))
     , onTextFn_(std::move(onTextReceived))
     , wsOpen_(false)
     , tcpConnected_(false)
+    , closeTimer_(TCI_CLOSE_TIMEOUT_MS, [this](ThreadedTimer&) {
+        enqueue_([this]() {
+            if (!closePromises_.empty())
+            {
+                log_warn("TCI server %s port %d didn't answer the close frame, dropping the connection", host_.c_str(), port_);
+                disconnect();
+            }
+        });
+    }, false)
 {
     // websocketpp: only log connections coming and going.
     client_.clear_access_channels(websocketpp::log::alevel::all);
@@ -42,6 +54,9 @@ TciWebSocket::TciWebSocket(OnOpenFn onOpen, OnCloseFn onClose, OnTextFn onTextRe
 
 TciWebSocket::~TciWebSocket()
 {
+    // Its callback queues work on this object.
+    closeTimer_.stop();
+
     // Nothing is to be passed on to the owner from here on: it may be going
     // away too.
     enqueue_([this]() {
@@ -88,21 +103,41 @@ void TciWebSocket::sendText(std::string const& text)
 
 std::future<void> TciWebSocket::close()
 {
-    // The close frame is written through the write handler, which queues it
-    // behind this task, so the connection is only dropped (by a task queued
-    // after that) once it's been sent.
     auto prom = std::make_shared<std::promise<void>>();
     auto fut = prom->get_future();
     enqueue_([this, prom]() {
+        if (!closePromises_.empty())
+        {
+            // Already waiting for the server: done along with that.
+            closePromises_.push_back(prom);
+            return;
+        }
+
         if (connection_ && wsOpen_)
         {
+            wsOpen_ = false;
+
+            // The connection's dropped once the server has answered the close
+            // frame and closed it (as a WebSocket client leaves that to the
+            // server), by which time everything it sent before has been read;
+            // or after TCI_CLOSE_TIMEOUT_MS if it doesn't. Dropping it before
+            // that would leave the echoes of the last commands unread, and a
+            // socket closed with unread data is reset (on Windows at least),
+            // which can make the server lose the commands sent just before
+            // the close frame, e.g. restoring the radio's mode.
             websocketpp::lib::error_code ec;
             connection_->close(websocketpp::close::status::normal, "", ec);
+            if (!ec && tcpConnected_)
+            {
+                closePromises_.push_back(prom);
+                closeTimer_.start();
+                return;
+            }
         }
         wsOpen_ = false;
 
-        // Both queued, in this order, behind the close frame. (The future
-        // disconnect() returns can't be waited for on this thread.)
+        // Both queued, in this order, behind anything already written. (The
+        // future disconnect() returns can't be waited for on this thread.)
         auto disconnectFut = disconnect();
         (void)disconnectFut;
         enqueue_([prom]() { prom->set_value(); });
@@ -186,6 +221,21 @@ void TciWebSocket::onDisconnect_()
     if (onCloseFn_)
     {
         onCloseFn_();
+    }
+
+    // Anything waiting in close() is done (queued, so that's once this
+    // disconnect has finished).
+    if (!closePromises_.empty())
+    {
+        closeTimer_.stop();
+        auto proms = std::move(closePromises_);
+        closePromises_.clear();
+        enqueue_([proms]() {
+            for (auto& prom : proms)
+            {
+                prom->set_value();
+            }
+        });
     }
 }
 
