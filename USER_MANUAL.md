@@ -1008,6 +1008,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
 3. Build system:
     * Build the macOS DMG as ULFO. (PR #1639)
+    * Match log message formats to their arguments, so that FreeDV builds when freedv-backend checks them. (PR #1682)
 
 ## V2.4.1 October 2026
 
