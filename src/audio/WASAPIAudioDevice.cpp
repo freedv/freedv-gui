@@ -511,7 +511,7 @@ void WASAPIAudioDevice::start()
             HRESULT res = CoInitializeEx(nullptr, COINIT_MULTITHREADED | COINIT_DISABLE_OLE1DDE);
             if (FAILED(res))
             {
-                log_warn("Could not initialize COM (res = %d)", res);
+                log_warn("Could not initialize COM (res = %ld)", res);
             }
             
             // Temporarily raise priority of task
