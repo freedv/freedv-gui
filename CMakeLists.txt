@@ -911,6 +911,16 @@ add_test(NAME icon_files
 set_tests_properties(icon_files PROPERTIES PASS_REGULAR_EXPRESSION "Icon files OK")
 endif(NOT WIN32)
 
+# The RADE verification report (test/rade_verification_report.py, which
+# test/rade_verification_report.sh and test/RadeVerificationReport.ps1 run):
+# what it makes of both loss tests' logs, and the report it writes. Needs no
+# audio devices. Windows CI runs the script itself, through the .ps1.
+if(NOT WIN32)
+add_test(NAME rade_verification_report
+         COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/test_rade_verification_report.py)
+set_tests_properties(rade_verification_report PROPERTIES PASS_REGULAR_EXPRESSION "rade_verification_report tests OK")
+endif(NOT WIN32)
+
 # The icon that macOS shows for FreeDV.app (in the Finder, the Dock and so on)
 # on the version of macOS it's run on. CI also runs this on older versions of
 # macOS than it builds on (see .github/workflows/cmake-macos.yml).

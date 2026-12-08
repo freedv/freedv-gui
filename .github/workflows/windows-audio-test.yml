@@ -115,6 +115,8 @@ jobs:
       shell: pwsh
       run: |
           Copy-Item -Path ${{github.workspace}}/test/RadeVerificationReport.ps1 -Destination ${{github.workspace}}\FreeDV-Install-Location\bin
+          Copy-Item -Path ${{github.workspace}}/test/rade_verification_report.py -Destination ${{github.workspace}}\FreeDV-Install-Location\bin
+          Copy-Item -Path ${{github.workspace}}/test/rade_verification_report.md.in -Destination ${{github.workspace}}\FreeDV-Install-Location\bin
 
     - name: Copy sanitizer suppression files to install folder
       if: ${{ inputs['sanitizer-mode'] }}
