@@ -26,8 +26,12 @@ on:
         value: ${{ jobs.baseline.outputs.radae_commit }}
 
 env:
-  # freedv/rade_c, branch dr-tx-bpf.
-  RADE_C_COMMIT: 7eda42f0f10ec5df6ff409527f5855d5b3ed1c94
+  # freedv/rade_c, main: the same commit the backend builds the modem from
+  # (RADE_C_GIT_TAG in freedv-backend's cmake/BuildRADE.cmake). The baseline
+  # has to be measured with the rade_c the app under test links, or the loss
+  # test compares FreeDV against a codec it doesn't run. Move the two pins
+  # together.
+  RADE_C_COMMIT: 79e3374f1cebd8bbccf037243c7f6d83b1ebac14
   # drowe67/radae, branch main (loss.py and all.wav).
   RADAE_COMMIT: b9abf772ea1ba5c7763904d3492520ac45770420
   # Opus, as rade_c's own build pins it.
