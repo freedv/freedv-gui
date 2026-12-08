@@ -492,7 +492,7 @@ void MainApp::UnitTest_()
             g_recFileFromModulator = true;
         }
 
-        log_info("Transmitting %d times", utTxAttempts);
+        log_info("Transmitting %ld times", utTxAttempts);
         for (int numTimes = 0; numTimes < utTxAttempts; numTimes++)
         {
             // Fire event to begin TX
@@ -540,7 +540,7 @@ void MainApp::UnitTest_()
                 });
 
                 // Transmit for user given time period (default 60 seconds)
-                log_info("Sleeping for %d seconds", utTxTimeSeconds);
+                log_info("Sleeping for %ld seconds", utTxTimeSeconds);
                 std::this_thread::sleep_for(std::chrono::seconds(utTxTimeSeconds));
             }
             
@@ -860,7 +860,7 @@ bool MainApp::OnCmdLineParsed(wxCmdLineParser& parser)
 
         if (parser.Found("txtime", &utTxTimeSeconds))
         {
-            log_info("Will transmit for %d seconds", utTxTimeSeconds);
+            log_info("Will transmit for %ld seconds", utTxTimeSeconds);
         }
         else
         {
@@ -869,7 +869,7 @@ bool MainApp::OnCmdLineParsed(wxCmdLineParser& parser)
 
         if (parser.Found("txattempts", &utTxAttempts))
         {
-            log_info("Will transmit %d time(s)", utTxAttempts);
+            log_info("Will transmit %ld time(s)", utTxAttempts);
         }
         else
         {
