@@ -2832,6 +2832,75 @@ def test_receive_not_a_callsign():
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def test_callsign_change_while_transmitting():
+    """A callsign changed in Settings while transmitting is only sent from the
+    next over. RADEV2 streams the callsign alongside the voice, and its
+    receiver joins a message's blocks by position alone: text replaced in the
+    middle of an over could reach a receiver that stays in sync as a mix of
+    the two callsigns. Between overs the receiver loses sync and starts
+    afresh. As in test_receive_reports(), FreeDV receives itself."""
+    new_callsign = "AB2YYY"
+
+    def received(log):
+        return re.findall(r"OnRadeTextRx_: received (\S*)", log)
+
+    extra = dict(Rig__HalfDuplex=False, Reporting__Enable=True, Reporting__Callsign=CALLSIGN,
+                 Reporting__GridSquare="DM12", Reporting__Frequency=14236000,
+                 Reporting__ManualFrequencyReporting=True, Reporting__FreeDV__Enable=False)
+    with audio_devices(), Loopback(RADIO_TX, RADIO_RX):
+        with freedvtest.start(settings=settings(**extra)) as app:
+            app.wait_for_window("main")
+            start_modem(app)
+            app.click("main.btnPTT")
+            wait_for_transmit(app)
+            app.wait_until(lambda: app.state()["sync"] == 1, timeout=20, description="FreeDV to sync")
+            app.wait_until(lambda: CALLSIGN in received(app.log()), timeout=20,
+                           description="the first callsign to be received")
+
+            # Changed mid-over: the over carries on with the callsign it began
+            # with, received again (so it's still being decoded) and nothing
+            # else.
+            before = len(received(app.log()))
+            change_settings(app, "Reporting", txt_callsign=new_callsign)
+            check_equal(transmitting(app), True, "Transmitting after changing the callsign")
+            app.wait_until(lambda: len(received(app.log())) > before, timeout=20,
+                           description="text to be received after changing the callsign")
+            time.sleep(10)
+            check_equal(transmitting(app), True, "Transmitting at the end of the first over")
+            check_equal(sorted(set(received(app.log())[before:])), [CALLSIGN],
+                        "Callsigns received in the rest of the over")
+            check("Settings changed while transmitting" in app.log(),
+                  "FreeDV didn't say it was holding the change back until the over ended")
+            check("Setting callsign to %s" % new_callsign not in app.log(),
+                  "The new callsign was set while transmitting")
+
+            # Applied once back on receive. (Held changes are retried each
+            # second, so keying up again at once would hold it for that over
+            # too: wait for it, as anyone would between overs.)
+            app.click("main.btnPTT")
+            wait_for_transmit(app, False)
+            app.wait_until(lambda: "Setting callsign to %s" % new_callsign in app.log(), timeout=10,
+                           description="the new callsign to be set once back on receive")
+
+            # The next over sends the new one.
+            app.click("main.btnPTT")
+            wait_for_transmit(app)
+            app.wait_until(lambda: app.state()["sync"] == 1, timeout=20, description="FreeDV to sync again")
+            app.wait_until(lambda: new_callsign in received(app.log()), timeout=20,
+                           description="the new callsign to be received in the next over")
+            app.click("main.btnPTT")
+            wait_for_transmit(app, False)
+
+            # Nothing but the two callsigns was ever received: no text made of
+            # parts of both.
+            check_equal(sorted(set(received(app.log()))), sorted([CALLSIGN, new_callsign]),
+                        "Callsigns received")
+            check_equal(freedvtest.read_config(app.config_path).get("/Reporting/Callsign"), new_callsign,
+                        "Saved callsign")
+            stop_modem(app)
+            quit_and_check_log(app)
+
+
 def change_settings(app, tab, **values):
     app.menu("Settings/Edit Settings...")
     app.wait_for_window("settings")
@@ -3511,6 +3580,7 @@ SCENARIOS = {
     "window_position": test_window_position,
     "receive_reports": test_receive_reports,
     "receive_not_a_callsign": test_receive_not_a_callsign,
+    "callsign_change_while_transmitting": test_callsign_change_while_transmitting,
     "test_tone": test_test_tone,
     "duplex_while_running": test_duplex_while_running,
     "audio_while_running": test_audio_while_running,
