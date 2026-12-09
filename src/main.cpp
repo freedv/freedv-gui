@@ -1462,6 +1462,7 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, _("FreeDV ")
 
     m_zoom              = 1.;
     suppressFreqModeUpdates_ = false;
+    firstFreqUpdateOnConnect_ = false;
     lastBand_ = BAND_OTHER;
     
     tools->AppendSeparator();
