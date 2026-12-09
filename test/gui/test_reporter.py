@@ -2884,7 +2884,9 @@ def test_centre_frequency_column():
     """With centre frequencies chosen (Settings, Rig Control, "Show
     frequencies as: Center"), the Frequency column shows each station's
     centre, dial + 1.5kHz, with no sideband, titled "Ctr MHz"; filters take
-    centre frequencies and sorting is unchanged. With Dial it's as before."""
+    centre frequencies and sorting is unchanged. With Dial it's as before.
+    Either way, hovering over a station's frequency shows its dial frequency
+    as a tooltip."""
     def frequency_title(app):
         return [column for column in app.columns(LIST) if column["id"] == FREQUENCY][0]["title"].strip()
 
@@ -2895,6 +2897,9 @@ def test_centre_frequency_column():
         app.click("@Set Column Filter/OK")
         app.wait_for_window_closed("@Set Column Filter")
         app.activate("reporter")
+
+    def list_tooltip():
+        return app.get(LIST).get("tooltip")
 
     with ReporterServer() as server:
         k1abc = server.station("K1ABC", "FN42")
@@ -2914,9 +2919,6 @@ def test_centre_frequency_column():
             # tooltip (a tooltip rather than a tip window over the cell, so
             # that a double-click there still reaches the list). (On Windows
             # the tooltip is on the list's inner window, which isn't checked.)
-            def list_tooltip():
-                return app.get(LIST).get("tooltip")
-
             app.activate("reporter")
             app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
             if sys.platform.startswith("linux"):
@@ -2962,6 +2964,16 @@ def test_centre_frequency_column():
                            "K1ABC and W6XYZ to be listed")
             check_equal(frequency_title(app), "MHz", "Frequency column title")
             wait_for_cell(app, "K1ABC", FREQUENCY, lambda text: text.startswith("18.1180"))
+
+            # The dial frequency tip is there too.
+            app.activate("reporter")
+            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
+            if sys.platform.startswith("linux"):
+                app.wait_until(lambda: list_tooltip() in ("18.1180MHz USB dial", "18.1180MHz dial"), 5,
+                               "K1ABC's dial frequency as the list's tooltip")
+            app.hover_row(LIST, (CALLSIGN, "K1ABC"), CALLSIGN)
+            if sys.platform.startswith("linux"):
+                app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
             quit_and_check_log(app)
 
 def require_sidebands(viewer, callsign):

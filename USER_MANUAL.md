@@ -319,8 +319,10 @@ By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 
 * The Predefined Frequencies list in Settings->Edit Settings->Rig Control shows and accepts center frequencies.
 * The waterfall and spectrum plots are labeled relative to the center of the signal (0 at the center, 1.5kHz above the dial).
 * The frequency column in the Tools->FreeDV Reporter window is titled "Ctr MHz" (or "Ctr kHz") and shows each station's
-  center frequency, without the sideband. Column filters on it take center frequencies. Hovering over a station's
-  frequency shows its dial frequency and the sideband it reports, e.g. "14.2360MHz USB dial".
+  center frequency, without the sideband. Column filters on it take center frequencies.
+
+With either setting, hovering over a station's frequency in the FreeDV Reporter window shows its dial frequency and the
+sideband it reports, e.g. "14.2360MHz USB dial".
 
 Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
 the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
@@ -947,7 +949,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
-    * Settings: optionally show RADEV2 frequencies as the center of the signal (dial + 1.5kHz) instead of the dial, with a matching column in FreeDV Reporter. Only the display changes. (PR #TBD) - thanks @barjac!
+    * Settings: optionally show RADEV2 frequencies as the center of the signal (dial + 1.5kHz) instead of the dial, including in FreeDV Reporter's Frequency column. Hovering over a station's frequency in FreeDV Reporter shows its dial frequency and sideband. Only the display changes. (PR #1675) - thanks @barjac!
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
     * Spectrum and Waterfall: show ">>>" or "<<<" beside the tuning line when a received RADE signal is too far off the frequency FreeDV is tuned to. (PR #1664)
     * Reporting: take callsigns of up to 32 characters, including prefixes and suffixes, which RADEV2 carries. (Longer callsigns take longer to appear to other stations.) (PR #1664)

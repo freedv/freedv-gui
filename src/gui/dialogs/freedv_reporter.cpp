@@ -1871,7 +1871,7 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
         {
             tempCallsign_ = model->getCallsign(item);
         }
-        else if (col->GetModelColumn() == FREQUENCY_COL && showingCentreFrequency_())
+        else if (col->GetModelColumn() == FREQUENCY_COL)
         {
             setFrequencyTip_(item);
         }
@@ -1881,7 +1881,7 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
         }
 
         // Off the Frequency cells: no dial frequency tip.
-        if (col->GetModelColumn() != FREQUENCY_COL || !showingCentreFrequency_())
+        if (col->GetModelColumn() != FREQUENCY_COL)
         {
             setFrequencyTip_(wxDataViewItem());
         }
@@ -1896,7 +1896,7 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
 
 wxString FreeDVReporterDialog::FreeDVReporterDataModel::getDialFrequencyTip(wxDataViewItem& item)
 {
-    if (!item.IsOk() || !showingCentreFrequency_())
+    if (!item.IsOk())
     {
         return wxT("");
     }
