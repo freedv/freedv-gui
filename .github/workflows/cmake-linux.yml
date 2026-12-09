@@ -305,8 +305,9 @@ jobs:
         fedora-version: [42, 43]
 
     runs-on: ${{ matrix.os }}
-    needs: [build-appimage, scope]
-    if: ${{ needs.scope.outputs.tier == 'full' }}
+    needs: [build-appimage, rade-loss-baseline, scope]
+    # (Without the baseline, the RADE loss test fails, as in test-appimage-ubuntu.)
+    if: ${{ !cancelled() && needs.build-appimage.result == 'success' && needs.scope.outputs.tier == 'full' }}
     steps:
     - uses: actions/checkout@v6
 
@@ -354,6 +355,7 @@ jobs:
           chmod +x *.AppImage
           echo "FREEDV_BINARY=./$(echo -n *.AppImage) --appimage-extract-and-run" > tmp.env
           echo "NO_AT_BRIDGE=${{ env.NO_AT_BRIDGE }}" >> tmp.env
+          echo "RADE_BASELINE_LOSS=${{ needs.rade-loss-baseline.outputs.baseline }}" >> tmp.env
           sudo podman exec fedora-test sudo groupadd -g $(id -g) $(id -gn)
           sudo podman exec fedora-test sudo useradd -m -u $(id -u) -g $(id -g) $(id -un)
           sudo podman exec fedora-test sudo passwd -d $(id -un)
@@ -365,7 +367,7 @@ jobs:
           sudo podman exec fedora-test sudo systemctl enable rtkit-daemon
           sudo podman exec fedora-test sudo systemctl start rtkit-daemon
           sudo podman exec fedora-test sudo systemctl start user@$(id -u)
-          sudo podman exec --env-file ./tmp.env fedora-test su -l -w FREEDV_BINARY,NO_AT_BRIDGE $(id -un) /workspace/appimage/container-test.sh | tee tmp.log
+          sudo podman exec --env-file ./tmp.env fedora-test su -l -w FREEDV_BINARY,NO_AT_BRIDGE,RADE_BASELINE_LOSS $(id -un) /workspace/appimage/container-test.sh | tee tmp.log
           grep "PASS" tmp.log
 
   test-appimage-ubuntu:
