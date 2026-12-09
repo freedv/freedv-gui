@@ -120,7 +120,15 @@ bool theValidatorTakesWhatACallsignHas()
     // What the box checks the characters typed or pasted into it against:
     // IsValid() answers with an error message when one isn't on its include
     // list. "/" is on the list because RADEV2 carries it.
-    auto validator = CallsignEntry::Validator();
+    //
+    // IsValid() is protected before wxWidgets 3.1.3 (Ubuntu 22.04 ships
+    // 3.0), so reach it through a copy that re-exports it.
+    struct ValidatorProbe : wxTextValidator
+    {
+        explicit ValidatorProbe(const wxTextValidator& v) : wxTextValidator(v) {}
+        using wxTextValidator::IsValid;
+    };
+    ValidatorProbe validator(CallsignEntry::Validator());
 
     if (!validator.IsValid("VE3/K1ABC").IsEmpty())
     {
