@@ -953,7 +953,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
     * Settings: optionally show frequencies as the center of the signal (dial + 1.5kHz) instead of the radio's dial frequency. (PR #1675) - thanks @barjac!
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
-    * FreeDV Reporter: show stations' sidebands in the tooltip over their frequencies rather than after them. (PR #TBD) - thanks @barjac!
+    * FreeDV Reporter: show stations' sidebands in the tooltip over their frequencies rather than after them. (PR #1685) - thanks @barjac!
     * Spectrum and Waterfall: show ">>>" or "<<<" beside the tuning line when a received RADE signal is too far off the frequency FreeDV is tuned to. (PR #1664)
     * Reporting: take callsigns of up to 32 characters, including prefixes and suffixes, which RADEV2 carries. (Longer callsigns take longer to appear to other stations.) (PR #1664)
 2. Bugfixes:
