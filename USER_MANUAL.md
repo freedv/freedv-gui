@@ -1003,6 +1003,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Rig control: bounds-check the Hamlib model list, and make a second serial connect a no-op. (PR #1661)
     * Fix PTT input, Reporter queue and Time-Out Timer callbacks that outlive their objects (PR #1668)
     * Reporting: refuse a callsign that FreeDV Reporter won't accept, and when its server refuses the one FreeDV has, say so and show the other stations instead of an empty list. Received callsigns are only reported when the whole text is one. (PR #1670)
+    * OmniRig: don't sometimes ignore the radio's first frequency report after connecting. (PR #1683)
 2. Documentation:
     * User manual: Update reference to Experimental Features section. (PR #1613)
     * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
