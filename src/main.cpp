@@ -1519,7 +1519,6 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV 
     lastReportedFrequency_ = 0;
     tabLayoutPersistenceEnabledAtStartup_ = false;
     txChangeoverOccurring_ = false;
-    reliableTextCallsignPending_ = false;
 
     // Add config file name to title bar if provided at the command line.
     if (wxGetApp().customConfigFileName != "")
@@ -3136,28 +3135,8 @@ void MainFrame::setReliableTextCallsign_()
     freedvInterface.setReliableText(callsign);
 }
 
-void MainFrame::applyReliableTextCallsignWhenTxIdle_()
-{
-    if (g_tx.load(std::memory_order_acquire) || endingTx.load(std::memory_order_acquire))
-    {
-        log_info("Transmitting; the new callsign will be sent from the next over");
-        reliableTextCallsignPending_ = true;
-        return;
-    }
-
-    reliableTextCallsignPending_ = false;
-
-    // Reporting may have been turned off since the change was held back.
-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled)
-    {
-        setReliableTextCallsign_();
-    }
-}
-
 void MainFrame::startModem_()
 {
-    // A new modem starts with the callsign as configured now.
-    reliableTextCallsignPending_ = false;
     freedvInterface.start(wxGetApp().appConfiguration.fifoSizeMs, wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled, wxGetApp().appConfiguration.debugVerbose);
 
     // Text field/callsign callbacks.
@@ -3652,7 +3631,7 @@ void MainFrame::applySettingsWhileRunning_(uint32_t effects)
             if (!restartAudio && wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled)
             {
                 // A restarted modem already has the new callsign.
-                applyReliableTextCallsignWhenTxIdle_();
+                setReliableTextCallsign_();
             }
 
             if (reconnectFreeDVReporter)

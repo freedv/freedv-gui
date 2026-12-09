@@ -363,11 +363,7 @@ class MainFrame : public TopFrame
         // the UI thread, so atomic.
         std::atomic<bool>       m_RxRunning;
         bool                    txChangeoverOccurring_;
-
-        // A callsign change held back until the current over ends (see
-        // applyReliableTextCallsignWhenTxIdle_()). UI thread only.
-        bool                    reliableTextCallsignPending_;
-
+        
         bool                    OpenHamlibRig();
 #if defined(WIN32)
         void                    OpenOmniRig();
@@ -747,17 +743,9 @@ class MainFrame : public TopFrame
         void startSessionTimers_();
         void stopSessionTimers_();
 
-        // Has RADE send the callsign being reported, in the text it streams
-        // alongside the voice. On the UI thread, with the modem started.
+        // Has RADE send the callsign being reported, in its end-of-over text.
+        // On the UI thread, with the modem started.
         void setReliableTextCallsign_();
-
-        // setReliableTextCallsign_(), but not in the middle of an over: while
-        // transmitting, the change waits until TX ends (see togglePTT()).
-        // The text decoder joins blocks by position only, so a message
-        // replaced mid-over can reach a receiver that stays in sync as a mix
-        // of the old and new callsigns. Between overs the receiver loses sync
-        // and starts its text decoding afresh. On the UI thread.
-        void applyReliableTextCallsignWhenTxIdle_();
 
         // What the settings changed while running still need to take effect
         // (ConfigChange::Effect flags), from FreeDVConfiguration::onChanged.
