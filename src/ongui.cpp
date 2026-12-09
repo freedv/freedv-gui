@@ -1665,7 +1665,13 @@ void MainFrame::togglePTT(void) {
         
         g_tx.store(false, std::memory_order_release);
         endingTx.store(false, std::memory_order_release);
-        
+
+        // A callsign change made during the over goes out from the next one.
+        if (reliableTextCallsignPending_)
+        {
+            applyReliableTextCallsignWhenTxIdle_();
+        }
+
         auto pttInPortResume = snapshotPTTInSerialPort();
         if (pttInPortResume)
         {
