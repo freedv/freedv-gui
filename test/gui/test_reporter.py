@@ -2886,7 +2886,7 @@ def test_centre_frequency_column():
     centre, dial + 1.5kHz, with no sideband, titled "Ctr MHz"; filters take
     centre frequencies and sorting is unchanged. With Dial it's as before.
     Either way, hovering over a station's frequency shows its dial frequency
-    as a tooltip."""
+    as a tooltip, even while the FreeDV Reporter window isn't the active one."""
     def frequency_title(app):
         return [column for column in app.columns(LIST) if column["id"] == FREQUENCY][0]["title"].strip()
 
@@ -2974,6 +2974,13 @@ def test_centre_frequency_column():
             app.hover_row(LIST, (CALLSIGN, "K1ABC"), CALLSIGN)
             if sys.platform.startswith("linux"):
                 app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
+
+            # And while the main window is the active one.
+            app.activate("main")
+            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
+            if sys.platform.startswith("linux"):
+                app.wait_until(lambda: list_tooltip() in ("18.1180MHz USB dial", "18.1180MHz dial"), 5,
+                               "K1ABC's dial frequency as the list's tooltip with the main window active")
             quit_and_check_log(app)
 
 def require_sidebands(viewer, callsign):

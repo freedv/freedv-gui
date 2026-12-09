@@ -322,7 +322,7 @@ By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 
   center frequency, without the sideband. Column filters on it take center frequencies.
 
 With either setting, hovering over a station's frequency in the FreeDV Reporter window shows its dial frequency and the
-sideband it reports, e.g. "14.2360MHz USB dial".
+sideband it reports, e.g. "14.2360MHz USB dial", even when the FreeDV Reporter window isn't the active one.
 
 Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
 the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on

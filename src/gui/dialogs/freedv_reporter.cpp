@@ -1846,8 +1846,21 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
     
     wxRect rect;
     wxDataViewItem item;
-    wxDataViewColumn* col;
+    wxDataViewColumn* col = nullptr;
     m_listSpots->HitTest(wxPoint(mouseX, mouseY), item, col);
+
+    // The dial frequency tip is an ordinary tooltip, so it's set even while
+    // this window isn't active: hovering over the list from the main window
+    // still shows it.
+    if (item.IsOk() && col != nullptr && col->GetModelColumn() == FREQUENCY_COL)
+    {
+        setFrequencyTip_(item);
+    }
+    else
+    {
+        setFrequencyTip_(wxDataViewItem());
+    }
+
     if (item.IsOk() && IsActive())
     {
         // Linux workaround to avoid inadvertent selections.
@@ -1871,26 +1884,15 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
         {
             tempCallsign_ = model->getCallsign(item);
         }
-        else if (col->GetModelColumn() == FREQUENCY_COL)
-        {
-            setFrequencyTip_(item);
-        }
         else if (col->GetModelColumn() == LAST_RX_CALLSIGN_COL)
         {
             tempCallsign_ = model->getRxCallsign(item);
-        }
-
-        // Off the Frequency cells: no dial frequency tip.
-        if (col->GetModelColumn() != FREQUENCY_COL)
-        {
-            setFrequencyTip_(wxDataViewItem());
         }
     }
     else
     {
         tempUserMessage_ = wxT("");
         tempCallsign_ = wxT("");
-        setFrequencyTip_(wxDataViewItem());
     }
 }
 
