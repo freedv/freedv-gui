@@ -949,7 +949,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
-    * Settings: optionally show RADEV2 frequencies as the center of the signal (dial + 1.5kHz) instead of the dial, including in FreeDV Reporter's Frequency column. Hovering over a station's frequency in FreeDV Reporter shows its dial frequency and sideband. Only the display changes. (PR #1675) - thanks @barjac!
+    * Settings: optionally show frequencies as the center of the signal (dial + 1.5kHz) instead of the radio's dial frequency. (PR #1675) - thanks @barjac!
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
     * Spectrum and Waterfall: show ">>>" or "<<<" beside the tuning line when a received RADE signal is too far off the frequency FreeDV is tuned to. (PR #1664)
     * Reporting: take callsigns of up to 32 characters, including prefixes and suffixes, which RADEV2 carries. (Longer callsigns take longer to appear to other stations.) (PR #1664)
