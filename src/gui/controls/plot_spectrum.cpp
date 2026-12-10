@@ -291,7 +291,8 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
 
     int textXStep = STEP_F_HZ*freq_hz_to_px;
     int textYStep = STEP_MAG_DB*mag_dB_to_py;
-    snprintf(buf, STR_LENGTH, "%.1fk", ((float)MAX_F_HZ - STEP_F_HZ)/1000.0f);
+    // (The widest label: the top one, or the lowest, with its minus sign.)
+    snprintf(buf, STR_LENGTH, "%.1fk", (m_centredLabels ? (float)STEP_F_HZ - CENTRE_F_HZ : (float)MAX_F_HZ - STEP_F_HZ)/1000.0f);
     GetTextExtent(buf, &text_w, &text_h);
     int overlappedX = (text_w > textXStep);
     int overlappedY = (text_h > textYStep);
@@ -302,7 +303,15 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
             x = f*freq_hz_to_px;
             x += PLOT_BORDER + leftOffset_;
 
-            snprintf(buf, STR_LENGTH, "%.1fk", f/1000.0f);
+            if (m_centredLabels && f == CENTRE_F_HZ)
+            {
+                // (The centre itself needs no units.)
+                snprintf(buf, STR_LENGTH, "0");
+            }
+            else
+            {
+                snprintf(buf, STR_LENGTH, "%.1fk", (m_centredLabels ? f - CENTRE_F_HZ : f)/1000.0f);
+            }
             GetTextExtent(buf, &text_w, &text_h);
             ctx->DrawText(buf, x - text_w/2, (PLOT_BORDER + bottomOffset_ - YBOTTOM_TEXT_OFFSET * 2 - text_h) / 2);
         }
@@ -505,6 +514,15 @@ void PlotSpectrum::OnKeyDown(wxKeyEvent& event)
 void PlotSpectrum::OnMouseMiddleDown(wxMouseEvent&)
 {
     clickTune(FDMDV_FCENTRE);
+}
+
+void PlotSpectrum::setCentredLabels(bool centred)
+{
+    if (centred != m_centredLabels)
+    {
+        m_centredLabels = centred;
+        Refresh();
+    }
 }
 
 void PlotSpectrum::refreshData()

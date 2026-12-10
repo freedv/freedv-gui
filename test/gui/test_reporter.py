@@ -2880,6 +2880,109 @@ def test_frequency_in_khz():
 
             quit_and_check_log(app)
 
+def test_centre_frequency_column():
+    """With centre frequencies chosen (Settings, Rig Control, "Show
+    frequencies as: Center"), the Frequency column shows each station's
+    centre, dial + 1.5kHz, with no sideband, titled "Ctr MHz"; filters take
+    centre frequencies and sorting is unchanged. With Dial it's as before.
+    Either way, hovering over a station's frequency shows its dial frequency
+    as a tooltip, even while the FreeDV Reporter window isn't the active one."""
+    def frequency_title(app):
+        return [column for column in app.columns(LIST) if column["id"] == FREQUENCY][0]["title"].strip()
+
+    def set_filter(app, column, operator, value):
+        app.column_context_menu(LIST, column, choose=operator)
+        app.wait_for_window("@Set Column Filter")
+        app.set_value("@Set Column Filter/wxTextCtrl", value)
+        app.click("@Set Column Filter/OK")
+        app.wait_for_window_closed("@Set Column Filter")
+        app.activate("reporter")
+
+    def list_tooltip():
+        return app.get(LIST).get("tooltip")
+
+    with ReporterServer() as server:
+        k1abc = server.station("K1ABC", "FN42")
+        k1abc.set_frequency(14236000, sideband="USB")
+        server.station("W6XYZ", "DM13").set_frequency(7174000)
+
+        with freedvtest.start(settings=reporter_settings(server.hostname,
+                                                         **{"/Reporting/FrequencyAsCentre": True})) as app:
+            open_reporter(app)
+            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
+            check_equal(frequency_title(app), "Ctr MHz", "Frequency column title")
+            wait_for_cell(app, "K1ABC", FREQUENCY, "14.2375")
+            wait_for_cell(app, "W6XYZ", FREQUENCY, "7.1755")
+
+            # Hovering over a Frequency cell gives the station's dial
+            # frequency, and its sideband where it's reported, as the list's
+            # tooltip (a tooltip rather than a tip window over the cell, so
+            # that a double-click there still reaches the list). (On Windows
+            # the tooltip is on the list's inner window, which isn't checked.)
+            app.activate("reporter")
+            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
+            if sys.platform.startswith("linux"):
+                app.wait_until(lambda: list_tooltip() in ("14.2360MHz USB dial", "14.2360MHz dial"), 5,
+                               "K1ABC's dial frequency as the list's tooltip")
+            app.hover_row(LIST, (CALLSIGN, "W6XYZ"), FREQUENCY)
+            if sys.platform.startswith("linux"):
+                app.wait_until(lambda: list_tooltip() == "7.1740MHz dial", 5,
+                               "W6XYZ's dial frequency as the list's tooltip")
+            app.hover_row(LIST, (CALLSIGN, "W6XYZ"), CALLSIGN)
+            if sys.platform.startswith("linux"):
+                app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
+            check_equal([row[CALLSIGN] for row in app.rows(LIST) if row["selected"]], [],
+                        "Selected stations after hovering frequencies")
+
+            # Filters are given as centre frequencies: 14.2370 is above
+            # K1ABC's dial but below its centre.
+            set_filter(app, FREQUENCY, ">= (Greater or equal to)", "14.2370")
+            wait_for_callsigns(app, ["K1ABC"])
+            app.column_context_menu(LIST, FREQUENCY, choose="Clear Column Filter")
+            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
+
+            # Sorted as by the dial frequency. (From another order first, so
+            # that each click changes what's listed; and not so quickly after
+            # one another that two clicks make a double-click.)
+            app.click_column(LIST, CALLSIGN)
+            wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
+            time.sleep(1)
+            app.click_column(LIST, FREQUENCY)
+            check_equal(sort_order(app), (FREQUENCY, True), "Sort order after clicking Ctr MHz")
+            wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
+
+            # Frequency changes come out as centres too.
+            k1abc.set_frequency(18118000, sideband="USB")
+            wait_for_cell(app, "K1ABC", FREQUENCY, "18.1195")
+            quit_and_check_log(app)
+
+        # With Dial, the column is as it always was.
+        with freedvtest.start(settings=reporter_settings(server.hostname,
+                                                         **{"/Reporting/FrequencyAsCentre": False})) as app:
+            open_reporter(app)
+            app.wait_until(lambda: sorted(callsigns(app)) == ["K1ABC", "W6XYZ"], 15,
+                           "K1ABC and W6XYZ to be listed")
+            check_equal(frequency_title(app), "MHz", "Frequency column title")
+            wait_for_cell(app, "K1ABC", FREQUENCY, lambda text: text.startswith("18.1180"))
+
+            # The dial frequency tip is there too.
+            app.activate("reporter")
+            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
+            if sys.platform.startswith("linux"):
+                app.wait_until(lambda: list_tooltip() in ("18.1180MHz USB dial", "18.1180MHz dial"), 5,
+                               "K1ABC's dial frequency as the list's tooltip")
+            app.hover_row(LIST, (CALLSIGN, "K1ABC"), CALLSIGN)
+            if sys.platform.startswith("linux"):
+                app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
+
+            # And while the main window is the active one.
+            app.activate("main")
+            app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
+            if sys.platform.startswith("linux"):
+                app.wait_until(lambda: list_tooltip() in ("18.1180MHz USB dial", "18.1180MHz dial"), 5,
+                               "K1ABC's dial frequency as the list's tooltip with the main window active")
+            quit_and_check_log(app)
+
 def require_sidebands(viewer, callsign):
     """Skips the scenario if the server doesn't pass on the sideband of a
     station that's just reported one (servers from before it was)."""
@@ -3223,6 +3326,7 @@ SCENARIOS = {
     "new_callsign": test_new_callsign,
     "refused_callsign": test_refused_callsign,
     "sort_every_column": test_sort_every_column,
+    "centre_frequency_column": test_centre_frequency_column,
     "tied_and_missing_times": test_tied_and_missing_times,
     "numeric_filters": test_numeric_filters,
     "dark_appearance": test_dark_appearance,

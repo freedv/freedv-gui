@@ -949,7 +949,7 @@ endforeach(scenario)
 # These also need a window manager to be running and, other than live_view
 # (which is skipped if the public FreeDV Reporter server can't be reached), the
 # Python packages listed in test/gui/freedvtest/reporter.py.
-foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign refused_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
+foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column centre_frequency_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign refused_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
     add_test(NAME gui_reporter_${scenario}
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_reporter.py ${scenario})
     set_tests_properties(gui_reporter_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
@@ -965,7 +965,7 @@ if(LINUX)
     freedv_set_test_pass_criteria(gui_reporter_dark_appearance)
 endif(LINUX)
 
-foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window reporting voice_keyer display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign out_of_range_config ptt_key_names auto_start while_running opened_while_running)
+foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window reporting voice_keyer display centre_frequency_display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign out_of_range_config ptt_key_names auto_start while_running opened_while_running)
     add_test(NAME gui_settings_${scenario}
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_settings.py ${scenario})
     set_tests_properties(gui_settings_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)

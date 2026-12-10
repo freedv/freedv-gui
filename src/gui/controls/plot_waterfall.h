@@ -65,6 +65,10 @@ class PlotWaterfall : public PlotPanel
         void setFs(int fs) { m_modem_stats_max_f_hz = fs/2; }
         void setColor(int color) { m_colour = color; }
 
+        // Label frequencies from the centre of the passband (-1.5k..+1.5k)
+        // rather than across it (0..3k): with centre frequencies shown.
+        void setCentredLabels(bool centred);
+
         virtual void refreshData() override;
         
     protected:
@@ -144,6 +148,7 @@ class PlotWaterfall : public PlotPanel
         std::vector<GraticuleLabel> freqLabels_;
         std::vector<GraticuleLabel> timeLabels_;
         bool graticuleLabelsValid_;
+        bool m_centredLabels = false;
 
         void        OnDoubleClickCommon(wxMouseEvent& event);
 

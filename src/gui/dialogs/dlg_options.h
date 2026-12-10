@@ -143,6 +143,13 @@ class OptionsDlg : public wxDialog
         bool           m_capturingPTTKey;
         wxTextCtrl    *m_txtTxRxDelayMilliseconds;
         wxCheckBox    *m_ckboxFrequencyEntryAsKHz;
+        wxRadioButton *m_rbFrequencyDial;
+        wxRadioButton *m_rbFrequencyCentre;
+
+        // What the frequency list's shown moved by from the dial frequencies
+        // it's kept as (the centre offset, while the main window shows
+        // centre frequencies).
+        int64_t        freqListOffsetHz_ = 0;
 
         /* Time-Out Timer options */
         wxCheckBox    *m_ckboxTOTTimerEnabled;

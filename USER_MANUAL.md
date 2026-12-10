@@ -306,6 +306,29 @@ FreeDV has standardized on upper sideband for RADE, regardless of the location i
 
 Note that if in Analog mode, FreeDV will use the appropriate sideband for the band.  To ensure that the same portion of spectrum is used by both digital and analog modes FreeDV will adjust the radio frequency by +3kHz on the legacy LSB bands. i.e. 40, 80 and 160 meters. (For example, 7177 kHz becomes 7180 kHz when the Analog button is pushed.)
 
+### Dial or Center Frequency
+
+By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 is always on USB, its signal is centered
+1.5kHz above the dial, and some operators prefer to see that center frequency instead. To do this, select "Center" for
+"Show frequencies as" in Settings->Edit Settings->Rig Control. With "Center" selected:
+
+* The frequency box in the main window is labeled "Center Freq." and shows and accepts center frequencies (e.g. 14.2375
+  for a dial of 14.2360). Hovering over it shows the matching dial frequency and the radio's mode, e.g. "14.2360MHz USB
+  dial" (or "LSB" if the radio is on the wrong sideband). Hovering over a frequency in its drop-down list shows that
+  frequency's USB dial in the same way.
+* The Predefined Frequencies list in Settings->Edit Settings->Rig Control shows and accepts center frequencies.
+* The waterfall and spectrum plots are labeled relative to the center of the signal (0 at the center, 1.5kHz above the dial).
+* The frequency column in the Tools->FreeDV Reporter window is titled "Ctr MHz" (or "Ctr kHz") and shows each station's
+  center frequency, without the sideband. Column filters on it take center frequencies.
+
+With either setting, hovering over a station's frequency in the FreeDV Reporter window shows its dial frequency and the
+sideband it reports, e.g. "14.2360MHz USB dial", even when the FreeDV Reporter window isn't the active one.
+
+Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
+the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
+the same frequencies, and the FreeDV Reporter website continues to show dial frequencies. In Analog mode FreeDV always
+shows the dial frequency.
+
 ## Transceiver Filters
 
 For most FreeDV use, your radio's receive and transmit filters should be set to the widest possible (typically around 3 kHz). 
@@ -926,6 +949,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
+    * Settings: optionally show frequencies as the center of the signal (dial + 1.5kHz) instead of the radio's dial frequency. (PR #1675) - thanks @barjac!
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
     * Spectrum and Waterfall: show ">>>" or "<<<" beside the tuning line when a received RADE signal is too far off the frequency FreeDV is tuned to. (PR #1664)
     * Reporting: take callsigns of up to 32 characters, including prefixes and suffixes, which RADEV2 carries. (Longer callsigns take longer to appear to other stations.) (PR #1664)
@@ -983,6 +1007,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Keep windows where they were left on displays above or to the left of the main one, or further right than 2048 pixels, while still bringing back any that are no longer on a display. (PR #1650)
     * Settings: refuse a grid square that isn't one. (PR #1656)
     * Easy Setup and Audio Options: refuse a grid square or sample rate that isn't one, keeping the value the box was given; a device listing no sample rates uses its own default, and the audio Test buttons use the rate of the device being tested. (PR #1657)
+    * Audio Config: fix a crash when the GUI is slow to draw a Test button's plot. (PR #1680) - thanks @sq9fk!
     * Settings: don't list a frequency too small to show. (PR #1660)
     * Rig control: bounds-check the Hamlib model list, and make a second serial connect a no-op. (PR #1661)
     * Fix PTT input, Reporter queue and Time-Out Timer callbacks that outlive their objects. (PR #1668)
@@ -992,6 +1017,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
 3. Build system:
     * Build the macOS DMG as ULFO. (PR #1639)
+    * Match log message formats to their arguments, so that FreeDV builds when freedv-backend checks them. (PR #1682)
 
 ## V2.4.1 October 2026
 

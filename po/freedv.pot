@@ -1,13 +1,14 @@
-# FreeDV language translation template
-# Copyright (C) 2026 FreeDV Project
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
 # This file is distributed under the same license as the FreeDV package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 #, fuzzy
 msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.0.0\n"
-"Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-11-27 23:12-0800\n"
+"Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+"POT-Creation-Date: 2026-12-07 20:36+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -587,6 +588,26 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid ""
+"Center shows and takes frequencies as the center of the signal, 1.5kHz above "
+"the USB dial, including in FreeDV Reporter's Frequency column. Analog mode "
+"always shows the dial. Only the display changes: the radio, FreeDV Reporter, "
+"PSK Reporter and logs still use the dial frequency."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Show frequencies as:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Dial"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Center"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
 "FreeDV is running: frequency/mode control changes reconnect to the radio "
 "when applied."
 msgstr ""
@@ -827,10 +848,19 @@ msgstr ""
 msgid "Amplitude (pk): "
 msgstr ""
 
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Enter center frequency (MHz):"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Enter center frequency (kHz):"
+msgstr ""
+
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid ""
-"Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or "
-"FN31pr). Enter them, or turn off reporting, and try again."
+"Reporting needs a callsign FreeDV Reporter accepts (an amateur radio "
+"callsign, e.g. W1AW, 2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. "
+"FN31 or FN31pr). Enter them, or turn off reporting, and try again."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
@@ -1096,6 +1126,11 @@ msgid "callsign"
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
+#, c-format
+msgid "callsign (%s is not an amateur radio callsign FreeDV Reporter accepts)"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "grid square"
 msgstr ""
 
@@ -1133,6 +1168,15 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Setup Wizard"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr MHz"
+msgstr ""
+
+#. TRANSLATORS: Abbreviation of "Center" (centre frequency).
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr kHz"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
@@ -1422,6 +1466,27 @@ msgstr ""
 msgid "QSY request sent to %s"
 msgstr ""
 
+#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
+msgid "MHz"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
+msgid "kHz"
+msgstr ""
+
+#. TRANSLATORS: the first %s is a frequency with its units, e.g.
+#. 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
+#: src/gui/dialogs/freedv_reporter.cpp src/ongui.cpp
+#, c-format
+msgid "%s %s dial"
+msgstr ""
+
+#. TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "%s dial"
+msgstr ""
+
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid ">= (Greater or equal to)"
 msgstr ""
@@ -1569,6 +1634,13 @@ msgid_plural "%d seconds remaining"
 msgstr[0] ""
 msgstr[1] ""
 
+#: src/gui/util/CallsignEntry.h
+msgid ""
+"Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur "
+"radio callsign has a digit after its first one to three characters and ends "
+"in a letter (e.g. W1AW, 2E0ABC or 3DA0RU)."
+msgstr ""
+
 #: src/gui/util/GridSquare.cpp
 msgid "ENE"
 msgstr ""
@@ -1652,22 +1724,6 @@ msgstr ""
 msgid ""
 "This version of FreeDV has expired. Please download a new version from "
 "freedv.org."
-msgstr ""
-
-#: src/main.cpp src/ongui.cpp
-msgid "Radio Freq. (kHz)"
-msgstr ""
-
-#: src/main.cpp src/ongui.cpp
-msgid "kHz"
-msgstr ""
-
-#: src/main.cpp src/ongui.cpp src/topFrame.cpp
-msgid "Radio Freq. (MHz)"
-msgstr ""
-
-#: src/main.cpp src/ongui.cpp
-msgid "MHz"
 msgstr ""
 
 #: src/main.cpp src/ongui.cpp
@@ -1910,6 +1966,24 @@ msgstr ""
 msgid "Low Sample Rate"
 msgstr ""
 
+#: src/main.cpp
+#, c-format
+msgid ""
+"FreeDV Reporter refused to let \"%s\" report, so your station won't be "
+"reported. The other stations are still shown.\n"
+"\n"
+"FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or "
+"3DA0RU). Correct the callsign in Settings->Edit Settings."
+msgstr ""
+
+#: src/main.cpp
+#, c-format
+msgid ""
+"\n"
+"\n"
+"The server said: %s"
+msgstr ""
+
 #. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
 #: src/main.cpp
 #, c-format
@@ -2094,6 +2168,22 @@ msgstr ""
 #: src/ongui.cpp
 #, c-format
 msgid "&Delete %s%s from list"
+msgstr ""
+
+#: src/ongui.cpp
+msgid "Center Freq. (MHz)"
+msgstr ""
+
+#: src/ongui.cpp
+msgid "Center Freq. (kHz)"
+msgstr ""
+
+#: src/ongui.cpp src/topFrame.cpp
+msgid "Radio Freq. (MHz)"
+msgstr ""
+
+#: src/ongui.cpp
+msgid "Radio Freq. (kHz)"
 msgstr ""
 
 #: src/ongui.cpp
