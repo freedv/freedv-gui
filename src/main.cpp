@@ -263,6 +263,7 @@ std::mutex g_mutexProtectingRecordFiles;
 
 // End of TX state control
 std::atomic<bool> endingTx;
+extern std::atomic<bool> g_eoo_enqueued;
 
 // Running state
 std::atomic<bool> isModemRunning;
@@ -4895,7 +4896,8 @@ void MainFrame::OnTxOutAudioData_(IAudioDevice& dev, void* data, size_t size, vo
 
     auto toRead = std::min((size_t)cbData->outfifo1->numUsed(), size);
     auto isTuning = cbData->isTuning.load(std::memory_order_acquire);
-    if (toRead < size && !isTuning)
+    bool underflow = toRead < size && !isTuning;
+    if (underflow)
     {
         g_outfifo1_empty.fetch_add(1, std::memory_order_relaxed);
         if (g_tx.load(std::memory_order_acquire))
@@ -4903,9 +4905,24 @@ void MainFrame::OnTxOutAudioData_(IAudioDevice& dev, void* data, size_t size, vo
             g_outfifo1_emptyWhileTransmitting.fetch_add(1, std::memory_order_relaxed);
         }
     }
-    else
+
+    // At the end of an over, once the EOO is queued, what's left in outfifo1
+    // is the end of it (and of the silence after it), which needn't fill a
+    // whole callback. togglePTT() takes this underflow to mean that all of it
+    // has gone out, and anything still in outfifo1 is thrown away when TX
+    // ends, so play it now, padded with silence. Mid-over, a short FIFO is
+    // left as it is so that the audio stays in one piece once it catches up.
+    bool playPartial = underflow && toRead > 0 &&
+        endingTx.load(std::memory_order_acquire) &&
+        g_eoo_enqueued.load(std::memory_order_acquire);
+
+    if (!underflow || playPartial)
     {
-        if (toRead >= size && cbData->outfifo1->read(tmpOutput, size) != 0)
+        if (playPartial && cbData->outfifo1->read(tmpOutput, toRead) != 0)
+        {
+            toRead = 0;
+        }
+        else if (!playPartial && toRead >= size && cbData->outfifo1->read(tmpOutput, size) != 0)
         {
             // Raced with a concurrent reset(); nothing was actually copied
             // into tmpOutput, so fall back to silence below instead of
