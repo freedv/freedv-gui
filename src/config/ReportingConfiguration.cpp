@@ -62,6 +62,12 @@ ReportingConfiguration::ReportingConfiguration()
     , freedvReporterMaxIdleMinutes("/Reporting/FreeDV/MaxIdleMinutes", 120)
     , freedvReporterColumnFilterOperators("/Reporting/FreeDV/ColumnFilterOperators", {})
     , freedvReporterColumnFilterValues("/Reporting/FreeDV/ColumnFilterValues", {})
+    , freedvReporterFilterConditions("/Reporting/FreeDV/Filter/Conditions", {})
+    , freedvReporterFiltersEnabled("/Reporting/FreeDV/Filter/Enabled", true)
+    , freedvReporterFilterSetNames("/Reporting/FreeDV/Filter/SetNames", {})
+    , freedvReporterFilterSets("/Reporting/FreeDV/Filter/Sets", {})
+    , freedvReporterActiveFilterSet("/Reporting/FreeDV/Filter/ActiveSet", "")
+    , freedvReporterFiltersInitialized("/Reporting/FreeDV/Filter/Initialized", false)
 
     , udpReportingEnabled("/Reporting/UDP/Enable", false, ConfigChange::RESTARTS_REPORTING)
     , udpReportingHostname("/Reporting/UDP/Hostname", wxT("127.0.0.1"), ConfigChange::RESTARTS_REPORTING)
@@ -241,6 +247,12 @@ void ReportingConfiguration::load(wxConfigBase* config)
 
     load_(config, freedvReporterColumnFilterOperators);
     load_(config, freedvReporterColumnFilterValues);
+    load_(config, freedvReporterFilterConditions);
+    load_(config, freedvReporterFiltersEnabled);
+    load_(config, freedvReporterFilterSetNames);
+    load_(config, freedvReporterFilterSets);
+    load_(config, freedvReporterActiveFilterSet);
+    load_(config, freedvReporterFiltersInitialized);
 
     load_(config, useUTCForReporting);
     
@@ -326,6 +338,12 @@ void ReportingConfiguration::save(wxConfigBase* config)
 
     save_(config, freedvReporterColumnFilterOperators);
     save_(config, freedvReporterColumnFilterValues);
+    save_(config, freedvReporterFilterConditions);
+    save_(config, freedvReporterFiltersEnabled);
+    save_(config, freedvReporterFilterSetNames);
+    save_(config, freedvReporterFilterSets);
+    save_(config, freedvReporterActiveFilterSet);
+    save_(config, freedvReporterFiltersInitialized);
 
     save_(config, udpReportingEnabled);
     save_(config, udpReportingHostname);

@@ -1641,19 +1641,20 @@ void TestAgent::commandMenu_(yyjson_val* id, yyjson_val* request)
 
     // Items are enabled and disabled just before their menu is displayed.
     menu->UpdateUI(frame);
-    if (!item->IsEnabled())
-    {
-        replyError_(id, wxString::Format("menu item '%s' is disabled", path));
-        return;
-    }
-
     if (yyjson_get_bool(yyjson_obj_get(request, "query")))
     {
         // Only asked about the item, not to select it.
         yyjson_mut_doc* doc = yyjson_mut_doc_new(nullptr);
         yyjson_mut_val* result = yyjson_mut_obj(doc);
         yyjson_mut_obj_add_bool(doc, result, "checked", item->IsCheckable() && item->IsChecked());
+        yyjson_mut_obj_add_bool(doc, result, "enabled", item->IsEnabled());
         replyOk_(id, doc, result);
+        return;
+    }
+
+    if (!item->IsEnabled())
+    {
+        replyError_(id, wxString::Format("menu item '%s' is disabled", path));
         return;
     }
 
