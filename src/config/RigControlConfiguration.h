@@ -56,6 +56,12 @@ public:
     ConfigurationDataElement<bool> useOmniRig;
     ConfigurationDataElement<unsigned int> omniRigRigId;
 #endif // defined(WIN32)
+
+    // TCI (Transceiver Control Interface) for PTT/frequency control.
+    ConfigurationDataElement<bool> useTci;
+    ConfigurationDataElement<wxString> tciHost;
+    ConfigurationDataElement<unsigned int> tciPort;
+    ConfigurationDataElement<unsigned int> tciTrx;
     
     ConfigurationDataElement<bool> useSerialPTTInput;
     ConfigurationDataElement<wxString> serialPTTInputPort;

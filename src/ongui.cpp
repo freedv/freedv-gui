@@ -26,6 +26,7 @@
 #if defined(WIN32)
 #include "rig_control/omnirig/OmniRigController.h"
 #endif // defined(WIN32)
+#include "rig_control/tci/TciRigController.h"
 
 extern std::atomic<int>   g_analog;
 extern std::atomic<bool>   g_tx;
@@ -768,6 +769,53 @@ void MainFrame::OpenOmniRig()
     tmp->connect();
 }
 #endif // defined(WIN32)
+
+void MainFrame::OpenTciRig()
+{
+    auto& rigConfig = wxGetApp().appConfiguration.rigControlConfiguration;
+    bool freqModeChanges = rigConfig.hamlibEnableFreqModeChanges || rigConfig.hamlibEnableFreqChangesOnly;
+    auto tmp = std::make_shared<TciRigController>(
+        (const char*)rigConfig.tciHost.get().ToUTF8(),
+        (int)rigConfig.tciPort.get(),
+        (int)rigConfig.tciTrx.get(),
+        freqModeChanges && rigConfig.hamlibSaveRestoreFrequency,
+        rigConfig.hamlibEnableFreqChangesOnly);
+
+    // As for OmniRig: handlers first, then published under the handle lock.
+    tmp->onRigError += [this](IRigController*, std::string const& err)
+    {
+        CallAfter([&, err]() {
+            // TRANSLATORS: %s is the error message from TCI rig control.
+            wxString fullErr = wxString::Format(_("Radio control via TCI: %s"), wxString::FromUTF8(err.c_str()));
+            wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+        });
+    };
+
+    tmp->onRigConnected += [&](IRigController* ptr) {
+        onRadioConnected_(ptr);
+    };
+
+    tmp->onRigDisconnected += [&](IRigController* ptr) {
+        onRadioDisconnected_(ptr);
+    };
+
+    tmp->onFreqModeChange += [&](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
+        onFrequencyModeChange_(ptr, freq, mode);
+    };
+
+    // TCI also controls PTT, unless serial port PTT's been set up.
+    if (!snapshotRigPttController())
+    {
+        tmp->onPttChange += [&](IRigPttController*, bool state) {
+            onRigPttChange_(state);
+        };
+        publishRigPttController(tmp);
+    }
+
+    // Before connecting, as onRadioConnected_() looks the controller up.
+    publishRigFrequencyController(tmp);
+    tmp->connect();
+}
 
 //-------------------------------------------------------------------------
 // OnTop()

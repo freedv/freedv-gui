@@ -29,12 +29,28 @@ Upon starting FreeDV for the first time, the Setup Wizard dialog will appear. Th
 is a streamlined setup process for FreeDV optimized for hardware commonly used
 by amateur radio operators and is divided into four sections:
 
-1. Receive audio,
-2. Transmit audio,
-2. CAT/PTT control, and
-3. Reporting.
+1. CAT/PTT control,
+2. Receive audio,
+3. Transmit audio, and
+4. Reporting.
 
 Note that you can always return to this dialog by going to *Settings->Setup Wizard*.
+
+### CAT/PTT control
+
+Setup Wizard supports three methods of radio control:
+
+1. No radio control (e.g. using a VOX audio device such as SignaLink),
+2. Hamlib, OmniRig or TCI CAT control, and
+3. Serial port PTT control.
+
+Simply select the option that matches your radio setup and the required fields will
+appear. For Hamlib, these are typically the type of radio you're using as well as the
+serial port it's connected to (or TCP/IP hostname:port). Serial port PTT control requires 
+the serial port your radio is using as well as whether your radio's PTT is triggered
+via the RTS or DTR pin (and the required polarity for either). TCI needs the host and
+port of your SDR software's TCI server, and which of its transceivers to control (see
+[TCI](#tci) below).
 
 ### Sound Card Configuration
 
@@ -42,20 +58,6 @@ To configure your sound card(s) using the Setup Wizard, simply select the sound 
 associated with your radio and the microphone and speaker devices you wish to use
 to hear decoded audio as well as to transmit audio. If you're setting up a receive-only
 station, you can check "Receive only" when prompted.
-
-### CAT/PTT control
-
-Setup Wizard supports three methods of radio control:
-
-1. No radio control (e.g. using a VOX audio device such as SignaLink),
-2. Hamlib or OmniRig CAT control, and
-3. Serial port PTT control.
-
-Simply select the option that matches your radio setup and the required fields will
-appear. For Hamlib, these are typically the type of radio you're using as well as the
-serial port it's connected to (or TCP/IP hostname:port). Serial port PTT control requires 
-the serial port your radio is using as well as whether your radio's PTT is triggered
-via the RTS or DTR pin (and the required polarity for either).
 
 ### Reporting
 
@@ -156,6 +158,8 @@ your radio:
 + VOX: sends a tone to the left channel of the Transmit/To Radio sound card
 + Hamlib: support for many different radios via the Hamlib library and a serial port (or via TCP/IP for some devices, e.g. SDRs or FLrig/rigctld).
 + Serial Port: direct access to the serial port pins
++ OmniRig (Windows only): control via the OmniRig COM server
++ TCI: control via the TCI (Transceiver Control Interface) server built into SDR software such as ExpertSDR, Thetis or AetherSDR (see [TCI](#tci) below)
 
 You may also optionally configure an additional serial port for PTT input.
 This can be useful for interfacing devices like foot switches to 
@@ -187,6 +191,37 @@ and your radio.
 
 If you are really stuck, download Hamlib and test your radio's PTT
 using the command line ```rigctl``` program.
+
+#### TCI
+
+TCI is a network protocol (running over a WebSocket) that SDR software such as
+ExpertSDR (SunSDR), Thetis (Apache Labs/Hermes Lite), AetherSDR (FlexRadio) and
+others, as well as servers for conventional radios, provide for control by other
+programs. To use it, enable the TCI server in your SDR software, then check "Enable
+CAT control via TCI" on the Radio tab of Settings->Edit Settings (or on the Setup
+Wizard's CAT/PTT page) and enter:
+
++ Host: the name or IP address of the computer running the SDR software (`localhost`
+  if it's the same computer as FreeDV),
++ Port: the port the TCI server listens on (40001 by default in ExpertSDR, 50001 in
+  AetherSDR), and
++ Transceiver: which of the server's transceivers (receivers) FreeDV controls; "1" is
+  the first.
+
+FreeDV then uses TCI to key the radio as well as to follow and change its frequency
+and mode, as it does with Hamlib (see Settings->Edit Settings->Rig Control). TCI can
+be combined with serial port PTT, in which case the serial port keys the radio and TCI
+only follows and changes its frequency and mode.
+
+The radio's audio can be exchanged over TCI as well, in place of sound devices (or
+the virtual audio devices that come with your SDR software): once TCI is enabled, a
+sound device named "TCI" can be chosen as the *Input To Computer From Radio* device
+(RX Audio tab) and the *Output From Computer To Radio* device (TX Audio tab). In the
+Setup Wizard, it's offered on the audio pages once TCI is checked on the CAT/PTT page,
+which comes before them. It's the audio of the transceiver chosen above,
+in mono at 48 kHz. When TCI is the To Radio device, FreeDV keys the radio with TCI as
+the source of the audio to transmit, so TCI has to key the radio (not serial port PTT)
+for that audio to be transmitted.
 
 #### Icom Radio Configuration 
 
@@ -270,7 +305,7 @@ a poor SNR at the receiver.  This is a very common problem.
    * **Set tune output to minimum (-30 dB)** — immediately sets the tune attenuation to its lowest output level without transmitting, useful for safe low-power antenna tuner testing.
    * Per-band **Enable/Disable auto-save** and **Restore** options, similar to those described above for TX attenuation (shown only when a band is known).
    
-   FreeDV will automatically detect band changes (via Hamlib or OmniRig CAT, or manual
+   FreeDV will automatically detect band changes (via Hamlib, OmniRig or TCI CAT, or manual
    frequency entry) and load any saved attenuation value for the new band.
    When a band is left the current values for that band are saved immediately.
    
@@ -439,7 +474,7 @@ also enabled, this frequency will automatically remain in sync with the current 
 frequency is changed in the application, the radio will also change its frequency). Double-clicking on users in 
 the Tools->FreeDV Reporter window will also cause this frequency to change to match the other user.
 
-With Hamlib or OmniRig enabled (and "Manual Frequency Reporting" turned off), FreeDV also reports which sideband 
+With Hamlib, OmniRig or TCI enabled (and "Manual Frequency Reporting" turned off), FreeDV also reports which sideband 
 (USB or LSB) the radio is on. Other stations' sidebands, where their versions of FreeDV report them, are shown after
 their frequencies in the Tools->FreeDV Reporter window (e.g. "14.2360 USB") and on the FreeDV Reporter website.
 Double-clicking a station that reports its sideband, or accepting its QSY request, also puts the radio on that 
@@ -450,7 +485,7 @@ request you send tells the other station which sideband you're on.
 By default, pushing Start sets the radio to the frequency FreeDV last used, and pushing Stop returns the radio to the
 frequency and mode it had before Start. To leave the radio's frequency alone instead (FreeDV shows the radio's current
 frequency on Start, and the radio stays where it is on Stop), uncheck "Save and restore the frequency on start and stop"
-in Settings->Edit Settings->Rig Control. This applies to both Hamlib and OmniRig.
+in Settings->Edit Settings->Rig Control. This applies to Hamlib, OmniRig and TCI.
 
 *Note: in some setups (such as when using ALE), it is not preferred to have the reporting frequency automatically be 
 in sync with the radio. For example, in the case of ALE, the radio's frequency changes multiple times per second while
@@ -927,6 +962,8 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
+    * Add rig control (PTT, frequency and mode) via TCI, the network interface provided by SDR software such as ExpertSDR, Thetis and AetherSDR. (PR #1679)
+    * Add a "TCI" sound device, for the radio's audio over TCI. The Setup Wizard now sets up radio control before the audio devices, so that it can be chosen there. (PR #1681)
 2. Bugfixes:
     * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
     * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)

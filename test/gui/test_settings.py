@@ -770,6 +770,126 @@ def test_ptt_test():
         check_equal(errors, [], "Errors logged by FreeDV")
 
 
+TCI_CONTROLS = ["tcTciHost", "tcTciPort", "cbTciTrx"]
+
+
+def test_tci():
+    """The Radio tab's TCI settings."""
+    with freedvtest.start(settings={}) as app:
+        open_settings(app, "Radio")
+
+        # The defaults, unusable until TCI's chosen.
+        check_values(app, {"ckUseTci": False, "tcTciHost": "localhost", "tcTciPort": "40001", "cbTciTrx": "1"})
+        check_enabled(app, TCI_CONTROLS + ["buttonTestPTT"], False)
+        set_value(app, "ckUseTci", True)
+        check_enabled(app, TCI_CONTROLS + ["buttonTestPTT"], True)
+
+        # TCI and Hamlib can't both be used...
+        set_value(app, "ckUseHamlibPTT", True)
+        check_values(app, {"ckUseTci": False})
+        check_enabled(app, TCI_CONTROLS, False)
+        set_value(app, "ckUseTci", True)
+        check_values(app, {"ckUseHamlibPTT": False})
+        check_enabled(app, HAMLIB_CONTROLS, False)
+
+        # ...but serial port PTT goes with it, to key the radio instead.
+        set_value(app, "ckUseSerialPTT", True)
+        check_values(app, {"ckUseTci": True})
+        check_enabled(app, TCI_CONTROLS + SERIAL_PTT_CONTROLS, True)
+        set_value(app, "ckUseSerialPTT", False)
+
+        set_value(app, "tcTciHost", " sdr.example ")
+        set_value(app, "tcTciPort", "50001")
+        set_value(app, "cbTciTrx", "2")
+        press_apply(app)
+        check_saved(app, {"/Rig/UseTCI": 1, "/Rig/TCIHost": "sdr.example", "/Rig/TCIPort": 50001, "/Rig/TCITrx": 1})
+
+        # A host or port that isn't one leaves the setting as it was.
+        for host, port in [("", "50001"), ("sdr.example", ""), ("sdr.example", "0"), ("sdr.example", "65536")]:
+            set_value(app, "tcTciHost", host)
+            set_value(app, "tcTciPort", port)
+            press_apply(app)
+            check_saved(app, {"/Rig/TCIHost": "sdr.example", "/Rig/TCIPort": 50001})
+        set_value(app, "tcTciPort", "50001")
+        press_ok(app)
+
+        open_settings(app, "Radio")
+        check_values(app, {"ckUseTci": True, "tcTciHost": "sdr.example", "tcTciPort": "50001", "cbTciTrx": "2",
+                           "ckUseHamlibPTT": False})
+        check_enabled(app, TCI_CONTROLS, True)
+
+        # Turning it off again.
+        set_value(app, "ckUseTci", False)
+        check_enabled(app, TCI_CONTROLS + ["buttonTestPTT"], False)
+        press_ok(app)
+        check_saved(app, {"/Rig/UseTCI": 0})
+
+        quit_and_check_log(app)
+
+
+def test_tci_audio():
+    """The TCI sound device, offered in the audio lists while TCI is ticked."""
+    lists = ["lcSoundCard1InDevice", "lcSoundCard1OutDevice", "lcSoundCard2InDevice", "lcSoundCard2OutDevice"]
+
+    def tci_listed(app):
+        return ["TCI" in device_labels(app, control) for control in lists]
+
+    with audio_devices(), freedvtest.start(settings={}) as app:
+        open_settings(app, "Radio")
+        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed without TCI")
+
+        # Listed as soon as TCI's ticked, and no longer once another way of
+        # controlling the radio takes its place.
+        set_value(app, "ckUseTci", True)
+        check_equal(tci_listed(app), [True] * 4, "TCI sound device listed with TCI ticked")
+        set_value(app, "ckUseHamlibPTT", True)
+        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed with Hamlib instead")
+        set_value(app, "ckUseTci", True)
+
+        # Nothing's kept on Cancel.
+        press_cancel(app)
+        open_settings(app, "RX Audio")
+        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed after Cancel")
+
+        # Chosen as the radio's audio, both ways, with the computer's own
+        # microphone and speaker.
+        go_to_tab(app, "Radio")
+        set_value(app, "ckUseTci", True)
+        go_to_tab(app, "RX Audio")
+        set_value(app, "lcSoundCard1InDevice", "TCI")
+        set_value(app, "lcSoundCard1OutDevice", SPEAKER)
+        go_to_tab(app, "TX Audio")
+        set_value(app, "ckTxReceiveOnly", False)
+        set_value(app, "lcSoundCard2InDevice", VirtualAudioDevices.input_label(MICROPHONE))
+        set_value(app, "lcSoundCard2OutDevice", "TCI")
+        press_ok(app)
+        check_saved(app, {
+            "/Rig/UseTCI": 1,
+            "/Audio/soundCard1InDeviceName": "TCI", "/Audio/soundCard1InSampleRate": 48000,
+            "/Audio/soundCard1OutDeviceName": "TCI", "/Audio/soundCard1OutSampleRate": 48000,
+            "/Audio/soundCard2InDeviceName": MICROPHONE_IN, "/Audio/soundCard2OutDeviceName": SPEAKER,
+        })
+
+        open_settings(app, "RX Audio")
+        check_equal(tci_listed(app), [True] * 4, "TCI sound device listed with TCI saved")
+        check_values(app, {"tcSoundCard1InDevice": "TCI", "tcSoundCard2OutDevice": "TCI"})
+
+        # The other devices chosen stay chosen as the lists change.
+        go_to_tab(app, "Radio")
+        set_value(app, "ckUseTci", False)
+        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed with TCI unticked")
+        check_values(app, {"tcSoundCard1InDevice": "", "tcSoundCard1OutDevice": SPEAKER,
+                           "tcSoundCard2InDevice": VirtualAudioDevices.input_label(MICROPHONE),
+                           "tcSoundCard2OutDevice": ""})
+        press_cancel(app)
+
+        open_settings(app, "RX Audio")
+        check_values(app, {"tcSoundCard1InDevice": "TCI", "tcSoundCard2OutDevice": "TCI"})
+        press_cancel(app)
+
+        quit_and_check_log(app)
+
+
 def test_rig_control():
     """The Rig Control tab, other than its list of frequencies."""
     with freedvtest.start(settings={}) as app:
@@ -2123,6 +2243,8 @@ SCENARIOS = {
     "audio_tests": test_audio_tests,
     "radio": test_radio,
     "ptt_test": test_ptt_test,
+    "tci": test_tci,
+    "tci_audio": test_tci_audio,
     "rig_control": test_rig_control,
     "frequency_list": test_frequency_list,
     "frequency_list_from_main_window": test_frequency_list_from_main_window,
