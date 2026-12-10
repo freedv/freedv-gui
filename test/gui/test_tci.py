@@ -1,0 +1,334 @@
+#!/usr/bin/env python3
+"""Tests FreeDV controlling a radio through TCI (Transceiver Control
+Interface) while it's running: following and setting its frequency, keying
+it, and what happens when the TCI server can't be reached or goes away.
+
+Each scenario below launches its own copy of FreeDV. With no arguments all of
+them are run; otherwise, only those named:
+
+    python3 test_tci.py [scenario...]
+
+Run from the build folder (or set FREEDV_BINARY) with a window manager
+running, on Linux or macOS (see freedvtest/audio.py for the audio devices it
+needs). freedvtest/tci.py's TciServer stands in for the SDR software.
+"""
+
+import os
+import sys
+import time
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import freedvtest
+import freedvtest.audio
+from freedvtest.tci import TciServer
+from test_main_window import (CALLSIGN, audio_devices, check, check_equal, settings, start_modem, stop_modem,
+                              wait_for_transmit)
+
+SKIPPED = 77
+
+
+def tci_settings(port, **extra):
+    """Returns settings for FreeDV to control the radio through the TCI
+    server on the given port."""
+    result = dict(Rig__UseTCI=True, Rig__TCIHost="127.0.0.1", Rig__TCIPort=port, Rig__TCITrx=0,
+                  Reporting__Enable=True, Reporting__Callsign=CALLSIGN, Reporting__GridSquare="DM12",
+                  Reporting__ManualFrequencyReporting=False)
+    result.update(extra)
+    return settings(**result)
+
+
+def errors(app):
+    return [box["message"] for box in app.message_boxes()]
+
+
+def errors_logged(app, expected=()):
+    """What FreeDV logged as errors, other than those containing any of
+    expected."""
+    return [line for line in app.log().splitlines()
+            if (" ERROR " in line or " FATAL " in line) and not any(text in line for text in expected)]
+
+
+def quit_and_check_log(app, expected=()):
+    check_equal(app.message_boxes(), [], "Errors displayed")
+    check_equal(app.quit(), 0, "FreeDV's exit code")
+    check_equal(errors_logged(app, expected), [], "Errors logged by FreeDV")
+
+
+def displayed_frequency(app):
+    return app.get("main.cboReportFrequency")["value"].replace(",", "")
+
+
+def wait_for_frequency(app, expected, what):
+    try:
+        app.wait_until(lambda: displayed_frequency(app) == expected, timeout=15)
+    except freedvtest.FreeDVError:
+        check_equal(displayed_frequency(app), expected, what)
+
+
+def wait_for(condition, what, timeout=10):
+    """Waits for condition() to be true. what says what went wrong if it
+    isn't: text, or a function returning it as things are by then."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if condition():
+            return
+        time.sleep(0.2)
+    check(False, what() if callable(what) else what)
+
+
+# ---------------------------------------------------------------------------
+# Scenarios
+# ---------------------------------------------------------------------------
+
+def test_control():
+    """Frequency, mode and PTT, in both directions."""
+    with TciServer() as radio, audio_devices():
+        with freedvtest.start(settings=tci_settings(radio.port, Reporting__Frequency=14236000)) as app:
+            app.wait_for_window("main")
+            start_modem(app)
+
+            # FreeDV shows where the radio is, and follows it.
+            wait_for_frequency(app, "14.2360", "Frequency displayed once connected")
+            radio.set_frequency(7177000)
+            wait_for_frequency(app, "7.1770", "Frequency displayed after turning the radio's dial")
+
+            # Changing it in FreeDV changes the radio, mode included.
+            app.set_value("main.cboReportFrequency", "14.2400")
+            wait_for(lambda: radio.frequency() == 14240000,
+                     lambda: "The radio is on %d Hz, not 14240000" % radio.frequency())
+            wait_for(lambda: radio.mode() == "DIGU", lambda: "The radio's mode is %s, not DIGU" % radio.mode())
+            check_equal(errors(app), [], "Errors displayed")
+
+            # Transmitting keys it.
+            check_equal(radio.transmitting(), False, "Radio transmitting while FreeDV receives")
+            app.click("main.btnPTT")
+            wait_for_transmit(app)
+            wait_for(radio.transmitting, "The radio wasn't keyed")
+            app.click("main.btnPTT")
+            wait_for_transmit(app, False)
+            wait_for(lambda: not radio.transmitting(), "The radio was left keyed")
+
+            # Stopping lets go of the radio, putting it back where it was
+            # before Start.
+            stop_modem(app)
+            wait_for(lambda: radio.connected() == 0, "FreeDV is still connected to the TCI server after stopping")
+            check_equal(radio.transmitting(), False, "Radio transmitting after stopping")
+            check_equal((radio.frequency(), radio.mode()), (14236000, "USB"), "Radio's frequency and mode after stopping")
+
+            # On the next start, the radio's put back where FreeDV was.
+            start_modem(app)
+            wait_for(lambda: radio.frequency() == 14240000,
+                     lambda: "The radio is on %d Hz after starting again, not 14240000" % radio.frequency())
+            check_equal(displayed_frequency(app), "14.2400", "Frequency displayed after starting again")
+            stop_modem(app)
+            quit_and_check_log(app)
+
+
+def test_frequency_only():
+    """Told to leave the radio's mode alone, FreeDV does; told to leave both
+    alone, it only keys the radio."""
+    with TciServer() as radio, audio_devices():
+        radio.set_mode("AM")
+        extra = dict(Hamlib__EnableFreqModeChanges=False, Hamlib__EnableFreqChangesOnly=True)
+        with freedvtest.start(settings=tci_settings(radio.port, **extra)) as app:
+            app.wait_for_window("main")
+            start_modem(app)
+            wait_for_frequency(app, "14.2360", "Frequency displayed once connected")
+            app.set_value("main.cboReportFrequency", "7.1770")
+            wait_for(lambda: radio.frequency() == 7177000,
+                     lambda: "The radio is on %d Hz, not 7177000" % radio.frequency())
+            time.sleep(1)
+            check_equal(radio.mode(), "AM", "Radio's mode")
+            stop_modem(app)
+            quit_and_check_log(app)
+
+    with TciServer() as radio, audio_devices():
+        radio.set_mode("AM")
+        extra = dict(Hamlib__EnableFreqModeChanges=False, Hamlib__EnableFreqChangesOnly=False,
+                     Reporting__ManualFrequencyReporting=True, Reporting__Frequency=7177000)
+        with freedvtest.start(settings=tci_settings(radio.port, **extra)) as app:
+            app.wait_for_window("main")
+            start_modem(app)
+            radio.wait_until_connected()
+            time.sleep(3)
+            check_equal((radio.frequency(), radio.mode()), (14236000, "AM"), "Radio's frequency and mode")
+            app.click("main.btnPTT")
+            wait_for_transmit(app)
+            wait_for(radio.transmitting, "The radio wasn't keyed")
+            app.click("main.btnPTT")
+            wait_for_transmit(app, False)
+            wait_for(lambda: not radio.transmitting(), "The radio was left keyed")
+            stop_modem(app)
+            quit_and_check_log(app)
+
+
+def test_unreachable():
+    """Starting without the TCI server there: FreeDV says so and carries on,
+    and finds it on the next start."""
+    with TciServer() as radio, audio_devices():
+        radio.stop()
+        with freedvtest.start(settings=tci_settings(radio.port)) as app:
+            app.wait_for_window("main")
+            app.click("main.btnOnOff")
+            app.wait_until(lambda: app.get("main.btnOnOff")["enabled"], description="FreeDV to start")
+            app.wait_until(lambda: errors(app), timeout=30, description="FreeDV to say that it can't reach the radio")
+            messages = errors(app)
+            expected = "Radio control via TCI: Could not connect to the TCI server at 127.0.0.1 port %d." % radio.port
+            check(all(message.startswith(expected) for message in messages), "Messages displayed are %r" % messages)
+            app.message_boxes(clear=True)
+            check_equal(app.state()["running"], True, "Running without the radio")
+            stop_modem(app)
+
+            radio.start()
+            radio.set_frequency(7177000)
+            start_modem(app)
+            wait_for_frequency(app, "7.1770", "Frequency displayed once the radio's back")
+            check_equal(errors(app), [], "Errors displayed with the radio back")
+            stop_modem(app)
+            quit_and_check_log(app, expected=["TCI: Could not connect"])
+
+
+def test_lost():
+    """The TCI server going away while FreeDV is running."""
+    with TciServer() as radio, audio_devices():
+        with freedvtest.start(settings=tci_settings(radio.port)) as app:
+            app.wait_for_window("main")
+            start_modem(app)
+            wait_for_frequency(app, "14.2360", "Frequency displayed once connected")
+
+            radio.stop()
+            app.wait_until(lambda: errors(app), timeout=15, description="FreeDV to say that it lost the radio")
+            check_equal(errors(app), ["Radio control via TCI: The connection to the TCI server was lost."],
+                        "Messages displayed")
+            app.message_boxes(clear=True)
+
+            # FreeDV keeps going, and stopping doesn't get stuck on it.
+            check_equal(app.state()["running"], True, "Running after the radio went away")
+            app.click("main.btnPTT")
+            wait_for_transmit(app)
+            app.click("main.btnPTT")
+            wait_for_transmit(app, False)
+            stop_modem(app)
+            app.message_boxes(clear=True)
+
+            # Once it's back, the next start finds it.
+            radio.start()
+            start_modem(app)
+            radio.wait_until_connected()
+            app.click("main.btnPTT")
+            wait_for_transmit(app)
+            wait_for(radio.transmitting, "The radio wasn't keyed")
+            app.click("main.btnPTT")
+            wait_for_transmit(app, False)
+            stop_modem(app)
+            quit_and_check_log(app, expected=["TCI: The connection to the TCI server was lost"])
+
+
+def test_ptt_test():
+    """The Settings window's Test PTT button with TCI: the radio is keyed for
+    a second, and let go of afterwards."""
+    with TciServer() as radio:
+        with freedvtest.start(settings=tci_settings(radio.port)) as app:
+            app.wait_for_window("main")
+            app.menu("Settings/Edit Settings...")
+            app.wait_for_window("settings")
+            app.set_value("settings.notebook", "Radio")
+            check_equal(app.get("settings.ckUseTci")["value"], True, "TCI chosen")
+
+            for attempt in range(2):
+                app.click("settings.buttonTestPTT")
+                wait_for(radio.transmitting, "The radio wasn't keyed by Test PTT")
+                app.wait_until(lambda: app.get("settings.buttonTestPTT")["enabled"], timeout=15,
+                               description="Test PTT to be usable again")
+                check_equal(radio.transmitting(), False, "The radio after Test PTT")
+                wait_for(lambda: radio.connected() == 0, "Test PTT left FreeDV connected to the TCI server")
+            check_equal(app.message_boxes(), [], "Messages displayed")
+
+            # A server that isn't there.
+            radio.stop()
+            app.click("settings.buttonTestPTT")
+            app.wait_until(lambda: app.get("settings.buttonTestPTT")["enabled"], timeout=15,
+                           description="Test PTT to be usable again")
+            messages = [box["message"] for box in app.message_boxes(clear=True)]
+            check_equal(len(messages), 1, "Number of messages displayed (%r)" % messages)
+            check(messages[0].startswith("Couldn't control the radio via TCI (Could not connect to the TCI server"),
+                  "Unexpected message: %r" % messages[0])
+
+            # Nor one without a port.
+            app.set_value("settings.tcTciPort", "")
+            app.click("settings.buttonTestPTT")
+            app.wait_until(lambda: app.get("settings.buttonTestPTT")["enabled"], timeout=15,
+                           description="Test PTT to be usable again")
+            check_equal([box["message"] for box in app.message_boxes(clear=True)],
+                        ["Please enter the host name and port of the TCI server."], "Messages displayed")
+
+            app.click("settings.sdbSizer5Cancel")
+            app.wait_for_window_closed("settings")
+            quit_and_check_log(app, expected=["TCI: Could not connect"])
+
+
+def test_settings_while_running():
+    """Moving to another TCI server while FreeDV is running takes effect
+    without stopping it."""
+    with TciServer() as first, TciServer() as second, audio_devices():
+        second.set_frequency(7177000)
+        with freedvtest.start(settings=tci_settings(first.port)) as app:
+            app.wait_for_window("main")
+            start_modem(app)
+            wait_for_frequency(app, "14.2360", "Frequency displayed once connected")
+
+            app.menu("Settings/Edit Settings...")
+            app.wait_for_window("settings")
+            app.set_value("settings.notebook", "Radio")
+            app.set_value("settings.tcTciPort", str(second.port))
+            app.click("settings.sdbSizer5OK")
+            app.wait_for_window_closed("settings")
+            app.wait_until(lambda: app.get("main.btnOnOff")["enabled"], description="the settings to be applied")
+            check(app.state()["running"], "Changing the radio's settings stopped FreeDV")
+
+            # The new radio is put where FreeDV was, and the old one let go of.
+            wait_for(lambda: second.frequency() == 14236000,
+                     lambda: "The new radio is on %d Hz, not 14236000" % second.frequency())
+            wait_for(lambda: first.connected() == 0, "FreeDV is still connected to the old TCI server")
+
+            app.click("main.btnPTT")
+            wait_for_transmit(app)
+            wait_for(second.transmitting, "The new radio wasn't keyed")
+            check_equal(first.transmitting(), False, "The old radio keyed")
+            app.click("main.btnPTT")
+            wait_for_transmit(app, False)
+            wait_for(lambda: not second.transmitting(), "The new radio was left keyed")
+
+            stop_modem(app)
+            quit_and_check_log(app)
+
+
+SCENARIOS = {
+    "control": test_control,
+    "frequency_only": test_frequency_only,
+    "unreachable": test_unreachable,
+    "lost": test_lost,
+    "ptt_test": test_ptt_test,
+    "settings_while_running": test_settings_while_running,
+}
+
+
+def main():
+    names = sys.argv[1:] or list(SCENARIOS)
+    for scenario in names:
+        if scenario not in SCENARIOS:
+            sys.exit("Unknown scenario '%s' (available: %s)" % (scenario, ", ".join(SCENARIOS)))
+    for scenario in names:
+        print("=== %s ===" % scenario, flush=True)
+        try:
+            SCENARIOS[scenario]()
+        except freedvtest.audio.Unavailable as e:
+            # What it needs of the audio devices can't be had here (see freedvtest.audio).
+            print("SKIPPED: %s" % e, flush=True)
+            sys.exit(SKIPPED)
+        print("PASS: %s" % scenario, flush=True)
+
+
+if __name__ == "__main__":
+    main()

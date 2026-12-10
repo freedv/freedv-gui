@@ -134,6 +134,10 @@ SetupWizard::SetupWizard(wxWindow* parent)
     m_ckOmniRig->SetName("wizard.ckOmniRig");
     m_cbOmniRigRigId->SetName("wizard.cbOmniRigRigId");
 #endif
+    m_ckTci->SetName("wizard.ckTci");
+    m_txtTciHost->SetName("wizard.txtTciHost");
+    m_txtTciPort->SetName("wizard.txtTciPort");
+    m_cbTciTrx->SetName("wizard.cbTciTrx");
 
     // Populate serial ports and load saved config
     populateSerialPorts();
@@ -155,6 +159,7 @@ SetupWizard::SetupWizard(wxWindow* parent)
 
     m_ckHamlib->Bind(wxEVT_CHECKBOX,    &SetupWizard::OnHamlibChanged,    this);
     m_ckSerialPTT->Bind(wxEVT_CHECKBOX, &SetupWizard::OnSerialPTTChanged, this);
+    m_ckTci->Bind(wxEVT_CHECKBOX,       &SetupWizard::OnTciChanged,       this);
     m_cbRigName->Bind(wxEVT_COMBOBOX,   &SetupWizard::OnRigNameChanged,   this);
     // Whether the PTT serial device applies depends on the PTT method.
     m_cbPttMethod->Bind(wxEVT_COMBOBOX, [this](wxCommandEvent&) { updateRadioState(); });
@@ -162,6 +167,7 @@ SetupWizard::SetupWizard(wxWindow* parent)
     m_ckOmniRig->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) {
         m_ckHamlib->SetValue(false);
         m_ckSerialPTT->SetValue(false);
+        m_ckTci->SetValue(false);
         updateRadioState();
     });
 #endif
@@ -404,7 +410,41 @@ wxPanel* SetupWizard::makeRadioPage()
     vs->Add(omniBox, 0, static_cast<int>(wxEXPAND) | wxBOTTOM, 8);
 #endif
 
-    // Applies to both Hamlib and OmniRig.
+    // --- TCI section ---
+    wxStaticBoxSizer* tciBox = new wxStaticBoxSizer(wxVERTICAL,
+        page, _("TCI"));
+    wxStaticBox* tciSB = tciBox->GetStaticBox();
+
+    m_ckTci = new wxCheckBox(tciSB, wxID_ANY, _("Enable CAT control via TCI"));
+    m_ckTci->SetToolTip(_("Control frequency, mode and PTT through the TCI server of SDR software such as ExpertSDR, Thetis or AetherSDR"));
+    tciBox->Add(m_ckTci, 0, static_cast<int>(wxALL), 4);
+
+    wxFlexGridSizer* tGrid = new wxFlexGridSizer(3, 2, 6, 8);
+    tGrid->AddGrowableCol(1, 1);
+    m_stTciHost = new wxStaticText(tciSB, wxID_ANY, _("Host:"));
+    tGrid->Add(m_stTciHost, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
+    m_txtTciHost = new wxTextCtrl(tciSB, wxID_ANY, wxEmptyString);
+    m_txtTciHost->SetMinSize(wxSize(140, -1));
+    tGrid->Add(m_txtTciHost, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALIGN_CENTER_VERTICAL));
+    m_stTciPort = new wxStaticText(tciSB, wxID_ANY, _("Port:"));
+    tGrid->Add(m_stTciPort, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
+    m_txtTciPort = new wxTextCtrl(tciSB, wxID_ANY, wxEmptyString, wxDefaultPosition,
+                                  wxSize(70, -1), 0, wxTextValidator(wxFILTER_DIGITS));
+    tGrid->Add(m_txtTciPort, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
+    m_stTciTrx = new wxStaticText(tciSB, wxID_ANY, _("Transceiver:"));
+    tGrid->Add(m_stTciTrx, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
+    m_cbTciTrx = new wxComboBox(tciSB, wxID_ANY, wxEmptyString,
+                                wxDefaultPosition, wxDefaultSize, 0, nullptr,
+                                wxCB_DROPDOWN | wxCB_READONLY);
+    for (int trx = 1; trx <= 8; trx++)
+    {
+        m_cbTciTrx->Append(wxString::Format("%d", trx));
+    }
+    tGrid->Add(m_cbTciTrx, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
+    tciBox->Add(tGrid, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 4);
+    vs->Add(tciBox, 0, static_cast<int>(wxEXPAND) | wxBOTTOM, 8);
+
+    // Applies to Hamlib, OmniRig and TCI.
     m_ckUseAnalogModes = new wxCheckBox(page, wxID_ANY, _("Use USB instead of DIGU"));
     vs->Add(m_ckUseAnalogModes, 0, static_cast<int>(wxALL), 4);
 
@@ -762,6 +802,7 @@ void SetupWizard::importSettings(const ImportSource& source)
 #if defined(WIN32)
         m_ckOmniRig->SetValue(false);
 #endif
+        m_ckTci->SetValue(false);
         m_cbRigName->SetSelection(rigIndex);
         populateBaudRates(rigIndex);
         m_cbSerialPort->SetValue(catPort);
@@ -792,6 +833,7 @@ void SetupWizard::importSettings(const ImportSource& source)
         m_ckOmniRig->SetValue(true);
         m_ckHamlib->SetValue(false);
         m_ckSerialPTT->SetValue(false);
+        m_ckTci->SetValue(false);
         m_cbOmniRigRigId->SetSelection(rigName.EndsWith("2") ? 1 : 0);
         importDataMode(dataMode);
         imported.Add(wxString::Format(_("OmniRig rig control (%s)"), rigName.Mid(8)));
@@ -807,6 +849,7 @@ void SetupWizard::importSettings(const ImportSource& source)
 #if defined(WIN32)
             m_ckOmniRig->SetValue(false);
 #endif
+            m_ckTci->SetValue(false);
             m_cbCtlDevicePath->SetValue(pttPort);
             m_rbUseRTS->SetValue(pttRts);
             m_rbUseDTR->SetValue(pttDtr);
@@ -1092,6 +1135,13 @@ void SetupWizard::loadConfig()
     m_ckOmniRig->SetValue(cfg.rigControlConfiguration.useOmniRig);
     m_cbOmniRigRigId->SetSelection(cfg.rigControlConfiguration.omniRigRigId);
 #endif
+    m_ckTci->SetValue(cfg.rigControlConfiguration.useTci);
+    m_txtTciHost->SetValue(cfg.rigControlConfiguration.tciHost);
+    m_txtTciPort->SetValue(wxString::Format("%u", cfg.rigControlConfiguration.tciPort.get()));
+    {
+        auto trx = (int)cfg.rigControlConfiguration.tciTrx.get();
+        m_cbTciTrx->SetSelection(trx < (int)m_cbTciTrx->GetCount() ? trx : 0);
+    }
     m_ckUseAnalogModes->SetValue(cfg.rigControlConfiguration.hamlibUseAnalogModes);
 
     // Page 3: Reporting
@@ -1187,6 +1237,25 @@ void SetupWizard::saveConfig()
     cfg.rigControlConfiguration.useOmniRig   = m_ckOmniRig->GetValue();
     cfg.rigControlConfiguration.omniRigRigId = m_cbOmniRigRigId->GetCurrentSelection();
 #endif
+    // (A host or port that isn't one leaves the setting as it was.)
+    cfg.rigControlConfiguration.useTci = m_ckTci->GetValue();
+    {
+        wxString host = m_txtTciHost->GetValue();
+        host.Trim(true).Trim(false);
+        if (!host.IsEmpty())
+        {
+            cfg.rigControlConfiguration.tciHost = host;
+        }
+        long long port = 0;
+        if (m_txtTciPort->GetValue().Strip(wxString::both).ToLongLong(&port) && port >= 1 && port <= 65535)
+        {
+            cfg.rigControlConfiguration.tciPort = (unsigned int)port;
+        }
+        if (m_cbTciTrx->GetCurrentSelection() >= 0)
+        {
+            cfg.rigControlConfiguration.tciTrx = m_cbTciTrx->GetCurrentSelection();
+        }
+    }
     cfg.rigControlConfiguration.hamlibUseAnalogModes = m_ckUseAnalogModes->GetValue();
 
     // Page 3: Reporting
@@ -1278,7 +1347,14 @@ void SetupWizard::updateRadioState()
     m_stOmniRigId->Enable(omni);
     m_cbOmniRigRigId->Enable(omni);
 #endif
-    m_ckUseAnalogModes->Enable(hl || omni);
+    bool tci = m_ckTci->GetValue();
+    m_stTciHost->Enable(tci);
+    m_txtTciHost->Enable(tci);
+    m_stTciPort->Enable(tci);
+    m_txtTciPort->Enable(tci);
+    m_stTciTrx->Enable(tci);
+    m_cbTciTrx->Enable(tci);
+    m_ckUseAnalogModes->Enable(hl || omni || tci);
 }
 
 void SetupWizard::updateReportingState()
@@ -1363,6 +1439,7 @@ void SetupWizard::OnHamlibChanged(wxCommandEvent&)
 #if defined(WIN32)
         m_ckOmniRig->SetValue(false);
 #endif
+        m_ckTci->SetValue(false);
     }
     updateRadioState();
 }
@@ -1371,6 +1448,21 @@ void SetupWizard::OnSerialPTTChanged(wxCommandEvent&)
 {
     if (m_ckSerialPTT->GetValue()) {
         m_ckHamlib->SetValue(false);
+#if defined(WIN32)
+        m_ckOmniRig->SetValue(false);
+#endif
+        m_ckTci->SetValue(false);
+    }
+    updateRadioState();
+}
+
+void SetupWizard::OnTciChanged(wxCommandEvent&)
+{
+    // One way of controlling the radio at a time, as for the others here.
+    // (Settings can add serial port PTT alongside TCI.)
+    if (m_ckTci->GetValue()) {
+        m_ckHamlib->SetValue(false);
+        m_ckSerialPTT->SetValue(false);
 #if defined(WIN32)
         m_ckOmniRig->SetValue(false);
 #endif

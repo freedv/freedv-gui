@@ -793,6 +793,66 @@ def test_radio_control():
         quit_and_check_log(app)
 
 
+TCI_CONTROLS = ["txtTciHost", "txtTciPort", "cbTciTrx"]
+
+
+def test_tci():
+    """The Radio Control page's TCI section."""
+    with freedvtest.start() as app:
+        app.wait_for_window("wizard")
+        go_to_page(app, 2)
+
+        # The defaults, unusable until TCI's chosen.
+        check_values(app, {"ckTci": False, "txtTciHost": "localhost", "txtTciPort": "40001", "cbTciTrx": "1"})
+        check_enabled(app, TCI_CONTROLS + ["ckUseAnalogModes"], False)
+        app.set_value("wizard.ckTci", True)
+        check_enabled(app, TCI_CONTROLS + ["ckUseAnalogModes"], True)
+
+        # One way of controlling the radio at a time.
+        app.set_value("wizard.ckHamlib", True)
+        check_values(app, {"ckTci": False})
+        check_enabled(app, TCI_CONTROLS, False)
+        app.set_value("wizard.ckTci", True)
+        check_values(app, {"ckHamlib": False})
+        check_enabled(app, HAMLIB_CONTROLS, False)
+        app.set_value("wizard.ckSerialPTT", True)
+        check_values(app, {"ckTci": False})
+        app.set_value("wizard.ckTci", True)
+        check_values(app, {"ckSerialPTT": False})
+        check_enabled(app, SERIAL_PTT_CONTROLS, False)
+
+        app.set_value("wizard.txtTciHost", " sdr.example ")
+        app.set_value("wizard.txtTciPort", "50001")
+        app.set_value("wizard.cbTciTrx", "2")
+        tci_values = {"ckTci": True, "txtTciHost": " sdr.example ", "txtTciPort": "50001", "cbTciTrx": "2"}
+        check_values(app, tci_values)
+        finish_wizard(app)
+        check_config(app, "rigControl", {
+            "useTci": True, "tciHost": "sdr.example", "tciPort": 50001, "tciTrx": 1,
+            "hamlibUseForPTT": False, "useSerialPTT": False,
+        })
+
+        # A host or port that isn't one leaves the setting as it was.
+        reopen_wizard(app)
+        go_to_page(app, 2)
+        check_values(app, dict(tci_values, txtTciHost="sdr.example"))
+        check_enabled(app, TCI_CONTROLS, True)
+        app.set_value("wizard.txtTciHost", "")
+        app.set_value("wizard.txtTciPort", "70000")
+        finish_wizard(app)
+        check_config(app, "rigControl", {"useTci": True, "tciHost": "sdr.example", "tciPort": 50001})
+
+        # Turning it off again.
+        reopen_wizard(app)
+        go_to_page(app, 2)
+        app.set_value("wizard.ckTci", False)
+        check_enabled(app, TCI_CONTROLS, False)
+        finish_wizard(app)
+        check_config(app, "rigControl", {"useTci": False})
+
+        quit_and_check_log(app)
+
+
 def test_hamlib_start():
     """FreeDV can control a radio that was set up in the wizard. Hamlib's
     "Dummy" rig stands in for the radio."""
@@ -1455,6 +1515,7 @@ SCENARIOS = {
     "cancel": test_cancel,
     "auto_select": test_auto_select,
     "radio_control": test_radio_control,
+    "tci": test_tci,
     "hamlib_start": test_hamlib_start,
     "reporting": test_reporting,
     "invalid_grid_square": test_invalid_grid_square,
