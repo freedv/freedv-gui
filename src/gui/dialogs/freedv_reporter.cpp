@@ -1871,7 +1871,11 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
         tempUserMessage_ = wxT("");
         tempCallsign_ = wxT("");
     
-        if (col->GetModelColumn() == USER_MESSAGE_COL)
+        // HitTest leaves col null when the point lands in a row but not on a
+        // column (the space after the last one, say), so read the column
+        // through a sentinel rather than dereferencing it three times.
+        const int modelCol = (col != nullptr) ? col->GetModelColumn() : -1;
+        if (modelCol == USER_MESSAGE_COL)
         {
             tempUserMessage_ = model->getUserMessage(item);
             rect = m_listSpots->GetItemRect(item, col);
@@ -1880,11 +1884,11 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
                 showTipWindow_(tempUserMessage_, rect);
             }
         }
-        else if (col->GetModelColumn() == CALLSIGN_COL)
+        else if (modelCol == CALLSIGN_COL)
         {
             tempCallsign_ = model->getCallsign(item);
         }
-        else if (col->GetModelColumn() == LAST_RX_CALLSIGN_COL)
+        else if (modelCol == LAST_RX_CALLSIGN_COL)
         {
             tempCallsign_ = model->getRxCallsign(item);
         }
