@@ -196,8 +196,14 @@ std::atomic<int>    g_outfifo1_empty;
 std::atomic<int>    g_outfifo1_emptyWhileTransmitting; // ...the times that mattered
 std::atomic<int>    g_infifo2_full;
 std::atomic<int>    g_outfifo2_empty;
-std::atomic<int>         g_AEstatus1[4];
-std::atomic<int>         g_AEstatus2[4];
+// Input-side starvation: incremented when TxRxThread couldn't read a full
+// frame from infifo1/infifo2 because too few samples had arrived yet, i.e.
+// the demodulator/mic-encode path -- not just the speaker/radio output --
+// went hungry for real-time data.
+std::atomic<int>    g_infifo1_empty;
+std::atomic<int>    g_infifo2_empty;
+std::atomic<int>    g_AEstatus1[4];
+std::atomic<int>    g_AEstatus2[4];
 
 // playing and recording from sound files
 
@@ -237,10 +243,7 @@ wxWindow           *g_parent;
 std::atomic<float>  g_RxFreqOffsetHz;
 std::atomic<float>  g_TxFreqOffsetHz;
 
-// experimental mutex to make sound card callbacks mutually exclusive
-// TODO: review code and see if we need this any more, as fifos should
-// now be thread safe
-
+// Mutex to protect data shared between non-RT audio processing threads and GUI.
 wxMutex g_mutexProtectingCallbackData(wxMUTEX_RECURSIVE);
 
 // Protects the lifetime of the SNDFILE handles read by PlaybackStep
@@ -587,7 +590,7 @@ void MainApp::UnitTest_()
                 auto giveUpAt = std::chrono::steady_clock::now() + MAX_TIME;
                 while (g_playFileToMicIn.load(std::memory_order_acquire) && std::chrono::steady_clock::now() < giveUpAt)
                 {
-                    std::this_thread::sleep_for(100ms);
+                    std::this_thread::sleep_for(20ms);
                 } 
             }
             else
@@ -675,7 +678,7 @@ void MainApp::UnitTest_()
             auto giveUpAt = std::chrono::steady_clock::now() + MAX_TIME;
             while (g_playFileFromRadio.load(std::memory_order_acquire) && std::chrono::steady_clock::now() < giveUpAt)
             {
-                std::this_thread::sleep_for(100ms);
+                std::this_thread::sleep_for(20ms);
                 auto newSync = freedvInterface.getSync();
                 if (newSync != sync)
                 {
@@ -691,7 +694,7 @@ void MainApp::UnitTest_()
             auto stopAt = std::chrono::steady_clock::now() + std::chrono::seconds(utTxTimeSeconds);
             while (std::chrono::steady_clock::now() < stopAt)
             {
-                std::this_thread::sleep_for(100ms);
+                std::this_thread::sleep_for(20ms);
                 auto newSync = freedvInterface.getSync();
                 if (newSync != sync)
                 {
@@ -716,6 +719,15 @@ void MainApp::UnitTest_()
     
     // Wait a second to make sure we're not doing any more processing
     std::this_thread::sleep_for(1000ms);
+ 
+    // Report CoreAudio/PortAudio-detected under/overflow counts before we
+    // tear anything down -- these reflect the audio subsystem's own view of
+    // whether our real-time threads got samples to it on time, as opposed to
+    // our internal FIFO-empty counters which only see the symptom.
+    log_info("Audio1: inUnderflow: %d inOverflow: %d outUnderflow: %d outOverflow: %d", g_AEstatus1[0].load(std::memory_order_relaxed), g_AEstatus1[1].load(std::memory_order_relaxed), g_AEstatus1[2].load(std::memory_order_relaxed), g_AEstatus1[3].load(std::memory_order_relaxed));
+    log_info("Audio2: inUnderflow: %d inOverflow: %d outUnderflow: %d outOverflow: %d", g_AEstatus2[0].load(std::memory_order_relaxed), g_AEstatus2[1].load(std::memory_order_relaxed), g_AEstatus2[2].load(std::memory_order_relaxed), g_AEstatus2[3].load(std::memory_order_relaxed));
+    // (The full/empty FIFO counts are in "Sound card FIFOs" below.)
+    log_info("Input FIFOs ran short: radio in %d times, mic in %d times", g_infifo1_empty.load(std::memory_order_relaxed), g_infifo2_empty.load(std::memory_order_relaxed));
 
     // What the sound cards went through, for telling a failure that started
     // there from one that didn't. (Only the radio's output going short while
@@ -759,6 +771,26 @@ void MainApp::UnitTest_()
     CallAfter([this]() {
         frame->Destroy();
     });
+}
+
+int64_t MainApp::frequencyDisplayOffsetHz()
+{
+    if (!appConfiguration.reportingConfiguration.reportingFrequencyAsCentre ||
+        g_analog.load(std::memory_order_relaxed) != 0)
+    {
+        return 0;
+    }
+    return RADE_V2_CENTRE_OFFSET_HZ;
+}
+
+wxString MainApp::dialToDisplayedFrequency(uint64_t dialHz)
+{
+    bool asKhz = appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    if (dialHz == 0)
+    {
+        return ReportingConfiguration::HzToDisplayedFrequency(0, asKhz);
+    }
+    return ReportingConfiguration::HzToDisplayedFrequency(dialHz + frequencyDisplayOffsetHz(), asKhz);
 }
 
 void MainApp::OnInitCmdLine(wxCmdLineParser& parser)
@@ -1264,14 +1296,14 @@ void MainFrame::loadConfiguration_()
     // Adjust frequency entry labels
     wxListItem colInfo;
     m_lastReportedCallsignListView->GetColumn(1, colInfo);
+    updateFreqBoxLabel_();
+    updatePlotFrequencyLabels_();
     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
     {
-        m_freqBox->SetLabel(_("Radio Freq. (kHz)"));
         colInfo.SetText(_("kHz"));
     }
     else
     {
-        m_freqBox->SetLabel(_("Radio Freq. (MHz)"));
         colInfo.SetText(_("MHz"));
     }
     m_lastReportedCallsignListView->SetColumn(1, colInfo);
@@ -1312,25 +1344,9 @@ void MainFrame::loadConfiguration_()
     // wxString::Format() doesn't respect locale but C++ iomanip should. Use the latter instead.
     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency > 0)
     {
-        double freqFactor = 1000.0;
-        
-        if (!wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-        {
-            freqFactor *= 1000.0;
-        }
-        
-        double freq =  ((double)wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency) / freqFactor;
-
-        wxString sVal;
-        if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-        {
-            sVal = wxNumberFormatter::ToString(freq, 1);
-        }
-        else
-        {
-            sVal = wxNumberFormatter::ToString(freq, 4);
-        }
-        m_cboReportFrequency->SetValue(sVal);
+        m_cboReportFrequency->SetValue(wxGetApp().dialToDisplayedFrequency(
+            wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency));
+        updateFreqBoxTooltip_();
     }
 
     m_textBits->SetLabel(BITS_UNK_LABEL);
@@ -1471,9 +1487,9 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV 
     // fully optimized for real-time use yet (i.e. it dynamically allocates
     // memory while processing audio).
     SNR_FORMAT_STR("%ddB"),
-    // TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV1, 700D).
+    // TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV2, 700D).
     MODE_FORMAT_STR(_("Mode: %s")),
-    MODE_RADE_FORMAT_STR(wxString::Format(MODE_FORMAT_STR, "RADEV1")),
+    MODE_RADE_FORMAT_STR(wxString::Format(MODE_FORMAT_STR, "RADEV2")),
     NO_SNR_LABEL("--"),
     EMPTY_STR(""),
     // TRANSLATORS: Shown in the Sync box on the main window.
@@ -1505,6 +1521,7 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV 
     closingReporterDialog_ = false;
     realigned_ = false;
     syncState_ = false;
+    lastReportedFrequency_ = 0;
     tabLayoutPersistenceEnabledAtStartup_ = false;
     txChangeoverOccurring_ = false;
 
@@ -2092,6 +2109,21 @@ int MainFrame::getIdealStationsHeardColumnLength_(int col)
 }
 
 #ifdef _USE_TIMER
+
+// The demodulator only reports how far off the signal is while its RX chain
+// runs, and that chain is muted while transmitting half duplex: drop the last
+// verdict rather than painting it through the whole transmission.
+// shortcut: like the pipeline, stays muted briefly after releasing PTT
+// (g_rxMutedUntilNs), so the arrow can be up to that late; include it here if
+// that ever shows.
+MistuneState MainFrame::plotMistuneState_()
+{
+    if (g_half_duplex.load(std::memory_order_relaxed) && g_tx.load(std::memory_order_relaxed))
+    {
+        return MistuneState::UNKNOWN;
+    }
+    return freedvInterface.getMistuneState();
+}
 //----------------------------------------------------------------
 // OnTimer()
 //
@@ -2157,6 +2189,7 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
               m_panelWaterfall->m_newdata = true;
               m_panelWaterfall->setColor(wxGetApp().appConfiguration.waterfallColor);
               m_panelWaterfall->addOffset(freedvInterface.getCurrentRxModemOffset());
+              m_panelWaterfall->setMistuneState(plotMistuneState_());
               m_panelWaterfall->setSync(syncState ? true : false);
               m_panelWaterfall->Refresh();
           }
@@ -2170,6 +2203,7 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
           m_panelSpectrum->setNumAveraging(wxGetApp().appConfiguration.currentSpectrumAveraging + 1);
           m_panelSpectrum->addOffset(freedvInterface.getCurrentRxModemOffset());
           m_panelSpectrum->setSync(syncState ? true : false);
+          m_panelSpectrum->setMistuneState(plotMistuneState_());
           m_panelSpectrum->m_newdata = true;
           m_panelSpectrum->Refresh();
       }
@@ -2352,6 +2386,14 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
         // b) We detect a valid format callsign in the text (see https://en.wikipedia.org/wiki/Amateur_radio_call_signs).
         // c) We don't currently have a pending report to add to the outbound list for the active callsign.
         // When the above is true, capture the callsign and current SNR and add to the PSK Reporter object's outbound list.
+        if (!syncState)
+        {
+            // The over has ended (or sync was lost): the next decode, even of
+            // the same callsign on the same frequency, is a new report.
+            syncedCallsign_.clear();
+            lastReportedCallsign_.clear();
+            lastReportedFrequency_ = 0;
+        }
         if (wxGetApp().m_reporters.size() > 0 && wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled)
         {
             const char* text = freedvInterface.getReliableText();
@@ -2441,8 +2483,22 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                             pendingSnr,
                             freqLongLong);
         
-                        if (!g_playFileFromRadio.load(std::memory_order_acquire))
+                        // (A new callsign, or the same one on another frequency,
+                        // is a new report, as is the first decode of each over;
+                        // the same one again within an over is only passed to
+                        // FreeDV Reporter, to keep the station highlighted
+                        // there. Neither while playing a recording through
+                        // ourselves, which would be a false report.)
+                        bool newReport = pendingCallsign != lastReportedCallsign_ || freq != lastReportedFrequency_;
+                        syncedCallsign_ = pendingCallsign;
+                        if (g_playFileFromRadio.load(std::memory_order_acquire))
                         {
+                            // Nothing reported.
+                        }
+                        else if (newReport)
+                        {
+                            lastReportedCallsign_ = pendingCallsign;
+                            lastReportedFrequency_ = freq;
                             for (auto& obj : wxGetApp().m_reporters)
                             {
                                 obj->addReceiveRecord(
@@ -2451,6 +2507,15 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                                     freq,
                                     pendingSnr);
                             }
+                        }
+                        else if (wxGetApp().m_sharedReporterObject)
+                        {
+                            wxGetApp().m_sharedReporterObject->addReceiveRecord(
+                                pendingCallsign,
+                                freedvInterface.getCurrentModeStr(),
+                                freq,
+                                pendingSnr
+                            );
                         }
                     }
                 }
@@ -2464,8 +2529,9 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                 wxGetApp().m_sharedReporterObject && 
                 syncState)
             {               
-                // Special case for RADE--report '--' for callsign so we can
-                // at least report that we're receiving *something*.
+                // Special case for RADE: report that we're receiving *something*
+                // while there's sync but no new callsign - as the station
+                // decoded since sync was gained, or '--' if none has been yet.
                 int64_t freq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency;
 
                 // Only report if there's a valid reporting frequency and if we're not playing 
@@ -2477,7 +2543,7 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
                     if (!g_playFileFromRadio.load(std::memory_order_acquire))
                     {                
                         wxGetApp().m_sharedReporterObject->addReceiveRecord(
-                            "",
+                            syncedCallsign_,
                             freedvInterface.getCurrentModeStr(),
                             freq,
                             pendingSnr
@@ -2808,6 +2874,9 @@ void MainFrame::performFreeDVOn_()
     
     m_timeSinceSyncLoss = 0;
     syncState_ = false;
+    lastReportedCallsign_.clear();
+    lastReportedFrequency_ = 0;
+    syncedCallsign_.clear();
 
     executeOnUiThreadAndWait_([&]() 
     {
@@ -3063,8 +3132,9 @@ void MainFrame::performFreeDVOff_()
 
 void MainFrame::setReliableTextCallsign_()
 {
-    // As much of the callsign as RADE's end-of-over text carries.
-    constexpr size_t MAX_CALLSIGN_LENGTH = 8;
+    // As much of the callsign as RADE's reliable text carries (V2 streams it
+    // alongside the voice, so compound callsigns fit).
+    constexpr size_t MAX_CALLSIGN_LENGTH = REPORTING_CALLSIGN_MAX_LENGTH;
     char callsign[MAX_CALLSIGN_LENGTH + 1] = { 0 };
     strncpy(callsign, wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign.get().ToUTF8(), MAX_CALLSIGN_LENGTH);
     log_info("Setting callsign to %s", callsign);
@@ -3998,7 +4068,7 @@ void MainFrame::startRxStream()
         constexpr int MAX_INCOMING_AUDIO_SEC = 75;
         int m_fifoSize_ms = wxGetApp().appConfiguration.fifoSizeMs;
         int soundCard1InFifoSizeSamples = MAX_INCOMING_AUDIO_SEC * wxGetApp().appConfiguration.audioConfiguration.soundCard1In.sampleRate;
-
+                
         // Guards against FIFO sizes accidentally being too small to fit an entier TX block.
         // Theoretically allows up to three TX packets to be queued at a time at minimum
         // (depending on mode).
@@ -4258,6 +4328,8 @@ void MainFrame::startRxStream()
         g_outfifo1_emptyWhileTransmitting.store(0, std::memory_order_relaxed);
         g_infifo2_full.store(0, std::memory_order_relaxed);
         g_outfifo2_empty.store(0, std::memory_order_relaxed);
+        g_infifo1_empty.store(0, std::memory_order_relaxed);
+        g_infifo2_empty.store(0, std::memory_order_relaxed);
         for (int i=0; i<4; i++) {
             g_AEstatus1[i].store(0, std::memory_order_relaxed);
             g_AEstatus2[i].store(0, std::memory_order_relaxed);
@@ -4789,7 +4861,8 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
         }
     }
         
-    wxString freqString = reportFrequencyString_(freqHz);
+    // (As the frequency box shows it, dial or centre: it's put there below.)
+    wxString freqString = wxGetApp().dialToDisplayedFrequency(freqHz);
     
     wxString fullMessage = sidebandString.IsEmpty() ?
         wxString::Format(fmtMsg, callsign, freqString) :
@@ -4822,7 +4895,7 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
         // (OnChangeReportFrequency())... Compared as OnChangeReportFrequency()
         // does, not with what's in the box: "14.25" typed in is already
         // 14.2500.
-        bool frequencyChanges = freqString != reportFrequencyString_(
+        bool frequencyChanges = freqString != wxGetApp().dialToDisplayedFrequency(
             wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
         m_cboReportFrequency->SetValue(freqString);
 

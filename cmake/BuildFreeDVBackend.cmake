@@ -3,7 +3,7 @@ include(FetchContent)
 FetchContent_Declare(
     freedv_backend
     GIT_REPOSITORY https://github.com/freedv/freedv-backend
-    GIT_TAG v2.0-dev
+    GIT_TAG radev2-dev
 )
 
 FetchContent_MakeAvailable(freedv_backend)

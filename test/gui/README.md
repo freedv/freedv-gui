@@ -196,6 +196,12 @@ Windows it points FreeDV's radio input at the device it sends to.
 - **`pulse.py`** makes PulseAudio report a given latency for FreeDV's input
   (Linux), with a small library (`pulse_shim.c`) loaded into FreeDV with
   `LD_PRELOAD`.
+- **Speech.** RADE carries speech, not a tone, so the scenarios that need
+  FreeDV to transmit something it can decode (`main_window`, `plots`) play a
+  recording of it with `audio.Speech`: `FREEDVTEST_SPEECH`, or otherwise the
+  one that comes with RADE in the build folder the script was run from
+  (`_deps/freedv_backend-build/rade_src/wav/all.wav`, fetched with the
+  backend). It's about 50 seconds long and played once.
 - **`wsjtx.py`** stands in for a logging program that takes contacts in WSJT-X's
   format, which is how FreeDV sends logged contacts.
 

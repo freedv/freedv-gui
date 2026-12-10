@@ -101,6 +101,7 @@ ReportingConfiguration::ReportingConfiguration()
     , freedvReporterMsgRowForegroundColor("/Reporting/FreeDV/MsgRowForegroundColor", "#000000")
         
     , reportingFrequencyAsKhz("/Reporting/FrequencyAsKHz", false)
+    , reportingFrequencyAsCentre("/Reporting/FrequencyAsCentre", false)
     , reportingDirectionAsCardinal("/Reporting/DirectionAsCardinal", false)
     , csvLogFilePath("/Reporting/CSV/LogFilePath", wxT(""), ConfigChange::RESTARTS_REPORTING)
 {
@@ -247,6 +248,7 @@ void ReportingConfiguration::load(wxConfigBase* config)
     // Note: this needs to be loaded before the frequency list so that
     // we get the values formatted as kHz (if so configured).
     load_(config, reportingFrequencyAsKhz);
+    load_(config, reportingFrequencyAsCentre);
     
     load_(config, reportingFrequencyList);
     
@@ -338,6 +340,7 @@ void ReportingConfiguration::save(wxConfigBase* config)
     save_(config, useUTCForReporting);
     
     save_(config, reportingFrequencyAsKhz);
+    save_(config, reportingFrequencyAsCentre);
     save_(config, reportingFrequencyList);
     
     save_(config, manualFrequencyReporting);
@@ -386,7 +389,22 @@ wxString ReportingConfiguration::ListedFrequency(wxString const& text, bool asKh
     {
         return wxEmptyString;
     }
+    return HzToDisplayedFrequency(hz, asKhz);
+}
+
+wxString ReportingConfiguration::HzToDisplayedFrequency(uint64_t hz, bool asKhz)
+{
     return asKhz ? wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000000.0, 4);
+}
+
+wxString ReportingConfiguration::OffsetDisplayedFrequency(wxString const& text, bool asKhz, int64_t offsetHz)
+{
+    uint64_t hz = DisplayedFrequencyToHz(text, asKhz);
+    if (hz == 0 || (offsetHz < 0 && hz <= (uint64_t)-offsetHz))
+    {
+        return wxEmptyString;
+    }
+    return HzToDisplayedFrequency((uint64_t)((int64_t)hz + offsetHz), asKhz);
 }
 
 size_t ReportingConfiguration::SortedFrequencyIndex(std::vector<wxString> const& list, double freq)

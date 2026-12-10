@@ -25,10 +25,31 @@ on:
         required: false
         type: boolean
         default: false
-      loss-threshold:
-        description: 'RADE loss threshold to pass to TestFreeDVRadeLoss.ps1'
-        required: true
+      mode-to-test:
+        description: 'FreeDV mode passed to TestFreeDVFullDuplex.ps1 -ModeToTest'
+        required: false
         type: string
+        default: 'RADEV2'
+      loss-baseline:
+        description: >
+          Software-only baseline RADE loss (from rade-loss-baseline), passed
+          to TestFreeDVRadeLoss.ps1, which allows baseline +/- 10%. Empty (e.g.
+          that job failed) fails the test, as Windows has no rade_c tools to
+          compute one with. The verification report quotes the baseline the
+          test used.
+        required: false
+        type: string
+        default: ''
+      rade-c-commit:
+        description: 'rade_c commit used for the loss baseline, for the RADE verification report'
+        required: false
+        type: string
+        default: ''
+      radae-commit:
+        description: 'radae commit used for the loss baseline, for the RADE verification report'
+        required: false
+        type: string
+        default: ''
 
 jobs:
   test:
@@ -86,9 +107,16 @@ jobs:
           Copy-Item -Path ${{github.workspace}}/test/freedv-ctest-fullduplex.conf.tmpl -Destination ${{github.workspace}}\FreeDV-Install-Location\bin
           Copy-Item -Path ${{github.workspace}}/test/TestFreeDVReporting.ps1 -Destination ${{github.workspace}}\FreeDV-Install-Location\bin
           Copy-Item -Path ${{github.workspace}}/test/freedv-ctest-reporting.conf.tmpl -Destination ${{github.workspace}}\FreeDV-Install-Location\bin
-          Copy-Item -Path ${{github.workspace}}/test/hamlibserver.py -Destination ${{github.workspace}}\FreeDV-Install-Location\bin
           Copy-Item -Path ${{github.workspace}}/test/TestFreeDVRadeLoss.ps1 -Destination ${{github.workspace}}\FreeDV-Install-Location\bin
           Copy-Item -Path ${{github.workspace}}/test/freedv-ctest-loss.conf.tmpl -Destination ${{github.workspace}}\FreeDV-Install-Location\bin
+
+    - name: Copy RADE verification report script to install folder
+      if: ${{ !inputs['sanitizer-mode'] }}
+      shell: pwsh
+      run: |
+          Copy-Item -Path ${{github.workspace}}/test/RadeVerificationReport.ps1 -Destination ${{github.workspace}}\FreeDV-Install-Location\bin
+          Copy-Item -Path ${{github.workspace}}/test/rade_verification_report.py -Destination ${{github.workspace}}\FreeDV-Install-Location\bin
+          Copy-Item -Path ${{github.workspace}}/test/rade_verification_report.md.in -Destination ${{github.workspace}}\FreeDV-Install-Location\bin
 
     - name: Copy sanitizer suppression files to install folder
       if: ${{ inputs['sanitizer-mode'] }}
@@ -122,7 +150,7 @@ jobs:
       continue-on-error: ${{ inputs['sanitizer-mode'] }}
       timeout-minutes: ${{ inputs['sanitizer-mode'] && 15 || 10 }}
       run: |
-          .\TestFreeDVFullDuplex.ps1 -RadioToComputerDevice "${{env.RADIO_TO_COMPUTER_DEVICE}}" -ComputerToRadioDevice "${{env.COMPUTER_TO_RADIO_DEVICE}}" -MicrophoneToComputerDevice "${{env.MICROPHONE_TO_COMPUTER_DEVICE}}" -ComputerToSpeakerDevice "${{env.COMPUTER_TO_SPEAKER_DEVICE}}" -ModeToTest RADEV1 -NumberOfRuns 1 *>&1 | Tee-Object -FilePath fullduplex.log
+          .\TestFreeDVFullDuplex.ps1 -RadioToComputerDevice "${{env.RADIO_TO_COMPUTER_DEVICE}}" -ComputerToRadioDevice "${{env.COMPUTER_TO_RADIO_DEVICE}}" -MicrophoneToComputerDevice "${{env.MICROPHONE_TO_COMPUTER_DEVICE}}" -ComputerToSpeakerDevice "${{env.COMPUTER_TO_SPEAKER_DEVICE}}" -ModeToTest ${{ inputs['mode-to-test'] }} -NumberOfRuns 1 *>&1 | Tee-Object -FilePath fullduplex.log
 
     - name: Test RADE Loss
       id: test-rade-loss
@@ -131,8 +159,49 @@ jobs:
       if: ${{ !cancelled() }}
       continue-on-error: ${{ inputs['sanitizer-mode'] }}
       timeout-minutes: ${{ inputs['sanitizer-mode'] && 15 || 10 }}
+      env:
+        LOSS_BASELINE: ${{ inputs['loss-baseline'] }}
       run: |
-          .\TestFreeDVRadeLoss.ps1 -RadioToComputerDevice "${{env.RADIO_TO_COMPUTER_DEVICE}}" -ComputerToRadioDevice "${{env.COMPUTER_TO_RADIO_DEVICE}}" -MicrophoneToComputerDevice "${{env.MICROPHONE_TO_COMPUTER_DEVICE}}" -ComputerToSpeakerDevice "${{env.COMPUTER_TO_SPEAKER_DEVICE}}" -LossThreshold ${{ inputs['loss-threshold'] }} *>&1 | Tee-Object -FilePath rade_loss.log
+          # (Without a baseline from rade-loss-baseline, -BaselineLoss is left
+          # out, and the test fails unless it can compute one itself.)
+          $thresholdArgs = @{}
+          if ($env:LOSS_BASELINE) {
+              $thresholdArgs["BaselineLoss"] = $env:LOSS_BASELINE
+          } else {
+              Write-Host "No loss baseline from rade-loss-baseline; TestFreeDVRadeLoss.ps1 will fail unless it can compute one"
+          }
+          .\TestFreeDVRadeLoss.ps1 -RadioToComputerDevice "${{env.RADIO_TO_COMPUTER_DEVICE}}" -ComputerToRadioDevice "${{env.COMPUTER_TO_RADIO_DEVICE}}" -MicrophoneToComputerDevice "${{env.MICROPHONE_TO_COMPUTER_DEVICE}}" -ComputerToSpeakerDevice "${{env.COMPUTER_TO_SPEAKER_DEVICE}}" @thresholdArgs *>&1 | Tee-Object -FilePath rade_loss.log
+
+    # Assemble the RADE integration verification report from the run above.
+    # Once per OS (x86_64 leg only), with the baseline the test above used
+    # (from its log). Only meaningful for the standard build --
+    # sanitizer builds are observational (see the continue-on-error note
+    # below), not a fair comparison against the software-only baseline.
+    - name: Generate RADE verification report
+      shell: pwsh
+      working-directory: ${{github.workspace}}\FreeDV-Install-Location\bin
+      if: ${{ !inputs['sanitizer-mode'] && !cancelled() && matrix.arch == 'x86_64' }}
+      continue-on-error: true
+      run: |
+          .\RadeVerificationReport.ps1 `
+            -RadioToComputerDevice "${{env.RADIO_TO_COMPUTER_DEVICE}}" `
+            -ComputerToRadioDevice "${{env.COMPUTER_TO_RADIO_DEVICE}}" `
+            -MicrophoneToComputerDevice "${{env.MICROPHONE_TO_COMPUTER_DEVICE}}" `
+            -ComputerToSpeakerDevice "${{env.COMPUTER_TO_SPEAKER_DEVICE}}" `
+            -Level1Log rade_loss.log `
+            -RepoRoot ${{github.workspace}} `
+            -RadeCCommit "${{ inputs['rade-c-commit'] }}" `
+            -RadaeCommit "${{ inputs['radae-commit'] }}" `
+            -Tester "FreeDV CI" `
+            -OutputFile ${{github.workspace}}\rade_verification_report.md
+
+    - name: Upload RADE verification report
+      uses: actions/upload-artifact@v7
+      if: ${{ !inputs['sanitizer-mode'] && !cancelled() && matrix.arch == 'x86_64' }}
+      with:
+        name: rade-verification-report-windows
+        path: ${{github.workspace}}/rade_verification_report.md
+        if-no-files-found: warn
 
     - name: Test RADE Reporting
       id: test-rade-reporting

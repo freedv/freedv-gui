@@ -87,11 +87,45 @@ static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int
     return sortingColumn != nullptr && sortingColumn->GetModelColumn() == modelCol;
 }
 
+// Whether the Frequency column shows centre frequencies (Settings, Rig
+// Control, "Show frequencies as: Center") rather than dial frequencies.
+static bool showingCentreFrequency_()
+{
+    return wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre;
+}
+
+// A station's dial frequency as the Frequency column shows it: the dial, or
+// with Center chosen, the RADE V2 centre (V2 is USB only, so always above the
+// dial).
+static uint64_t displayedFrequencyHz_(uint64_t dialHz)
+{
+    if (dialHz != 0 && showingCentreFrequency_())
+    {
+        return dialHz + MainApp::RADE_V2_CENTRE_OFFSET_HZ;
+    }
+    return dialHz;
+}
+
+// The Frequency column's title: its units, marked "Ctr" for centre
+// frequencies.
+static wxString frequencyColumnTitle_()
+{
+    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    if (showingCentreFrequency_())
+    {
+        // TRANSLATORS: Abbreviation of "Center" (centre frequency).
+        return asKhz ? _("Ctr kHz") : _("Ctr MHz");
+    }
+    return asKhz ? wxT("kHz") : wxT("MHz");
+}
+
 // A station's frequency as the Frequency column shows it, in the units chosen
 // in Settings, followed by the sideband it's on if it's said ("14.2360 USB").
+// With centre frequencies, no sideband follows (the centre's only for USB).
 // (The column's sorted and filtered by the frequency itself, not this.)
-static wxString frequencyDisplayString_(uint64_t frequencyHz, IReporter::Sideband sideband)
+static wxString frequencyDisplayString_(uint64_t dialHz, IReporter::Sideband sideband)
 {
+    uint64_t frequencyHz = displayedFrequencyHz_(dialHz);
     wxString frequencyString;
     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
     {
@@ -102,7 +136,7 @@ static wxString frequencyDisplayString_(uint64_t frequencyHz, IReporter::Sideban
         frequencyString = wxNumberFormatter::ToString(frequencyHz / 1000.0 / 1000.0, 4);
     }
 
-    switch (sideband)
+    switch (showingCentreFrequency_() ? IReporter::Sideband::UNKNOWN : sideband)
     {
         case IReporter::Sideband::USB:
             frequencyString += wxT(" USB");
@@ -150,7 +184,7 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
             minWidth = 70;
             break;
         case FREQUENCY_COL:
-            colName = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? wxT("kHz") : wxT("MHz");
+            colName = frequencyColumnTitle_();
             minWidth = 60;
             alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
             break;
@@ -813,14 +847,7 @@ void FreeDVReporterDialog::refreshLayout()
     
     // Refresh frequency units as appropriate.
     item = getColumnForModelColId_(FREQUENCY_COL);
-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-    {
-        item->SetTitle("kHz");
-    }
-    else
-    {
-        item->SetTitle("MHz");
-    }
+    item->SetTitle(frequencyColumnTitle_());
 
     // Change direction/heading column label based on preferences
     item = getColumnForModelColId_(HEADING_COL);
@@ -1572,14 +1599,18 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::updateHighlights()
 
                         wxDataViewItem dvi(reportData);
                         itemsChanged.Add(dvi);
+
+                        if (isHighlightUpdated)
+                        {
+                            columnsNeedAutosize_ = true;
+                        }
                     }
                 }
             }
         }
-            
+
         if (itemsChanged.size() > 0)
         {
-            setColumnAutosize_(false);
             ItemsChanged(itemsChanged);
         }
 
@@ -1736,6 +1767,77 @@ void FreeDVReporterDialog::OnItemDoubleClick(wxDataViewEvent& event)
     }
 }
 
+void FreeDVReporterDialog::showTipWindow_(wxString const& text, wxRect rect)
+{
+#if wxCHECK_VERSION(3,3,2)
+    if (!IsActive() || tipWindow_)
+#else
+    if (!IsActive() || tipWindow_ != nullptr)
+#endif  // wxCHECK_VERSION(3,3,2)
+    {
+        return;
+    }
+
+    // Use screen coordinates to determine bounds.
+    auto pos = rect.GetPosition();
+    rect.SetPosition(ClientToScreen(pos));
+
+#if wxCHECK_VERSION(3,3,2)
+    tipWindow_ = wxTipWindow::New(m_listSpots, text, 1000, &rect);
+#else
+    tipWindow_ = new wxTipWindow(m_listSpots, text, 1000, &tipWindow_, &rect);
+#endif // wxCHECK_VERSION(3,3,2)
+    
+    tipWindow_->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
+    tipWindow_->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
+    tipWindow_->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
+    tipWindow_->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
+    
+    // Make sure we actually override behavior of needed events inside the tooltip.
+    for (auto& child : tipWindow_->GetChildren())
+    {
+        child->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
+        child->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
+        child->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
+        child->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
+    }
+}
+
+wxWindow* FreeDVReporterDialog::listToolTipWindow_()
+{
+#if defined(wxHAS_GENERIC_DATAVIEWCTRL)
+    // The rows are drawn in a child window, which needs the tooltip itself.
+    return m_listSpots->GetMainWindow();
+#else
+    return m_listSpots;
+#endif // defined(wxHAS_GENERIC_DATAVIEWCTRL)
+}
+
+void FreeDVReporterDialog::setFrequencyTip_(wxDataViewItem const& item)
+{
+    if (item == freqTipItem_)
+    {
+        return;
+    }
+    freqTipItem_ = item;
+
+    wxString text;
+    if (item.IsOk())
+    {
+        FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
+        wxDataViewItem tipItem = item;
+        text = model->getDialFrequencyTip(tipItem);
+    }
+    if (text != wxT(""))
+    {
+        listToolTipWindow_()->SetToolTip(text);
+    }
+    else
+    {
+        listToolTipWindow_()->UnsetToolTip();
+    }
+}
+
 void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
 {
     const wxPoint pt = wxGetMousePosition();
@@ -1744,8 +1846,21 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
     
     wxRect rect;
     wxDataViewItem item;
-    wxDataViewColumn* col;
+    wxDataViewColumn* col = nullptr;
     m_listSpots->HitTest(wxPoint(mouseX, mouseY), item, col);
+
+    // The dial frequency tip is an ordinary tooltip, so it's set even while
+    // this window isn't active: hovering over the list from the main window
+    // still shows it.
+    if (item.IsOk() && col != nullptr && col->GetModelColumn() == FREQUENCY_COL)
+    {
+        setFrequencyTip_(item);
+    }
+    else
+    {
+        setFrequencyTip_(wxDataViewItem());
+    }
+
     if (item.IsOk() && IsActive())
     {
         // Linux workaround to avoid inadvertent selections.
@@ -1756,46 +1871,24 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
         tempUserMessage_ = wxT("");
         tempCallsign_ = wxT("");
     
-        if (col->GetModelColumn() == USER_MESSAGE_COL)
+        // HitTest leaves col null when the point lands in a row but not on a
+        // column (the space after the last one, say), so read the column
+        // through a sentinel rather than dereferencing it three times.
+        const int modelCol = (col != nullptr) ? col->GetModelColumn() : -1;
+        if (modelCol == USER_MESSAGE_COL)
         {
             tempUserMessage_ = model->getUserMessage(item);
             rect = m_listSpots->GetItemRect(item, col);
-#if wxCHECK_VERSION(3,3,2)
-            if (IsActive() && !tipWindow_ && tempUserMessage_ != wxT(""))
-#else
-            if (IsActive() && tipWindow_ == nullptr && tempUserMessage_ != wxT(""))
-#endif  // wxCHECK_VERSION(3,3,2)
+            if (tempUserMessage_ != wxT(""))
             {
-                // Use screen coordinates to determine bounds.
-                auto pos = rect.GetPosition();
-                rect.SetPosition(ClientToScreen(pos));
-
-#if wxCHECK_VERSION(3,3,2)
-                tipWindow_ = wxTipWindow::New(m_listSpots, tempUserMessage_, 1000, &rect);
-#else
-                tipWindow_ = new wxTipWindow(m_listSpots, tempUserMessage_, 1000, &tipWindow_, &rect);
-#endif // wxCHECK_VERSION(3,3,2)
-                
-                tipWindow_->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
-                tipWindow_->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
-                tipWindow_->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
-                tipWindow_->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
-            
-                // Make sure we actually override behavior of needed events inside the tooltip.
-                for (auto& child : tipWindow_->GetChildren())
-                {
-                    child->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
-                    child->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
-                    child->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
-                    child->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
-                }
+                showTipWindow_(tempUserMessage_, rect);
             }
         }
-        else if (col->GetModelColumn() == CALLSIGN_COL)
+        else if (modelCol == CALLSIGN_COL)
         {
             tempCallsign_ = model->getCallsign(item);
         }
-        else if (col->GetModelColumn() == LAST_RX_CALLSIGN_COL)
+        else if (modelCol == LAST_RX_CALLSIGN_COL)
         {
             tempCallsign_ = model->getRxCallsign(item);
         }
@@ -1804,6 +1897,35 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
     {
         tempUserMessage_ = wxT("");
         tempCallsign_ = wxT("");
+    }
+}
+
+wxString FreeDVReporterDialog::FreeDVReporterDataModel::getDialFrequencyTip(wxDataViewItem& item)
+{
+    if (!item.IsOk())
+    {
+        return wxT("");
+    }
+    auto data = (ReporterData*)item.GetID();
+    if (data->frequency == 0)
+    {
+        return wxT("");
+    }
+
+    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    wxString dialFreqString = ReportingConfiguration::HzToDisplayedFrequency(data->frequency, asKhz);
+    dialFreqString += asKhz ? _("kHz") : _("MHz");
+    switch (data->sideband)
+    {
+        case IReporter::Sideband::USB:
+            // TRANSLATORS: the first %s is a frequency with its units, e.g.
+            // 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
+            return wxString::Format(_("%s %s dial"), dialFreqString, wxT("USB"));
+        case IReporter::Sideband::LSB:
+            return wxString::Format(_("%s %s dial"), dialFreqString, wxT("LSB"));
+        default:
+            // TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
+            return wxString::Format(_("%s dial"), dialFreqString);
     }
 }
 
@@ -2810,14 +2932,15 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
                     rowNum = data->snrVal;
                     break;
                 case FREQUENCY_COL:
-                    // Filter value is entered in the same display units as the column (kHz or MHz)
+                    // Filter value is entered as the column shows it: in its
+                    // units (kHz or MHz), and as dial or centre.
                     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
                     {
-                        rowNum = data->frequency / 1000.0;
+                        rowNum = displayedFrequencyHz_(data->frequency) / 1000.0;
                     }
                     else
                     {
-                        rowNum = data->frequency / 1000000.0;
+                        rowNum = displayedFrequencyHz_(data->frequency) / 1000000.0;
                     }
                     break;
                 default:

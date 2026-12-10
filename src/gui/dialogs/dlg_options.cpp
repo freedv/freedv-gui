@@ -139,6 +139,8 @@ extern std::atomic<int>    g_infifo1_full;
 extern std::atomic<int>    g_outfifo1_empty;
 extern std::atomic<int>    g_infifo2_full;
 extern std::atomic<int>    g_outfifo2_empty;
+extern std::atomic<int>    g_infifo1_empty;
+extern std::atomic<int>    g_infifo2_empty;
 extern std::atomic<int>    g_AEstatus1[4];
 extern std::atomic<int>    g_AEstatus2[4];
 extern wxDatagramSocket    *g_sock;
@@ -406,6 +408,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     sbSizerReportingGeneral->Add(labelPskCallsign, 0,  static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
     m_txt_callsign = new wxTextCtrl(sbReporting, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(180,-1), 0, CallsignEntry::Validator());
+    m_txt_callsign->SetMaxLength(REPORTING_CALLSIGN_MAX_LENGTH);
     sbSizerReportingGeneral->Add(m_txt_callsign, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     m_txt_callsign->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
         CallsignEntry::ShowValidity(m_txt_callsign);
@@ -604,6 +607,21 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_ckboxFrequencyEntryAsKHz = new wxCheckBox(sb_hamlib, wxID_ANY, _("Frequency entry in kHz"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
     sbSizer_hamlib->Add(m_ckboxFrequencyEntryAsKHz, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
 
+    // Dial or centre (display only), on its own row.
+    wxSizer* freqDisplaySizer = new wxBoxSizer(wxHORIZONTAL);
+    wxString freqDisplayTip = _("Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial, including in FreeDV Reporter's Frequency column. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency.");
+    wxStaticText* labelFreqDisplay = new wxStaticText(sb_hamlib, wxID_ANY, _("Show frequencies as:"), wxDefaultPosition, wxDefaultSize, 0);
+    labelFreqDisplay->SetToolTip(freqDisplayTip);
+    freqDisplaySizer->Add(labelFreqDisplay, 0, static_cast<int>(wxLEFT) | static_cast<int>(wxTOP) | static_cast<int>(wxBOTTOM) | wxALIGN_CENTER_VERTICAL, 5);
+    freqDisplaySizer->AddSpacer(15);
+    m_rbFrequencyDial = new wxRadioButton(sb_hamlib, wxID_ANY, _("Dial"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
+    m_rbFrequencyDial->SetToolTip(freqDisplayTip);
+    freqDisplaySizer->Add(m_rbFrequencyDial, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    m_rbFrequencyCentre = new wxRadioButton(sb_hamlib, wxID_ANY, _("Center"), wxDefaultPosition, wxDefaultSize);
+    m_rbFrequencyCentre->SetToolTip(freqDisplayTip);
+    freqDisplaySizer->Add(m_rbFrequencyCentre, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    sbSizer_hamlib->Add(freqDisplaySizer, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 0);
+
     sizerRigControl->Add(sbSizer_hamlib,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
     sizerRigControl->Add(
         addRunningNote_(m_rigControlTab, _("FreeDV is running: frequency/mode control changes reconnect to the radio when applied."), "runningNoteRigControl"),
@@ -749,7 +767,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     
     sbSizer_PlotSettings->Add(spectrumPanelControlSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
     sizerDisplay->Add(sbSizer_PlotSettings, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
-    
+
     m_displayTab->SetSizer(sizerDisplay);
     
     //----------------------------------------------------------------------
@@ -1223,6 +1241,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_btnSetPTTKey->SetName("settings.btnSetPTTKey");
     m_txtTxRxDelayMilliseconds->SetName("settings.txtTxRxDelayMilliseconds");
     m_ckboxFrequencyEntryAsKHz->SetName("settings.ckboxFrequencyEntryAsKHz");
+    m_rbFrequencyDial->SetName("settings.rbFrequencyDial");
+    m_rbFrequencyCentre->SetName("settings.rbFrequencyCentre");
     m_ckboxTOTTimerEnabled->SetName("settings.ckboxTOTTimerEnabled");
     m_txtTOTTimerSecs->SetName("settings.txtTOTTimerSecs");
     m_waterfallColorScheme1->SetName("settings.waterfallColorScheme1");
@@ -1530,10 +1550,22 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         m_freedvReporterMsgBackgroundColor->SetColour(msgBackgroundColor);
         m_freedvReporterMsgForegroundColor->SetColour(msgForegroundColor);
 
-        // Populate reporting frequency list.
+        // Populate reporting frequency list: kept as dial frequencies, shown
+        // as the main window shows them.
+        freqListOffsetHz_ = wxGetApp().frequencyDisplayOffsetHz();
+        bool listAsKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
         for (auto& item : editedConfig_.reportingConfiguration.reportingFrequencyList.get())
         {
-            m_freqList->Append(item);
+            wxString shown = freqListOffsetHz_ != 0 ? ReportingConfiguration::OffsetDisplayedFrequency(item, listAsKhz, freqListOffsetHz_) : item;
+            m_freqList->Append(shown.IsEmpty() ? item : shown);
+        }
+        if (freqListOffsetHz_ != 0)
+        {
+            m_labelEnterFreq->SetLabel(listAsKhz ? _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
+        }
+        else
+        {
+            m_labelEnterFreq->SetLabel(listAsKhz ? _("Enter frequency (kHz):") : _("Enter frequency (MHz):"));
         }
         
         m_ckboxEnableSpacebarForPTT->SetValue(editedConfig_.enableSpaceBarForPTT);
@@ -1557,6 +1589,8 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         m_ckboxEnableFreqChangesOnly->SetValue(editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly);
         m_ckboxNoFreqModeChanges->SetValue(!editedConfig_.rigControlConfiguration.hamlibEnableFreqModeChanges && !editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly);
         m_ckboxFrequencyEntryAsKHz->SetValue(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz);
+        m_rbFrequencyDial->SetValue(!editedConfig_.reportingConfiguration.reportingFrequencyAsCentre);
+        m_rbFrequencyCentre->SetValue(editedConfig_.reportingConfiguration.reportingFrequencyAsCentre);
         
         /* Plot settings */
         m_cbxNumSpectrumAveraging->SetSelection(editedConfig_.currentSpectrumAveraging);
@@ -1694,7 +1728,13 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
             editedConfig_.waterfallColor = 2;
         }
         
-        if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
+        // (Says "center" when the list shows centre frequencies, as set above.)
+        if (freqListOffsetHz_ != 0)
+        {
+            m_labelEnterFreq->SetLabel(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz ?
+                _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
+        }
+        else if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
         {
             m_labelEnterFreq->SetLabel(_("Enter frequency (kHz):"));
         }
@@ -1738,7 +1778,20 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         tmpList.reserve(m_freqList->GetCount());
         for (unsigned int index = 0; index < m_freqList->GetCount(); index++)
         {
-            tmpList.push_back(m_freqList->GetString(index));
+            wxString item = m_freqList->GetString(index);
+            if (freqListOffsetHz_ != 0)
+            {
+                // Back to the dial frequency it's kept as.
+                wxString dial = ReportingConfiguration::OffsetDisplayedFrequency(
+                    item, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz, -freqListOffsetHz_);
+                if (dial.IsEmpty())
+                {
+                    // (Below the offset: not a dial frequency there can be.)
+                    continue;
+                }
+                item = dial;
+            }
+            tmpList.push_back(item);
         }
         editedConfig_.reportingConfiguration.reportingFrequencyList = tmpList;
         
@@ -1996,6 +2049,7 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         // The frequency units last, as the frequency list is converted to
         // what's stored using the units it was entered in.
         editedConfig_.reportingConfiguration.reportingFrequencyAsKhz = m_ckboxFrequencyEntryAsKHz->GetValue();
+        editedConfig_.reportingConfiguration.reportingFrequencyAsCentre = m_rbFrequencyCentre->GetValue();
 
         // Into the configuration FreeDV runs with. Settings that something
         // running only reads at Start are then applied to it (see
@@ -2230,6 +2284,8 @@ void OptionsDlg::OnFifoReset(wxCommandEvent&)
     g_outfifo1_empty.store(0, std::memory_order_relaxed);
     g_infifo2_full.store(0, std::memory_order_relaxed);
     g_outfifo2_empty.store(0, std::memory_order_relaxed);
+    g_infifo1_empty.store(0, std::memory_order_relaxed);
+    g_infifo2_empty.store(0, std::memory_order_relaxed);
     for (int i=0; i<4; i++) {
         g_AEstatus1[i].store(0, std::memory_order_relaxed);
         g_AEstatus2[i].store(0, std::memory_order_relaxed);
@@ -2475,7 +2531,7 @@ void OptionsDlg::exitPTTCaptureMode_(bool accept, int keyCode)
 void OptionsDlg::DisplayFifoPACounters() {
     if (IsShownOnScreen())
     {
-        wxString fifo_counters = wxString::Format(wxT("Fifos: infull1: %d outempty1: %d infull2: %d outempty2: %d"), g_infifo1_full.load(std::memory_order_relaxed), g_outfifo1_empty.load(std::memory_order_relaxed), g_infifo2_full.load(std::memory_order_relaxed), g_outfifo2_empty.load(std::memory_order_relaxed));
+        wxString fifo_counters = wxString::Format(wxT("Fifos: infull1: %d outempty1: %d infull2: %d outempty2: %d inempty1: %d inempty2: %d"), g_infifo1_full.load(std::memory_order_relaxed), g_outfifo1_empty.load(std::memory_order_relaxed), g_infifo2_full.load(std::memory_order_relaxed), g_outfifo2_empty.load(std::memory_order_relaxed), g_infifo1_empty.load(std::memory_order_relaxed), g_infifo2_empty.load(std::memory_order_relaxed));
         m_textFifos->SetLabel(fifo_counters);
 
         // input: underflow overflow output: underflow overflow

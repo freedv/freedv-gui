@@ -29,6 +29,8 @@
 #include <wx/image.h>
 #include <wx/dcbuffer.h>
 
+#include "mistune_state.h"
+
 #define MAX_ZOOM            7
 #define MAX_BMP_X           (400 * MAX_ZOOM)
 #define MAX_BMP_Y           (400 * MAX_ZOOM)
@@ -128,6 +130,7 @@ class PlotPanel : public wxPanel
         virtual void    SetLabelSize(double size);
         
         void setSync(bool sync) { sync_ = sync; }
+        void setMistuneState(MistuneState state) { mistuneState_ = state; }
         void addOffset(float offset)
         {
             rxOffsets_.push_back(offset);
@@ -164,6 +167,13 @@ class PlotPanel : public wxPanel
         
         std::deque<float> rxOffsets_;
         bool        sync_;
+        MistuneState mistuneState_;
+
+        // The RX tuning indicator, at the top of the spectrum and waterfall:
+        // where the modem is tuned (rxFreqHz plus the averaged offset, green
+        // with sync, orange without), ">>>" or "<<<" beside it when the signal
+        // is mistuned, and rxFreqHz itself in red. dataX0 is the x of 0 Hz.
+        void drawTuningIndicator_(wxGraphicsContext* ctx, float rxFreqHz, float freqHzToPx, int dataX0);
 
         virtual bool repaintAll_(wxPaintEvent&) { return true; }
         

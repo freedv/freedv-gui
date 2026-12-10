@@ -1,0 +1,115 @@
+name: RADE loss baseline
+
+# The software-only RADE loss: all.wav through rade_tx_wav and rade_rx_wav,
+# with no sound cards in between. The RADE loss tests require the round trip
+# through FreeDV to come within 10% of this either way, and the RADE
+# verification report quotes the baseline the test used. Called by the Linux,
+# macOS and Windows workflows, whose test jobs have no rade_c build.
+#
+# rade_c and radae are pinned to commits, so that the bounds only move when
+# they're deliberately moved forward here.
+#
+# Without this job's baseline, the RADE loss tests fail (unless they find a
+# rade_c build to work it out with themselves); the other tests still run.
+
+on:
+  workflow_call:
+    outputs:
+      baseline:
+        description: Software-only loss.
+        value: ${{ jobs.baseline.outputs.baseline }}
+      rade_c_commit:
+        description: The rade_c commit the baseline was computed with.
+        value: ${{ jobs.baseline.outputs.rade_c_commit }}
+      radae_commit:
+        description: The radae commit the baseline was computed with.
+        value: ${{ jobs.baseline.outputs.radae_commit }}
+
+env:
+  # freedv/rade_c, main: the same commit the backend builds the modem from
+  # (RADE_C_GIT_TAG in freedv-backend's cmake/BuildRADE.cmake). The baseline
+  # has to be measured with the rade_c the app under test links, or the loss
+  # test compares FreeDV against a codec it doesn't run. Move the two pins
+  # together.
+  RADE_C_COMMIT: 79e3374f1cebd8bbccf037243c7f6d83b1ebac14
+  # drowe67/radae, branch main (loss.py and all.wav).
+  RADAE_COMMIT: b9abf772ea1ba5c7763904d3492520ac45770420
+  # Opus, as rade_c's own build pins it.
+  OPUS_URL: https://github.com/xiph/opus/archive/940d4e5af64351ca8ba8390df3f555484c567fbb.zip
+
+jobs:
+  baseline:
+    runs-on: ubuntu-22.04
+    outputs:
+      baseline: ${{ steps.baseline.outputs.baseline }}
+      rade_c_commit: ${{ steps.baseline.outputs.rade_c_commit }}
+      radae_commit: ${{ steps.baseline.outputs.radae_commit }}
+
+    steps:
+    - name: Install required packages
+      shell: bash
+      run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake autoconf automake libtool libltdl-dev pkg-config sox
+
+    - name: Fetch rade_c and radae
+      shell: bash
+      working-directory: ${{github.workspace}}
+      run: |
+          set -eux
+          # (A brief network failure shouldn't cost the baseline.)
+          retry() {
+              for attempt in 1 2 3; do
+                  "$@" && return 0
+                  [ "$attempt" -lt 3 ] && sleep $((attempt * 20))
+              done
+              return 1
+          }
+          # (each step is its own bash, and the baseline step below needs it too)
+          declare -f retry > retry.sh
+          fetch_commit() {
+              git init -q "$1"
+              retry git -C "$1" fetch --depth 1 "$2" "$3"
+              git -C "$1" checkout -q FETCH_HEAD
+          }
+          fetch_commit rade_c https://github.com/freedv/rade_c "$RADE_C_COMMIT"
+          fetch_commit rade_src https://github.com/drowe67/radae.git "$RADAE_COMMIT"
+
+    - name: Build rade_c wav tools
+      shell: bash
+      working-directory: ${{github.workspace}}
+      run: |
+          set -eux
+          cmake -S rade_c -B rade_c/build -DCMAKE_BUILD_TYPE=Release -DOPUS_URL="$OPUS_URL"
+          cmake --build rade_c/build -j$(nproc)
+
+    - name: Compute RADE loss baseline
+      id: baseline
+      shell: bash
+      working-directory: ${{github.workspace}}
+      run: |
+          set -eux
+          . ./retry.sh    # retry(), saved by the fetch step above
+          python3 -m venv rade-venv
+          . ./rade-venv/bin/activate
+          retry pip3 install torch --index-url https://download.pytorch.org/whl/cpu
+          retry pip3 install matplotlib
+
+          TOOLS="$PWD/rade_c/build/src"
+          # rade_tx_wav requires 16 kHz mono 16-bit PCM (all.wav already is).
+          # --v2: FreeDV opens RADE with RADE_MODE_V2.
+          sox rade_src/wav/all.wav -r 16000 -c 1 -b 16 -e signed-integer baseline_in.wav
+          LD_LIBRARY_PATH="$TOOLS" "$TOOLS/rade_tx_wav" --v2 -f baseline_txfeatures.f32 baseline_in.wav baseline_tx.wav
+          LD_LIBRARY_PATH="$TOOLS" "$TOOLS/rade_rx_wav" --v2 -f baseline_rxfeatures.f32 baseline_tx.wav baseline_decoded.wav
+
+          BASELINE_OUTPUT=$(PYTHONPATH="$PWD/rade_src" python3 rade_src/loss.py \
+              baseline_txfeatures.f32 baseline_rxfeatures.f32 --clip_start 100 --clip_end 300)
+          echo "$BASELINE_OUTPUT"
+          BASELINE_LOSS=$(printf '%s\n' "$BASELINE_OUTPUT" | sed -n 's/.*loss: *\([0-9][0-9.]*\).*/\1/p' | head -1)
+          # Verification procedure: the round trip must come within 10% of baseline either way.
+          # (the awk also fails the step if the baseline didn't parse to a
+          # positive number, which is what makes the bounds worth computing)
+          awk -v b="$BASELINE_LOSS" 'BEGIN { if (b + 0 <= 0) exit 1; printf "Software-only baseline loss: %s -> bounds (+/- 10%%): %.4f to %.4f\n", b, b * 0.90, b * 1.10 }'
+          echo "baseline=$BASELINE_LOSS" >> "$GITHUB_OUTPUT"
+          echo "rade_c_commit=$RADE_C_COMMIT" >> "$GITHUB_OUTPUT"
+          echo "radae_commit=$RADAE_COMMIT" >> "$GITHUB_OUTPUT"
