@@ -1542,6 +1542,7 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV 
 
     suppressFreqModeUpdates_ = false;
     reportedSideband_ = IReporter::Sideband::UNKNOWN;
+    firstFreqUpdateOnConnect_ = false;
     lastBand_ = BAND_OTHER;
     
     tools->AppendSeparator();
