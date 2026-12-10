@@ -103,6 +103,8 @@ private:
     bool pttSet_;        // last PTT state asked for
     bool pttReported_;   // last PTT state passed on through onPttChange
     bool pttAckPending_; // waiting for the server to say it's done
+    bool pttEchoed_;     // the server's answered a PTT change before
+    bool pttOnDeferred_; // PTT on held back until the server's finished turning it off
     std::chrono::steady_clock::time_point pttRequestedAt_;
     std::atomic<int> rigResponseTime_;
     std::atomic<bool> destroying_;
@@ -112,6 +114,7 @@ private:
     void connectImpl_();
     void disconnectImpl_();
     void pttImpl_(bool state);
+    void sendPtt_(bool state);
     void setFrequencyImpl_(uint64_t frequencyHz);
     void setModeImpl_(IRigFrequencyController::Mode mode);
     void requestCurrentFrequencyModeImpl_();

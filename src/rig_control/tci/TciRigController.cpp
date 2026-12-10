@@ -78,6 +78,8 @@ TciRigController::TciRigController(std::string host, int port, int trx, bool res
     , pttSet_(false)
     , pttReported_(false)
     , pttAckPending_(false)
+    , pttEchoed_(false)
+    , pttOnDeferred_(false)
     , rigResponseTime_(0)
     , destroying_(false)
     , pttAckTimer_(TCI_PTT_ACK_TIMEOUT_MS, [this](ThreadedTimer&) {
@@ -223,6 +225,8 @@ void TciRigController::connectImpl_()
     pttSet_ = false;
     pttReported_ = false;
     pttAckPending_ = false;
+    pttEchoed_ = false;
+    pttOnDeferred_ = false;
 
     log_info("TCI: connecting to %s port %d (transceiver %d)", host_.c_str(), port_, trx_);
     session_ = TciSession::Get(host_, port_);
@@ -282,11 +286,31 @@ void TciRigController::pttImpl_(bool state)
         return;
     }
 
+    auto wasSet = pttSet_;
     pttSet_ = state;
     pttAckPending_ = true;
+    pttOnDeferred_ = false;
     pttRequestedAt_ = std::chrono::steady_clock::now();
-    send_("trx:" + std::to_string(trx_) + "," + (state ? "true" : "false") + ";");
     pttAckTimer_.restart();
+
+    // PTT on asked for again before the server's said it has finished
+    // turning PTT off (e.g. VOX triggering again). Some servers (AetherSDR)
+    // answer "trx:N,true" to that while the radio is still unkeying, as it's
+    // still transmitting, and then drop it, leaving the radio in receive.
+    // Wait for the off to be done, as long as this server says when it is.
+    if (state && !wasSet && pttReported_ && pttEchoed_)
+    {
+        log_info("TCI: waiting for the server to finish turning PTT off before turning it back on");
+        pttOnDeferred_ = true;
+        return;
+    }
+
+    sendPtt_(state);
+}
+
+void TciRigController::sendPtt_(bool state)
+{
+    send_("trx:" + std::to_string(trx_) + "," + (state ? "true" : "false") + ";");
 }
 
 void TciRigController::setFrequencyImpl_(uint64_t frequencyHz)
@@ -394,6 +418,15 @@ void TciRigController::onPttAckTimeout_()
         return;
     }
 
+    if (pttOnDeferred_)
+    {
+        log_warn("TCI: server didn't confirm PTT off, turning PTT on anyway");
+        pttOnDeferred_ = false;
+        sendPtt_(true);
+        pttAckTimer_.restart();
+        return;
+    }
+
     // Some servers may not echo the change back. Go ahead as if they had,
     // so that e.g. receive resumes after transmitting.
     log_warn("TCI: server didn't confirm PTT %s, assuming it's done", pttSet_ ? "on" : "off");
@@ -460,8 +493,23 @@ void TciRigController::handleCommand_(Command const& cmd)
         if (isOurTrx_(cmd) && cmd.args.size() >= 2)
         {
             bool state = ToLower_(cmd.args[1]) == "true";
-            if (pttAckPending_)
+            if (pttOnDeferred_)
             {
+                // Only the server finishing the earlier PTT off ends the
+                // wait; "still on" doesn't answer anything.
+                if (!state)
+                {
+                    pttOnDeferred_ = false;
+                    sendPtt_(true);
+                    pttAckTimer_.restart();
+                }
+            }
+            else if (pttAckPending_)
+            {
+                if (state == pttSet_)
+                {
+                    pttEchoed_ = true;
+                }
                 notePttAnswered_();
                 if (state != pttSet_)
                 {
@@ -489,7 +537,7 @@ void TciRigController::handleCommand_(Command const& cmd)
         }
         log_warn("TCI: server reported error: %s", args.c_str());
 
-        if (!cmd.args.empty() && ToLower_(cmd.args[0]) == "trx" && pttAckPending_ && pttSet_)
+        if (!cmd.args.empty() && ToLower_(cmd.args[0]) == "trx" && pttAckPending_ && pttSet_ && !pttOnDeferred_)
         {
             notePttAnswered_();
             onRigError(this, "The TCI server refused to key the radio (" + args + ").");
@@ -571,6 +619,7 @@ void TciRigController::dropConnection_()
     epoch_++;
 
     pttAckPending_ = false;
+    pttOnDeferred_ = false;
     state_ = State::Disconnected;
 }
 

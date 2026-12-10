@@ -711,6 +711,58 @@ bool pttGoesAheadWithoutConfirmation()
     return f.server.expectCommand("trx:0,false;") && f.events.pttChangesAre({ true, false });
 }
 
+bool waitsForPttOffBeforeKeyingAgain()
+{
+    // PTT on right after PTT off (VOX triggering again): AetherSDR answers
+    // "still transmitting" while the radio unkeys and then drops the request,
+    // so the on is held back until the server says the off is done.
+    Fixture f;
+    if (!f.connect()) return false;
+
+    f.controller.ptt(true);
+    if (!f.server.expectCommand("trx:0,true;") || !f.server.sendText("trx:0,true;")) return false;
+    if (!f.events.pttChangesAre({ true })) return false;
+
+    f.controller.ptt(false);
+    f.controller.ptt(true);
+    if (!f.server.expectCommand("trx:0,false;") || !f.server.sendsNothingFor(200)) return false;
+    if (!f.server.sendText("trx:0,true;") || !f.server.sendsNothingFor(200)) return false;
+
+    if (!f.server.sendText("trx:0,false;") || !f.server.expectCommand("trx:0,true;")) return false;
+    if (!f.server.sendText("trx:0,true;")) return false;
+    return f.events.pttChangesAre({ true, false, true });
+}
+
+bool keysAgainWhenOffNeverConfirmed()
+{
+    // The wait for the off to be done doesn't go on forever.
+    Fixture f;
+    if (!f.connect()) return false;
+
+    f.controller.ptt(true);
+    if (!f.server.expectCommand("trx:0,true;") || !f.server.sendText("trx:0,true;")) return false;
+    if (!f.events.pttChangesAre({ true })) return false;
+
+    f.controller.ptt(false);
+    f.controller.ptt(true);
+    if (!f.server.expectCommand("trx:0,false;") || !f.server.sendsNothingFor(500)) return false;
+    return f.server.expectCommand("trx:0,true;", 1500);
+}
+
+bool rekeysAtOnceWithoutConfirmation()
+{
+    // A server that doesn't echo PTT changes isn't waited on for the off.
+    Fixture f;
+    if (!f.connect()) return false;
+
+    f.controller.ptt(true);
+    if (!f.server.expectCommand("trx:0,true;") || !f.events.pttChangesAre({ true })) return false;
+
+    f.controller.ptt(false);
+    f.controller.ptt(true);
+    return f.server.expectCommand("trx:0,false;") && f.server.expectCommand("trx:0,true;", 300);
+}
+
 bool pttIgnoredWhenNotConnected()
 {
     Fixture f;
@@ -922,6 +974,9 @@ int main()
     executeTestCase("refreshesFrequencyAndMode", refreshesFrequencyAndMode);
     executeTestCase("keysAndUnkeysRadio", keysAndUnkeysRadio);
     executeTestCase("pttGoesAheadWithoutConfirmation", pttGoesAheadWithoutConfirmation);
+    executeTestCase("waitsForPttOffBeforeKeyingAgain", waitsForPttOffBeforeKeyingAgain);
+    executeTestCase("keysAgainWhenOffNeverConfirmed", keysAgainWhenOffNeverConfirmed);
+    executeTestCase("rekeysAtOnceWithoutConfirmation", rekeysAtOnceWithoutConfirmation);
     executeTestCase("pttIgnoredWhenNotConnected", pttIgnoredWhenNotConnected);
     executeTestCase("reportsRefusedPtt", reportsRefusedPtt);
     executeTestCase("disconnects", disconnects);
