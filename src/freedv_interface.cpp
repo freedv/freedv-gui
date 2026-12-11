@@ -177,6 +177,19 @@ void FreeDVInterface::start(int txMode, int, bool singleRxThread, bool usingReli
         }
         modemStatsListSize_ = (int)enabledModes_.size();
     }
+    else
+    {
+        // Kept from the last session, so clear what it left: not every mode
+        // writes every field (1600 never sets sync_metric), and the Stats box
+        // would otherwise show the previous mode's value all session. The FFT
+        // stays open; the receive pipeline isn't running yet.
+        for (int index = 0; index < modemStatsListSize_; index++)
+        {
+            auto fftCfg = modemStatsList_[index].fft_cfg;
+            memset(&modemStatsList_[index], 0, sizeof(MODEM_STATS));
+            modemStatsList_[index].fft_cfg = fftCfg;
+        }
+    }
     
     float minimumSnr = 999.0f;
     for (auto& mode : enabledModes_)

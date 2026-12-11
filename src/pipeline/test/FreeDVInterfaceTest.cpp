@@ -812,12 +812,18 @@ bool rxStatsOutliveTheModem()
     dv.getCurrentRxModemStats()->snr_est = 12.0f;
     dv.stop();
 
-    dv.getCurrentRxModemStats()->snr_est = 0;
+    // Written after the stop, as the UI can.
+    dv.getCurrentRxModemStats()->snr_est = 5.0f;
+    dv.getCurrentRxModemStats()->sync_metric = 0.75f;
 
+    // Same number of RX modes, so the block is kept; what the last session
+    // left in it mustn't carry over (1600 never writes sync_metric itself).
     dv.addRxMode(FREEDV_MODE_700D);
     dv.start(FREEDV_MODE_700D, 100, true, false);
-    result &= check("RX statistics not reopened for the new session",
+    result &= check("RX SNR carried into the new session",
         dv.getCurrentRxModemStats()->snr_est, 0.0f);
+    result &= check("RX sync metric carried into the new session",
+        dv.getCurrentRxModemStats()->sync_metric, 0.0f);
     // The spectrum the receive pipeline computes needs the FFT the block was
     // opened with; stopping mustn't leave the next session with a closed one.
     result &= checkTrue("RX spectrum's FFT closed by stopping",
