@@ -63,14 +63,17 @@ FreeDVInterface::FreeDVInterface() :
 {
     // The RX statistics block belongs to the interface rather than to a
     // session: the UI reads and writes it from handlers that can land after
-    // another thread has stopped the modem.
+    // another thread has stopped the modem. Its FFT is opened with it, so the
+    // receive spectrum never meets a closed one between sessions.
     modemStatsList_ = new MODEM_STATS[1]();
     assert(modemStatsList_ != nullptr);
+    modem_stats_open(&modemStatsList_[0]);
 }
 
 FreeDVInterface::~FreeDVInterface()
 {
     if (isRunning()) stop();
+    modem_stats_close(&modemStatsList_[0]);
     delete[] modemStatsList_;
 }
 
@@ -126,8 +129,6 @@ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
 
     sync_.store(0, std::memory_order_release);
 
-    modem_stats_open(&modemStatsList_[0]);
-    
     // Suppress const string warning.
     // TBD - modelFile may be used by RADE in the future!
     char modelFile[1];
@@ -166,9 +167,6 @@ void FreeDVInterface::stop()
     // "TurningOff" thread and OnExit() (both serialize on stoppingMutex;
     // this function is also idempotent as a backstop so the second call
     // is a no-op instead of closing handles that are already gone).
-    // Only the FFT configuration inside the RX statistics block is per-session;
-    // the block itself goes away with the interface.
-    modem_stats_close(&modemStatsList_[0]);
     
     if (radeTextPtr_ != nullptr)
     {

@@ -545,6 +545,11 @@ bool rxStatsOutliveTheModem()
     dv.getCurrentRxModemStats()->snr_est = 12.0f;
     dv.stop();
 
+    // The spectrum the receive pipeline computes needs the FFT the block was
+    // opened with; stopping mustn't leave the next session with a closed one.
+    result &= checkTrue("RX spectrum's FFT closed by stopping",
+        dv.getCurrentRxModemStats()->fft_cfg != nullptr);
+
     dv.getCurrentRxModemStats()->snr_est = 0;
 
     dv.start(100, false);
