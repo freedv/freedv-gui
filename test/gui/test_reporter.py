@@ -2319,6 +2319,26 @@ def test_filter_sets():
                 wait_for_callsigns(app, everyone)
                 check_filter_button(app, "Filter", on=False, enabled=False)
                 quit_and_check_log(app)
+
+            # The examples were added in km. In miles, Near's description says
+            # so too, and back again when that's changed while running; its
+            # file isn't changed.
+            freedvtest.write_config(config, reporter_settings(server.hostname, **{
+                "/Reporting/FreeDV/SavedFilters/Folder": folder, "/Reporting/FreeDV/UseMetricDistances": False}))
+            with freedvtest.start(config=config) as app:
+                open_reporter(app)
+                wait_for_callsigns(app, everyone)
+                app.menu("Filter/Near  \u2013  Within 600 miles", window="reporter")
+                wait_for_callsigns(app, ["W6XYZ"])
+                tooltip = app.get("reporter.btnFilter")["tooltip"]
+                check(tooltip.startswith("Near: Within 600 miles\n"), "Filter button's tooltip: %r" % tooltip)
+                change_settings(app, "Reporting", useMetricDistances=True)
+                app.wait_until(lambda: app.get("reporter.btnFilter")["tooltip"].startswith("Near: Within 1000km\n"),
+                               timeout=10, description="the tooltip in km")
+                check_equal(is_chosen(app, EXAMPLE_FILTERS["Near"]), True, "Near chosen")
+                quit_and_check_log(app)
+            with open(os.path.join(folder, "Near.fdvfilter")) as file:
+                check("description=Within 1000km\n" in file.read(), "Near's file changed")
     finally:
         shutil.rmtree(config_dir, ignore_errors=True)
 

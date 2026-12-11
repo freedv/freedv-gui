@@ -350,6 +350,32 @@ bool findsConflictsBetweenFilters()
     return result;
 }
 
+bool showsExampleDescriptionsInUnitsUsed()
+{
+    bool result = true;
+    auto metric = ReporterFilter::Examples(true);
+    auto near = metric[1];
+    result &= near.name == "Near";
+
+    // Added in km, shown in miles, and back.
+    result &= ReporterFilter::UpdateExampleDescription(near, false) && near.description == "Within 600 miles";
+    result &= ReporterFilter::UpdateExampleDescription(near, true) && near.description == "Within 1000km";
+    result &= !ReporterFilter::UpdateExampleDescription(near, true);
+
+    // Changed by the user, or not an example: left alone.
+    auto changed = metric[1];
+    changed.description = "Close by";
+    result &= !ReporterFilter::UpdateExampleDescription(changed, false) && changed.description == "Close by";
+    auto own = metric[1];
+    own.example = false;
+    result &= !ReporterFilter::UpdateExampleDescription(own, false) && own.description == "Within 1000km";
+
+    // Ones with no units don't change.
+    auto noRx = metric[0];
+    result &= !ReporterFilter::UpdateExampleDescription(noRx, false);
+    return result;
+}
+
 } // namespace
 
 int main()
@@ -370,6 +396,7 @@ int main()
     executeTestCase("comparesIdleTime", comparesIdleTime);
     executeTestCase("exportsAndImportsNamedSets", exportsAndImportsNamedSets);
     executeTestCase("hasUsableExamples", hasUsableExamples);
+    executeTestCase("showsExampleDescriptionsInUnitsUsed", showsExampleDescriptionsInUnitsUsed);
     executeTestCase("findsConditionsThatCantBothMatch", findsConditionsThatCantBothMatch);
     executeTestCase("findsConflictsBetweenFilters", findsConflictsBetweenFilters);
 

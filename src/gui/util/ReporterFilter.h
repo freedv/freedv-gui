@@ -197,6 +197,12 @@ public:
     // The examples a new installation starts with, in the units used.
     static std::vector<NamedSet> Examples(bool metricDistances);
 
+    // An example's description may give a distance, in the units used when
+    // it was added. While it's still the one FreeDV wrote, this puts it in
+    // the units used now; true if that changed it. One that's been changed,
+    // or isn't an example, is left alone.
+    static bool UpdateExampleDescription(NamedSet& set, bool metricDistances);
+
 private:
     ReporterFilter() = delete;
     ReporterFilter(const ReporterFilter&) = delete;

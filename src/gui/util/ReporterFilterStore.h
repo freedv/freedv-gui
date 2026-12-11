@@ -53,6 +53,10 @@ public:
 
     void reload();
 
+    // The units the examples' descriptions are shown in (see
+    // ReporterFilter::UpdateExampleDescription()). Their files aren't changed.
+    void setMetricDistances(bool metricDistances);
+
     // Whether a name's file is there already, usable or not.
     bool isNameTaken(wxString const& name) const;
 
@@ -79,6 +83,7 @@ private:
     wxString folder_;
     std::vector<ReporterFilter::NamedSet> filters_;
     std::vector<wxString> unusable_;
+    bool metricDistances_ = true;
 
     wxString pathFor_(wxString const& name) const;
 

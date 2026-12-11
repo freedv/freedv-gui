@@ -87,6 +87,7 @@ void ReporterFilterStore::reload()
             continue;
         }
         filter.name = nameFromPath(path);
+        ReporterFilter::UpdateExampleDescription(filter, metricDistances_);
         filters_.push_back(filter);
     }
     std::sort(filters_.begin(), filters_.end(),
@@ -94,6 +95,15 @@ void ReporterFilterStore::reload()
                   int order = a.name.CmpNoCase(b.name);
                   return order != 0 ? order < 0 : a.name < b.name;
               });
+}
+
+void ReporterFilterStore::setMetricDistances(bool metricDistances)
+{
+    metricDistances_ = metricDistances;
+    for (auto& filter : filters_)
+    {
+        ReporterFilter::UpdateExampleDescription(filter, metricDistances_);
+    }
 }
 
 const ReporterFilter::NamedSet* ReporterFilterStore::find(wxString const& name) const

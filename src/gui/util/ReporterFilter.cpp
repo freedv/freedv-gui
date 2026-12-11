@@ -683,13 +683,17 @@ bool ReporterFilter::Import(const wxString& text, NamedSet& set, wxString* unrea
     return true;
 }
 
+// The Near example's description in each unit.
+static const char* const NEAR_IN_KM = wxTRANSLATE("Within 1000km");
+static const char* const NEAR_IN_MILES = wxTRANSLATE("Within 600 miles");
+
 std::vector<ReporterFilter::NamedSet> ReporterFilter::Examples(bool metricDistances)
 {
     // (The names are also the files' names, so aren't translated.)
-    NamedSet nearby {"Near", _("Within 1000km"), {{Field::DISTANCE, Op::LESS_THAN, "1000"}}, true};
+    NamedSet nearby {"Near", wxGetTranslation(NEAR_IN_KM), {{Field::DISTANCE, Op::LESS_THAN, "1000"}}, true};
     if (!metricDistances)
     {
-        nearby.description = _("Within 600 miles");
+        nearby.description = wxGetTranslation(NEAR_IN_MILES);
         nearby.conditions[0].value = formatFixed(600 / MILES_PER_KM);
     }
     return {
@@ -697,4 +701,34 @@ std::vector<ReporterFilter::NamedSet> ReporterFilter::Examples(bool metricDistan
         nearby,
         {"TX30", _("Transmitted in the last 30 minutes"), {{Field::LAST_TX, Op::WITHIN_MINUTES, "30"}}, true},
     };
+}
+
+bool ReporterFilter::UpdateExampleDescription(NamedSet& set, bool metricDistances)
+{
+    if (!set.example) return false;
+
+    // What FreeDV may have written, in either unit: in English, or in the
+    // language it's in now.
+    for (bool metric : {true, false})
+    {
+        for (auto& example : Examples(metric))
+        {
+            if (example.name != set.name) continue;
+            bool written = set.description == example.description;
+            if (example.name == "Near")
+            {
+                written |= set.description == (metric ? NEAR_IN_KM : NEAR_IN_MILES);
+            }
+            if (!written) continue;
+
+            for (auto& wanted : Examples(metricDistances))
+            {
+                if (wanted.name != set.name || wanted.description == set.description) continue;
+                set.description = wanted.description;
+                return true;
+            }
+            return false;
+        }
+    }
+    return false;
 }

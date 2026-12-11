@@ -1825,6 +1825,7 @@ void FreeDVReporterDialog::loadFilters_()
     auto& config = wxGetApp().appConfiguration.reportingConfiguration;
 
     filterStore_ = std::make_unique<ReporterFilterStore>(config.freedvReporterSavedFiltersFolder);
+    filterStore_->setMetricDistances(config.useMetricDistances);
     if (!config.freedvReporterExampleFiltersAdded)
     {
         // (If they can't be written, try again next time.)
