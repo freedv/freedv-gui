@@ -2292,10 +2292,14 @@ wxBitmap drawFilterIcon(int size)
     return wxBitmap(image);
 }
 
+// About the height of a heading's text, at 1x.
+constexpr int FILTER_ICON_SIZE = 14;
+
 wxBitmapBundle filterIcon()
 {
-    // The size of the heading's text, at 1x and 2x.
-    static wxBitmapBundle icon = wxBitmapBundle::FromBitmaps(drawFilterIcon(14), drawFilterIcon(28));
+    // (At 2x too, for high-DPI screens.)
+    static wxBitmapBundle icon =
+        wxBitmapBundle::FromBitmaps(drawFilterIcon(FILTER_ICON_SIZE), drawFilterIcon(2 * FILTER_ICON_SIZE));
     return icon;
 }
 

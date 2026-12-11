@@ -552,6 +552,10 @@ bool textCanMatch(ReporterFilter::Field field, const ReporterFilter::Conditions&
     return true;
 }
 
+// The most combinations of several values the conflict check tries: far
+// more than anyone would type, and quick to try.
+constexpr size_t MAX_COMBINATIONS_TRIED = 1000;
+
 // The same, where conditions may have several values: a "not" with several
 // is one for each, all of which must be met; any other is a choice of one,
 // so each choice is tried.
@@ -569,13 +573,14 @@ bool textWithValuesCanMatch(ReporterFilter::Field field, const ReporterFilter::C
             continue;
         }
         ReporterFilter::Conditions choice;
+        choice.reserve(values.size());
         for (auto& value : values) choice.push_back({condition.field, condition.op, value});
         choices.push_back(choice);
         combinations *= choice.size();
 
         // (Too many to try: say it could match, rather than wrongly that it
         // can't.)
-        if (combinations > 1000) return true;
+        if (combinations > MAX_COMBINATIONS_TRIED) return true;
     }
 
     std::vector<size_t> chosen(choices.size(), 0);

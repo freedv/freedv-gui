@@ -539,6 +539,7 @@ QuickFilterValueDialog::QuickFilterValueDialog(wxWindow* parent, wxString const&
 #if wxCHECK_VERSION(3,1,0)
     if (upperCase) value_->ForceUpper();
 #endif // wxCHECK_VERSION(3,1,0)
+    // (Wide enough for several callsigns.)
     value_->SetMinSize(wxSize(FromDIP(300), -1));
     sizer->Add(value_, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(10));
 
