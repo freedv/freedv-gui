@@ -262,6 +262,32 @@ bool handlesEmptyInput()
     return numOutput == 0 && f.lock.try_lock();
 }
 
+// The step pre-allocates one second of output, so a block longer than that
+// has to be truncated rather than written past the end of the buffer.
+bool truncatesBlocksLongerThanOneSecond()
+{
+    Fixture f;
+    f.enable = true;
+    f.designBandFilters();
+    f.designVolumeFilter(0.0f);
+
+    std::vector<short> tooLong(SAMPLE_RATE + 1, 1000);
+    int numOutput = -1;
+    short* output = f.step.execute(tooLong.data(), (int)tooLong.size(), &numOutput);
+
+    if (numOutput != SAMPLE_RATE)
+    {
+        std::cout << "[" << numOutput << " samples returned, expected " << SAMPLE_RATE << "] ";
+        return false;
+    }
+    if (output == nullptr)
+    {
+        std::cout << "[no output returned] ";
+        return false;
+    }
+    return true;
+}
+
 }
 
 int main()
@@ -277,6 +303,7 @@ int main()
     executeTestCase("passesThroughInputWhileFiltersAreBeingUpdated", passesThroughInputWhileFiltersAreBeingUpdated);
     executeTestCase("releasesLockAfterExecuting", releasesLockAfterExecuting);
     executeTestCase("handlesEmptyInput", handlesEmptyInput);
+    executeTestCase("truncatesBlocksLongerThanOneSecond", truncatesBlocksLongerThanOneSecond);
 
     sox_biquad_finish();
     return testResult();

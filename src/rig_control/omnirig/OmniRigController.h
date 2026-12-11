@@ -38,6 +38,7 @@ public:
     virtual void connect() override;
     virtual void disconnect() override;
     virtual bool isConnected() override;
+    void stopReporting();
     virtual void ptt(bool state) override;
     virtual void setFrequency(uint64_t frequency) override;
     virtual void setMode(IRigFrequencyController::Mode mode) override;
@@ -59,8 +60,8 @@ private:
     bool restoreOnDisconnect_;
     long writableParams_; // used to help determine VFO
     bool freqOnly_;
-    int rigResponseTime_;
-    bool destroying_;
+    std::atomic<int> rigResponseTime_;
+    std::atomic<bool> destroying_;
     bool pttSet_;
 
     void connectImpl_();

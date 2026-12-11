@@ -272,13 +272,9 @@ bool reportsNamesAndSizes()
     result &= check("receive speech samples per frame", iface.dv.getRxNumSpeechSamples(), iface.dv.getTxNumSpeechSamples());
     result &= checkTrue("no receive modem samples per frame", iface.dv.getRxNumModemSamples() > 0);
 
-    // Room is needed for whichever is longer of a frame of voice and the end of over.
-    int withoutPipeline = iface.dv.getTxNNomModemSamples();
-    result &= checkTrue("no transmit modem samples per frame", withoutPipeline > 0);
-    {
-        auto tx = iface.transmitPipeline();
-        result &= checkTrue("transmit modem samples per frame shrank once transmitting", iface.dv.getTxNNomModemSamples() >= withoutPipeline);
-    }
+    // Room is needed for whichever is longer of a frame of voice and the end
+    // of over; see transmitFrameSizeOutlivesTheTransmitPipeline below.
+    result &= checkTrue("no transmit modem samples per frame", iface.dv.getTxNNomModemSamples() > 0);
 
     // RADE has no bit error statistics; fixed values keep the display sensible.
     result &= check("total bits", iface.dv.getTotalBits(), 1);
@@ -512,6 +508,92 @@ bool reliableTextAskedForBeforeStartingIsIgnored()
     return true;
 }
 
+// The figure for how big a transmit frame has to be doesn't depend on a
+// transmit pipeline happening to exist: the TX thread owns that pipeline and
+// frees it when the session ends, while other threads still ask for the size.
+bool transmitFrameSizeOutlivesTheTransmitPipeline()
+{
+    Interface iface;
+
+    int withoutPipeline = iface.dv.getTxNNomModemSamples();
+
+    auto tx = iface.transmitPipeline();
+    int withPipeline = iface.dv.getTxNNomModemSamples();
+
+    // The TX thread is done with the pipeline, which takes the RADE transmit
+    // step inside it with it.
+    tx.reset();
+
+    bool result = checkTrue("no transmit frame size before transmitting", withoutPipeline > 0);
+    result &= checkTrue("no transmit frame size while transmitting", withPipeline > 0);
+    result &= check("transmit frame size after the pipeline is gone",
+        iface.dv.getTxNNomModemSamples(), withPipeline);
+    return result;
+}
+
+// The UI writes the RX statistics block from handlers that can land after
+// another thread has stopped the modem (the Analog toggle clears the SNR
+// readout), so it has to outlive the session that filled it.
+bool rxStatsOutliveTheModem()
+{
+    FreeDVInterface dv;
+
+    bool result = true;
+    result &= checkTrue("no RX statistics before starting", dv.getCurrentRxModemStats() != nullptr);
+
+    dv.start(100, false);
+    dv.getCurrentRxModemStats()->snr_est = 12.0f;
+    dv.stop();
+
+    // The spectrum the receive pipeline computes needs the FFT the block was
+    // opened with; stopping mustn't leave the next session with a closed one.
+    result &= checkTrue("RX spectrum's FFT closed by stopping",
+        dv.getCurrentRxModemStats()->fft_cfg != nullptr);
+
+    // Written after the stop, as the UI can.
+    dv.getCurrentRxModemStats()->snr_est = 5.0f;
+    dv.getCurrentRxModemStats()->sync_metric = 0.75f;
+
+    dv.start(100, false);
+    result &= check("RX SNR carried into the new session",
+        dv.getCurrentRxModemStats()->snr_est, 0.0f);
+    result &= check("RX sync metric carried into the new session",
+        dv.getCurrentRxModemStats()->sync_metric, 0.0f);
+    dv.stop();
+    return result;
+}
+
+// A new callsign can be handed over on one thread (Settings, reporting
+// restarted mid-session) while another is turning the modem off.
+bool callsignChangeWhileAnotherThreadStops()
+{
+    Interface iface(true);
+
+    std::atomic<bool> finished{false};
+    std::atomic<int> changes{0};
+
+    std::thread handingOverCallsign([&]() {
+        while (!finished.load(std::memory_order_acquire))
+        {
+            iface.dv.setReliableText("K6AQ");
+            changes.fetch_add(1, std::memory_order_relaxed);
+        }
+    });
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    iface.dv.stop();
+
+    finished.store(true, std::memory_order_release);
+    handingOverCallsign.join();
+
+    if (changes.load() == 0)
+    {
+        std::cout << "[no callsign change overlapped the stop] ";
+        return false;
+    }
+    return true;
+}
+
 } // namespace
 
 int main()
@@ -526,6 +608,9 @@ int main()
     executeTestCase("destroyingARunningInterfaceStopsIt", destroyingARunningInterfaceStopsIt);
     executeTestCase("startingVerboseBringsTheInterfaceUp", startingVerboseBringsTheInterfaceUp);
     executeTestCase("reliableTextAskedForBeforeStartingIsIgnored", reliableTextAskedForBeforeStartingIsIgnored);
+    executeTestCase("transmitFrameSizeOutlivesTheTransmitPipeline", transmitFrameSizeOutlivesTheTransmitPipeline);
+    executeTestCase("rxStatsOutliveTheModem", rxStatsOutliveTheModem);
+    executeTestCase("callsignChangeWhileAnotherThreadStops", callsignChangeWhileAnotherThreadStops);
 
     return testResult();
 }

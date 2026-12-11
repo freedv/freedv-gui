@@ -67,7 +67,7 @@ void MonitorVolumeAdjPopup::OnDismiss()
 {
     // A new one is created each time it's asked for, so this one's done
     // with (but is still in use by whatever's dismissing it).
-    wxTheApp->CallAfter([this]() {
+    CallAfter([this]() {
         Destroy();
     });
 }

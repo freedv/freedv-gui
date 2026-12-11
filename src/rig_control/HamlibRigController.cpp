@@ -135,6 +135,11 @@ HamlibRigController::~HamlibRigController()
 {
     destroying_ = true;
 
+    // The application has let go of this controller, so the disconnection
+    // made below isn't for it. (Teardown it queued before letting go runs
+    // first and still reports; its handlers guard against outliving it.)
+    stopReporting();
+
     // Disconnect in a synchronous fashion before killing our thread.
     std::shared_ptr<std::promise<void>> prom = std::make_shared<std::promise<void>>();
     auto fut = prom->get_future();
@@ -150,6 +155,19 @@ HamlibRigController::~HamlibRigController()
     fut.wait();
     
     waitForAllTasksComplete_();
+}
+
+void HamlibRigController::stopReporting()
+{
+    // Queued on our own thread, ahead of any teardown that follows, so the
+    // handlers can't be changed while they're being run.
+    enqueue_([this]() {
+        onRigError.clear();
+        onRigConnected.clear();
+        onRigDisconnected.clear();
+        onPttChange.clear();
+        onFreqModeChange.clear();
+    });
 }
 
 static int LogHamlibErrors_(

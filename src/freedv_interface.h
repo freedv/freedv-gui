@@ -138,6 +138,13 @@ private:
     
     std::string receivedReliableText_;
     std::mutex reliableTextMutex_;
+
+    // Held while the modem handles (rade_ / radeTextPtr_ / lpcnetEncState_)
+    // are created or released, so a callsign handed over on one thread can't
+    // be used with handles another thread is freeing. The real-time getters
+    // aren't covered (they mustn't block); they rely on stop() releasing
+    // rade_ before closing it.
+    std::mutex modemLifetimeMutex_;
   
     // Atomic because isRunning() is read from the UI (e.g. the reporter
     // dialog's queued actions) while start()/stop() run on the

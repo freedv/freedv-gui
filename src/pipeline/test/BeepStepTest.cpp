@@ -335,6 +335,21 @@ bool resetRestartsBeep()
     return run(*step, TOTAL_SAMPLES) == expected;
 }
 
+// The step pre-allocates one second of output, so a block longer than that
+// has to be truncated rather than written past the end of the buffer.
+bool truncatesBlocksLongerThanOneSecond()
+{
+    std::unique_ptr<BeepStep> step(createStep(false));
+
+    auto output = run(*step, SAMPLE_RATE + 1);
+    if ((int)output.size() != SAMPLE_RATE)
+    {
+        std::cout << "[" << output.size() << " samples returned, expected " << SAMPLE_RATE << "] ";
+        return false;
+    }
+    return true;
+}
+
 }
 
 int main()
@@ -353,5 +368,6 @@ int main()
     executeTestCase("completionNotCalledUntilRepeatsAreDone", completionNotCalledUntilRepeatsAreDone);
     executeTestCase("completionCalledOnceWhenStepIsReset", completionCalledOnceWhenStepIsReset);
     executeTestCase("resetRestartsBeep", resetRestartsBeep);
+    executeTestCase("truncatesBlocksLongerThanOneSecond", truncatesBlocksLongerThanOneSecond);
     return testResult();
 }

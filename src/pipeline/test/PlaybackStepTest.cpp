@@ -225,6 +225,33 @@ bool neverOutputsMoreThanRequested()
     return output == std::vector<short>(contents.begin(), contents.begin() + 100);
 }
 
+// The step's own buffer holds one second of audio, so a block longer than
+// that has to be truncated rather than filled from the (five second) FIFO
+// past the end of the buffer.
+bool truncatesBlocksLongerThanOneSecond()
+{
+    auto contents = ramp(2 * SAMPLE_RATE);
+    TestFile file(contents, SAMPLE_RATE);
+
+    Fixture f;
+    f.currentFile = &file;
+
+    // Pump the file reader until there's well over a second buffered.
+    for (int i = 0; i < 20; i++)
+    {
+        f.runOnce(0);
+        std::this_thread::sleep_for(10ms);
+    }
+
+    auto output = f.runOnce(SAMPLE_RATE + 1);
+    if ((int)output.size() > SAMPLE_RATE)
+    {
+        std::cout << "[" << output.size() << " samples returned] ";
+        return false;
+    }
+    return output.size() > 0;
+}
+
 bool reportsCompletionOnceAfterEverythingIsPlayed()
 {
     auto contents = ramp(SAMPLE_RATE / 2);
@@ -564,6 +591,7 @@ int main()
     executeTestCase("noOutputWithoutFile", noOutputWithoutFile);
     executeTestCase("playsContentsOfFile", playsContentsOfFile);
     executeTestCase("neverOutputsMoreThanRequested", neverOutputsMoreThanRequested);
+    executeTestCase("truncatesBlocksLongerThanOneSecond", truncatesBlocksLongerThanOneSecond);
     executeTestCase("reportsCompletionOnceAfterEverythingIsPlayed", reportsCompletionOnceAfterEverythingIsPlayed);
     executeTestCase("loopsWhenCompletionRewindsFile", loopsWhenCompletionRewindsFile);
     executeTestCase("resamplesFileToPipelineRate (16 kHz file)", []() { return resamplesFileToPipelineRate(16000); });

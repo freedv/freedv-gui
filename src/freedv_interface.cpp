@@ -61,12 +61,20 @@ FreeDVInterface::FreeDVInterface() :
     radeTextPtr_(nullptr),
     reliableTextFifo_(RELIABLE_TEXT_FIFO_SIZE + 1)
 {
-    // empty
+    // The RX statistics block belongs to the interface rather than to a
+    // session: the UI reads and writes it from handlers that can land after
+    // another thread has stopped the modem. Its FFT is opened with it, so the
+    // receive spectrum never meets a closed one between sessions.
+    modemStatsList_ = new MODEM_STATS[1]();
+    assert(modemStatsList_ != nullptr);
+    modem_stats_open(&modemStatsList_[0]);
 }
 
 FreeDVInterface::~FreeDVInterface()
 {
     if (isRunning()) stop();
+    modem_stats_close(&modemStatsList_[0]);
+    delete[] modemStatsList_;
 }
 
 void FreeDVInterface::OnRadeTextRx_(rade_text_t, const char* txt_ptr, int, void* state) 
@@ -115,11 +123,21 @@ const char* FreeDVInterface::getReliableText()
 
 void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
 {
+    // A callsign can be handed over on another thread while this one is
+    // turning the modem off (or on).
+    std::lock_guard<std::mutex> lock(modemLifetimeMutex_);
+
     sync_.store(0, std::memory_order_release);
 
-    modemStatsList_ = new MODEM_STATS[1];
-    modem_stats_open(&modemStatsList_[0]);
-    
+    // The statistics block is opened once, in the constructor, so clear what
+    // the last session left: not every mode writes every field (1600 never
+    // sets sync_metric), and the Stats box would otherwise show the previous
+    // mode's value all session. The FFT stays open; the receive pipeline
+    // isn't running yet.
+    auto fftCfg = modemStatsList_[0].fft_cfg;
+    memset(&modemStatsList_[0], 0, sizeof(MODEM_STATS));
+    modemStatsList_[0].fft_cfg = fftCfg;
+
     // Suppress const string warning.
     // TBD - modelFile may be used by RADE in the future!
     char modelFile[1];
@@ -152,16 +170,12 @@ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
 
 void FreeDVInterface::stop()
 {
+    std::lock_guard<std::mutex> lock(modemLifetimeMutex_);
+
     // Reachable twice on a shutdown race between a Stop click's
     // "TurningOff" thread and OnExit() (both serialize on stoppingMutex;
     // this function is also idempotent as a backstop so the second call
     // is a no-op instead of closing handles that are already gone).
-    if (modemStatsList_ != nullptr)
-    {
-        modem_stats_close(&modemStatsList_[0]);
-        delete[] modemStatsList_;
-        modemStatsList_ = nullptr;
-    }
     
     if (radeTextPtr_ != nullptr)
     {
@@ -230,15 +244,25 @@ int FreeDVInterface::getTxSpeechSampleRate() const
 
 int FreeDVInterface::getTxNumSpeechSamples() const
 {
-    return rade_n_features_in_out(rade_.load()) * LPCNET_FRAME_SIZE / NB_TOTAL_FEATURES;
+    // Asked from the UI while another thread may be stopping the modem, which
+    // releases rade_; there's no frame to size until it's back.
+    auto rade = rade_.load();
+    return rade == nullptr ? 0 : rade_n_features_in_out(rade) * LPCNET_FRAME_SIZE / NB_TOTAL_FEATURES;
 }
 
 int FreeDVInterface::getTxNNomModemSamples() const FREEDV_NONBLOCKING
 {
+    // The transmit step's figure is the modem's own plus the silence that
+    // follows the end of over, so ask the modem: the transmit pipeline it
+    // would otherwise reach through radeTxStep_ is owned by the TX thread,
+    // which frees it when the session ends while this is called from others.
+    auto rade = rade_.load();
+    if (rade == nullptr) return 0;
+
     // Verified that rade_api.c from librade has no unbounded operations
     // as of 2025-10-03.
     FREEDV_BEGIN_VERIFIED_SAFE
-    return std::max(rade_n_tx_out(rade_.load()), radeTxStep_ != nullptr ? radeTxStep_->eooLengthInSamples() : rade_n_tx_eoo_out(rade_.load()));
+    return std::max(rade_n_tx_out(rade), RADETransmitStep::EooLengthInSamples(rade));
     FREEDV_END_VERIFIED_SAFE
 }
 
@@ -249,12 +273,14 @@ int FreeDVInterface::getRxModemSampleRate() const
 
 int FreeDVInterface::getRxNumModemSamples() const
 {
-    return rade_nin_max(rade_.load());
+    auto rade = rade_.load();
+    return rade == nullptr ? 0 : rade_nin_max(rade);
 }
 
 int FreeDVInterface::getRxNumSpeechSamples() const FREEDV_NONBLOCKING
 {
-    return rade_n_features_in_out(rade_.load()) * LPCNET_FRAME_SIZE / NB_TOTAL_FEATURES;
+    auto rade = rade_.load();
+    return rade == nullptr ? 0 : rade_n_features_in_out(rade) * LPCNET_FRAME_SIZE / NB_TOTAL_FEATURES;
 }
 
 int FreeDVInterface::getRxSpeechSampleRate() const FREEDV_NONBLOCKING
@@ -264,6 +290,9 @@ int FreeDVInterface::getRxSpeechSampleRate() const FREEDV_NONBLOCKING
 
 void FreeDVInterface::setReliableText(const char* callsign)
 {
+    // stop() on another thread releases the handles used here.
+    std::lock_guard<std::mutex> lock(modemLifetimeMutex_);
+
     auto rade = rade_.load();
     if (rade != nullptr && radeTextPtr_ != nullptr)
     {
@@ -355,5 +384,10 @@ IPipelineStep* FreeDVInterface::createReceivePipeline(
 
 void FreeDVInterface::restartTxVocoder() FREEDV_NONBLOCKING
 { 
-    radeTxStep_->restartVocoder(); 
+    // The step belongs to the TX thread's pipeline, which takes it with it
+    // when the session ends; there's nothing left to restart then.
+    if (radeTxStep_ != nullptr)
+    {
+        radeTxStep_->restartVocoder(); 
+    }
 }
