@@ -176,6 +176,10 @@ class FreeDVReporterDialog : public wxFrame
         // that would sit over the cell and take the first click of a
         // double-click, so no QSY.)
         void setFrequencyTip_(wxDataViewItem const& item);
+
+        // Brings that tooltip up to date if it's for the given station, whose
+        // frequency or sideband has changed: the pointer may not be moving.
+        void refreshFrequencyTip_(wxDataViewItem const& item);
         wxWindow* listToolTipWindow_();
         void OnFilterTrackingEnable(wxCommandEvent& event);
         void OnCopyUserMessage(wxCommandEvent& event);
@@ -233,6 +237,7 @@ class FreeDVReporterDialog : public wxFrame
         wxTimer* m_resortTimer;
         wxTimer* m_highlightClearTimer;
         wxTimer* m_deleteTimer;
+        wxDataViewItem freqTipItem_; // only compared with, as its row may have gone
         wxString freqTipText_;
 
 #if wxCHECK_VERSION(3,3,2)

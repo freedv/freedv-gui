@@ -1802,8 +1802,18 @@ wxWindow* FreeDVReporterDialog::listToolTipWindow_()
 #endif // defined(wxHAS_GENERIC_DATAVIEWCTRL)
 }
 
+void FreeDVReporterDialog::refreshFrequencyTip_(wxDataViewItem const& item)
+{
+    if (item.IsOk() && item == freqTipItem_)
+    {
+        setFrequencyTip_(item);
+    }
+}
+
 void FreeDVReporterDialog::setFrequencyTip_(wxDataViewItem const& item)
 {
+    freqTipItem_ = item;
+
     wxString text;
     if (item.IsOk())
     {
@@ -3859,6 +3869,11 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onUserDisconnectFn_(std::str
                     parent_->CallAfter([this]() { parent_->DeselectItem(); });
                 }
             }
+            if (parent_->freqTipItem_ == wxDataViewItem(item))
+            {
+                // Its row's no longer under the pointer.
+                parent_->setFrequencyTip_(wxDataViewItem());
+            }
             item->isPendingDelete = true;
             item->deleteTime = wxDateTime::Now();
         }
@@ -3910,6 +3925,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
                 iter->second->isPendingUpdate = isDataChanged;
                 sortOnNextTimerInterval |= isChanged;
             }
+            parent_->refreshFrequencyTip_(wxDataViewItem(iter->second));
         }
     };
 
@@ -3935,6 +3951,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onSidebandChangeFn_(std::str
         // Only kept for the Frequency cell's tooltip (and for following the
         // station's sideband on double-click): the row itself doesn't change.
         iter->second->sideband = handler.sideband;
+        parent_->refreshFrequencyTip_(wxDataViewItem(iter->second));
     };
 
     fnQueue_.push_back(std::move(handler));
