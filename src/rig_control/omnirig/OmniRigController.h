@@ -23,6 +23,8 @@
 #ifndef OMNIRIG_CONTROLLER_H
 #define OMNIRIG_CONTROLLER_H
 
+#include <atomic>
+
 #include "ThreadedObject.h"
 #include "../IRigFrequencyController.h"
 #include "../IRigPttController.h"
@@ -55,8 +57,8 @@ private:
     bool restoreOnDisconnect_;
     long writableParams_; // used to help determine VFO
     bool freqOnly_;
-    int rigResponseTime_;
-    bool destroying_;
+    std::atomic<int> rigResponseTime_;
+    std::atomic<bool> destroying_;
     bool pttSet_;
 
     void connectImpl_();

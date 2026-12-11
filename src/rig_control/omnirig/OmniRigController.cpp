@@ -138,7 +138,12 @@ void OmniRigController::connectImpl_()
         }
         else
         {
-            assert(0);
+            // OmniRig only has two rigs; there's nothing to use below.
+            omniRig_->Release();
+            omniRig_ = nullptr;
+            CoUninitialize();
+            onRigError(this, "OmniRig rig ID must be 1 or 2.");
+            return;
         }
 
         onRigConnected(this);
@@ -178,6 +183,7 @@ void OmniRigController::connectImpl_()
     else
     {
         omniRig_ = nullptr;
+        CoUninitialize();
         onRigError(this, "Could not create COM object for OmniRig.");
     }
 }
@@ -207,10 +213,12 @@ void OmniRigController::disconnectImpl_()
         currMode_ = UNKNOWN;
 
         onRigDisconnected(this);
-    }
 
-    // Uninitialize COM.
-    CoUninitialize ();
+        // Balances the CoInitializeEx() of the connect that got this far. One
+        // that didn't has already balanced its own, so a disconnect after a
+        // failed connect (Test PTT always makes one) mustn't do it again.
+        CoUninitialize();
+    }
 }
 
 void OmniRigController::pttImpl_(bool state)
@@ -221,7 +229,7 @@ void OmniRigController::pttImpl_(bool state)
         rig_->put_Tx(state ? PM_TX : PM_RX);
         auto newTime = std::chrono::steady_clock::now();
         auto totalTimeMicroseconds = (int)std::chrono::duration_cast<std::chrono::microseconds>(newTime - oldTime).count();
-        rigResponseTime_ = std::max(rigResponseTime_, totalTimeMicroseconds);
+        rigResponseTime_ = std::max(rigResponseTime_.load(), totalTimeMicroseconds);
         
         bool changed = false;
         if (pttSet_ != state)
