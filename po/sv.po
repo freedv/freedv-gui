@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv-3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-11 18:59+0000\n"
+"POT-Creation-Date: 2026-12-11 20:23+0000\n"
 "PO-Revision-Date: 2026-11-03 18:10+0100\n"
 "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
 "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
@@ -1720,6 +1720,12 @@ msgstr "Filter"
 #, fuzzy, c-format
 msgid "Couldn't write %s."
 msgstr "Kunde inte öppna: %s"
+
+#. TRANSLATORS: %s is what a column's filtered by, e.g. "less than 1000km".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy, c-format
+msgid "Quick Filter: %s"
+msgstr "Filter"
 
 #: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy

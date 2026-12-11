@@ -1,6 +1,7 @@
 add_library(fdv_gui_util STATIC
     AppIcon.cpp
     Callsign.cpp
+    ColumnHeaderTooltip.cpp
     GridSquare.cpp
     LabelOverrideAccessible.cpp
     NameOverrideAccessible.cpp

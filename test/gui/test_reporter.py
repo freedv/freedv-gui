@@ -219,6 +219,12 @@ def filtered_columns(app):
     return [column["title"] for column in app.columns(LIST) if column["id"] <= LAST_UPDATE and column.get("icon")]
 
 
+def heading_tooltips(app):
+    """The tooltips of the columns' headings that have one, by title."""
+    return {column["title"]: column["tooltip"] for column in app.columns(LIST)
+            if column["id"] <= LAST_UPDATE and column.get("tooltip")}
+
+
 def check_filter_button(app, text, on, enabled=True):
     """The footer's button: on or off for the Saved Filter, and a + if there's
     a Quick Filter."""
@@ -582,6 +588,14 @@ def test_column_filters():
                 check("Quick Filter: Callsign, Distance (" in app.get("reporter.btnFilter")["tooltip"],
                       "Filter button's tooltip: %r" % app.get("reporter.btnFilter")["tooltip"])
 
+                # Each heading's tooltip says what it's filtered by. (Only
+                # with GTK, for now.)
+                if not (freedvtest.audio.MACOS or freedvtest.audio.WINDOWS):
+                    check_equal(heading_tooltips(app),
+                                {"Callsign": "Quick Filter: is not VK5DGR",
+                                 "km": "Quick Filter: at least 4000km, less than 20000km"},
+                                "Heading tooltips")
+
                 # Cancelling leaves things as they were.
                 app.column_context_menu(LIST, CALLSIGN, choose="Is")
                 app.wait_for_window("@Quick Filter")
@@ -691,6 +705,7 @@ def test_column_filters():
                 open_reporter(app)
                 wait_for_callsigns(app, everyone)
                 check(filtered_columns(app) == [], "A column is marked as filtered: %r" % filtered_columns(app))
+                check_equal(heading_tooltips(app), {}, "Heading tooltips")
                 check_filter_button(app, "Filter", on=False, enabled=False)
                 quit_and_check_log(app)
     finally:

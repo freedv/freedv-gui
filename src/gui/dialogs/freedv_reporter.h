@@ -569,6 +569,9 @@ class FreeDVReporterDialog : public wxFrame
 
         void updateColumnFilterIndicators_();
 
+        // One condition in words, as the window shows it, e.g. "less than 1000km".
+        static wxString describeCondition_(ReporterFilter::Condition const& condition);
+
         // The Saved Filters, the one that's chosen (empty if none is), and
         // whether it's on.
         std::unique_ptr<ReporterFilterStore> filterStore_;

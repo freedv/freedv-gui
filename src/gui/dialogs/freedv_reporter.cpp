@@ -36,6 +36,7 @@
 #include "../util/ActionQueue.h"
 #include "../util/FrequencyOps.h"
 #include "../util/AppIcon.h"
+#include "../util/ColumnHeaderTooltip.h"
 #include "../util/GridSquare.h"
 #include "../util/PathDialogWrapper.h"
 #include "../util/WindowPlacement.h"
@@ -2311,18 +2312,48 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
         int col = (int)column->GetModelColumn();
         if (col >= NUM_COLS) continue;
 
-        bool hasFilter = false;
+        // What this column's part of the Quick Filter is, in words, e.g.
+        // "less than 1000km, more than 500km".
+        wxString conditions;
         for (auto& condition : model->getQuickFilterConditions())
         {
-            hasFilter |= (int)condition.field == col;
+            if ((int)condition.field != col) continue;
+            if (!conditions.IsEmpty()) conditions += ", ";
+            conditions += describeCondition_(condition);
         }
+        bool hasFilter = !conditions.IsEmpty();
 
         // (Set only when it changes: on GTK, setting it redraws the heading.)
         if (hasFilter != column->GetBitmapBundle().IsOk())
         {
             column->SetBitmap(hasFilter ? filterIcon() : wxBitmapBundle());
         }
+
+        // TRANSLATORS: %s is what a column's filtered by, e.g. "less than 1000km".
+        SetColumnHeaderTooltip(column, hasFilter ? wxString::Format(_("Quick Filter: %s"), conditions) : wxString());
     }
+}
+
+wxString FreeDVReporterDialog::describeCondition_(ReporterFilter::Condition const& condition)
+{
+    auto& config = wxGetApp().appConfiguration.reportingConfiguration;
+    wxString text = wxGetTranslation(ReporterFilter::EditorOpLabel(condition.op));
+    if (!ReporterFilter::NeedsValue(condition.op)) return text;
+
+    wxString value = ReporterFilter::ToDisplayValue(condition.field, condition.value, config.useMetricDistances,
+                                                    config.reportingFrequencyAsKhz);
+    if (ReporterFilter::IsCallsign(condition.field)) value.MakeUpper();
+    if (value.IsEmpty()) value = "\"\"";
+
+    // Abbreviated units go straight after the number (1000km); words don't
+    // (10 minutes).
+    wxString unit = ReporterFilter::UnitLabel(condition.field, config.useMetricDistances,
+                                              config.reportingFrequencyAsKhz);
+    bool abbreviated = (condition.field == ReporterFilter::Field::DISTANCE && config.useMetricDistances) ||
+                       condition.field == ReporterFilter::Field::FREQUENCY ||
+                       condition.field == ReporterFilter::Field::SNR;
+    if (!unit.IsEmpty()) value += (abbreviated ? "" : " ") + unit;
+    return text + " " + value;
 }
 
 void FreeDVReporterDialog::OnColumnHeaderRightClick(wxDataViewEvent& event)
