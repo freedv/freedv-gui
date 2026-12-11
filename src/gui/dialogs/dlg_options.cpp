@@ -488,7 +488,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     
     // FreeDV Reporter options that don't depend on Reporting checkboxes
     wxStaticBox* sbReportingFreeDV = new wxStaticBox(m_reportingTab, wxID_ANY, _("FreeDV Reporter"));
-    wxStaticBoxSizer* sbSizerReportingFreeDVNoCall = new wxStaticBoxSizer(sbReportingFreeDV, wxHORIZONTAL);
+    wxStaticBoxSizer* sbSizerReportingFreeDVRows = new wxStaticBoxSizer(sbReportingFreeDV, wxVERTICAL);
+    wxBoxSizer* sbSizerReportingFreeDVNoCall = new wxBoxSizer(wxHORIZONTAL);
 
     wxStaticText* labelFreeDVHostName = new wxStaticText(sbReportingFreeDV, wxID_ANY, _("Hostname:"), wxDefaultPosition, wxDefaultSize, 0);
     m_freedvReporterHostname = new wxTextCtrl(sbReportingFreeDV, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(250, -1), 0);
@@ -507,7 +508,21 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_ckboxFreeDVReporterForceReceiveOnly = new wxCheckBox(sbReportingFreeDV, wxID_ANY, _("Force RX Only reporting"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
     sbSizerReportingFreeDVNoCall->Add(m_ckboxFreeDVReporterForceReceiveOnly, 0,  static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
-    sizerReporting->Add(sbSizerReportingFreeDVNoCall, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
+    sbSizerReportingFreeDVRows->Add(sbSizerReportingFreeDVNoCall, 0, wxEXPAND, 0);
+
+    // Where the FreeDV Reporter window's Saved Filters are kept
+    wxBoxSizer* sbSizerSavedFilters = new wxBoxSizer(wxHORIZONTAL);
+    wxStaticText* labelSavedFilters = new wxStaticText(sbReportingFreeDV, wxID_ANY, _("Saved Filters Folder:"), wxDefaultPosition, wxDefaultSize, 0);
+    sbSizerSavedFilters->Add(labelSavedFilters, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    m_txtCtrlSavedFiltersFolder = new wxTextCtrl(sbReportingFreeDV, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(200, -1), 0);
+    m_txtCtrlSavedFiltersFolder->SetToolTip(_("Changing this doesn't move existing filters."));
+    sbSizerSavedFilters->Add(m_txtCtrlSavedFiltersFolder, 1, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    m_buttonChooseSavedFiltersFolder = new wxButton(sbReportingFreeDV, wxID_ANY, _("Choose"), wxDefaultPosition, wxSize(-1, -1), 0);
+    m_buttonChooseSavedFiltersFolder->SetMinSize(wxSize(120, -1));
+    sbSizerSavedFilters->Add(m_buttonChooseSavedFiltersFolder, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    sbSizerReportingFreeDVRows->Add(sbSizerSavedFilters, 0, wxEXPAND, 0);
+
+    sizerReporting->Add(sbSizerReportingFreeDVRows, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
 
     // Callsign list settings
     wxStaticBoxSizer* sbSizer_callsign_list;
@@ -1281,6 +1296,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_udpBroadcastPort->SetName("settings.udpBroadcastPort");
     m_txtCtrlCsvLogFilePath->SetName("settings.txtCtrlCsvLogFilePath");
     m_buttonChooseCsvLogFilePath->SetName("settings.buttonChooseCsvLogFilePath");
+    m_txtCtrlSavedFiltersFolder->SetName("settings.txtCtrlSavedFiltersFolder");
+    m_buttonChooseSavedFiltersFolder->SetName("settings.buttonChooseSavedFiltersFolder");
     m_BtnFifoReset->SetName("settings.BtnFifoReset");
     m_txtCtrlFifoSize->SetName("settings.txtCtrlFifoSize");
     m_ckboxTxRxDumpFifoState->SetName("settings.ckboxTxRxDumpFifoState");
@@ -1319,6 +1336,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_buttonChooseQuickRecordDecodedPath->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnChooseQuickRecordPath), NULL, this);
 
     m_buttonChooseCsvLogFilePath->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnChooseCsvLogFilePath), NULL, this);
+    m_buttonChooseSavedFiltersFolder->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnChooseSavedFiltersFolder), NULL, this);
 
     m_BtnFifoReset->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnFifoReset), NULL, this);
 
@@ -1390,6 +1408,7 @@ OptionsDlg::~OptionsDlg()
     m_buttonChooseQuickRecordRawPath->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnChooseQuickRecordPath), NULL, this);
     m_buttonChooseQuickRecordDecodedPath->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnChooseQuickRecordPath), NULL, this);
     m_buttonChooseCsvLogFilePath->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnChooseCsvLogFilePath), NULL, this);
+    m_buttonChooseSavedFiltersFolder->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnChooseSavedFiltersFolder), NULL, this);
 
     m_BtnFifoReset->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnFifoReset), NULL, this);
 
@@ -1653,6 +1672,7 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
 
         // CSV log file path
         m_txtCtrlCsvLogFilePath->SetValue(editedConfig_.reportingConfiguration.csvLogFilePath);
+        m_txtCtrlSavedFiltersFolder->SetValue(editedConfig_.reportingConfiguration.freedvReporterSavedFiltersFolder);
 
         // Callsign list config
         m_ckbox_use_utc_time->SetValue(editedConfig_.reportingConfiguration.useUTCForReporting);
@@ -1915,6 +1935,11 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
 
         // CSV log file path
         editedConfig_.reportingConfiguration.csvLogFilePath = m_txtCtrlCsvLogFilePath->GetValue();
+
+        // Saved Filters folder; left empty, it goes back to the default.
+        wxString savedFiltersFolder = m_txtCtrlSavedFiltersFolder->GetValue().Strip(wxString::both);
+        editedConfig_.reportingConfiguration.freedvReporterSavedFiltersFolder =
+            savedFiltersFolder.IsEmpty() ? ReportingConfiguration::DefaultSavedFiltersFolder() : savedFiltersFolder;
 
         // Callsign list config
         editedConfig_.reportingConfiguration.useUTCForReporting = m_ckbox_use_utc_time->GetValue();
@@ -2208,6 +2233,17 @@ void OptionsDlg::OnChooseCsvLogFilePath(wxCommandEvent&) {
     }
 
     m_txtCtrlCsvLogFilePath->SetValue(path);
+}
+
+void OptionsDlg::OnChooseSavedFiltersFolder(wxCommandEvent&) {
+    wxDirDialog pathDialog(this, _("Choose Saved Filters folder"), m_txtCtrlSavedFiltersFolder->GetValue());
+
+    wxString path;
+    if (ShowPathDialog(pathDialog, path) == wxID_CANCEL) {
+        return;
+    }
+
+    m_txtCtrlSavedFiltersFolder->SetValue(path);
 }
 
 void OptionsDlg::OnDebugConsole(wxScrollEvent&) {

@@ -62,12 +62,11 @@ ReportingConfiguration::ReportingConfiguration()
     , freedvReporterMaxIdleMinutes("/Reporting/FreeDV/MaxIdleMinutes", 120)
     , freedvReporterColumnFilterOperators("/Reporting/FreeDV/ColumnFilterOperators", {})
     , freedvReporterColumnFilterValues("/Reporting/FreeDV/ColumnFilterValues", {})
-    , freedvReporterFilterConditions("/Reporting/FreeDV/Filter/Conditions", {})
-    , freedvReporterFiltersEnabled("/Reporting/FreeDV/Filter/Enabled", true)
-    , freedvReporterFilterSetNames("/Reporting/FreeDV/Filter/SetNames", {})
-    , freedvReporterFilterSets("/Reporting/FreeDV/Filter/Sets", {})
-    , freedvReporterActiveFilterSet("/Reporting/FreeDV/Filter/ActiveSet", "")
-    , freedvReporterFiltersInitialized("/Reporting/FreeDV/Filter/Initialized", false)
+    , freedvReporterSavedFiltersFolder("/Reporting/FreeDV/SavedFilters/Folder", wxT(""))
+    , freedvReporterSavedFilterName("/Reporting/FreeDV/SavedFilters/Chosen", wxT(""))
+    , freedvReporterSavedFilterEnabled("/Reporting/FreeDV/SavedFilters/Enabled", false)
+    , freedvReporterShowExampleFilters("/Reporting/FreeDV/SavedFilters/ShowExamples", true)
+    , freedvReporterExampleFiltersAdded("/Reporting/FreeDV/SavedFilters/ExamplesAdded", false)
 
     , udpReportingEnabled("/Reporting/UDP/Enable", false, ConfigChange::RESTARTS_REPORTING)
     , udpReportingHostname("/Reporting/UDP/Hostname", wxT("127.0.0.1"), ConfigChange::RESTARTS_REPORTING)
@@ -201,6 +200,30 @@ ReportingConfiguration::ReportingConfiguration()
     });
 }
 
+static wxString defaultDataFolder_()
+{
+#if defined(__linux__)
+    // Special logic to force use of XDG_DATA_HOME as wxWidgets doesn't currently
+    // provide this in wxStandardPaths.
+    wxString xdgDataHome;
+    if (!wxGetEnv("XDG_DATA_HOME", &xdgDataHome))
+    {
+        // Default to $HOME/.local/share per XDG specification.
+        wxString home = wxGetHomeDir();
+        xdgDataHome = wxString::Format("%s/.local/share", home);
+    }
+
+    return wxString::Format("%s/freedv", xdgDataHome);
+#else
+    return wxStandardPaths::Get().GetDocumentsDir() + wxFILE_SEP_PATH + "freedv";
+#endif // defined(__linux__)
+}
+
+wxString ReportingConfiguration::DefaultSavedFiltersFolder()
+{
+    return defaultDataFolder_() + wxFILE_SEP_PATH + "reporter-filters";
+}
+
 void ReportingConfiguration::load(wxConfigBase* config)
 {
     // Migration: Save old parameters so that they can be copied over to the new locations.
@@ -247,12 +270,11 @@ void ReportingConfiguration::load(wxConfigBase* config)
 
     load_(config, freedvReporterColumnFilterOperators);
     load_(config, freedvReporterColumnFilterValues);
-    load_(config, freedvReporterFilterConditions);
-    load_(config, freedvReporterFiltersEnabled);
-    load_(config, freedvReporterFilterSetNames);
-    load_(config, freedvReporterFilterSets);
-    load_(config, freedvReporterActiveFilterSet);
-    load_(config, freedvReporterFiltersInitialized);
+    load_(config, freedvReporterSavedFiltersFolder);
+    load_(config, freedvReporterSavedFilterName);
+    load_(config, freedvReporterSavedFilterEnabled);
+    load_(config, freedvReporterShowExampleFilters);
+    load_(config, freedvReporterExampleFiltersAdded);
 
     load_(config, useUTCForReporting);
     
@@ -278,30 +300,21 @@ void ReportingConfiguration::load(wxConfigBase* config)
     // Set default CSV log file path to Documents/freedv_rx_log.csv if not configured.
     if (csvLogFilePath.get().IsEmpty())
     {
-        wxString defaultPath;
+        wxString defaultPath = defaultDataFolder_();
         wxString logFileName = "freedv_rx_log.csv";
-
-#if defined(__linux__)
-        // Special logic to force use of XDG_DATA_HOME as wxWidgets doesn't currently
-        // provide this in wxStandardPaths.
-        wxString xdgDataHome;
-        if (!wxGetEnv("XDG_DATA_HOME", &xdgDataHome))
-        {
-            // Default to $HOME/.local/share per XDG specification.
-            wxString home = wxGetHomeDir();
-            xdgDataHome = wxString::Format("%s/.local/share", home);
-        }
-
-        defaultPath = wxString::Format("%s/freedv", xdgDataHome);
-#else
-        defaultPath = wxStandardPaths::Get().GetDocumentsDir() + wxFILE_SEP_PATH + "freedv";
-#endif // wxCHECK_VERSION(3,1,0)
 
         // Make folder (including parents as needed)
         wxFileName dn = wxFileName::DirName(defaultPath);
         dn.Mkdir(wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL);
 
         csvLogFilePath.setWithoutProcessing(defaultPath + wxFILE_SEP_PATH + logFileName);
+    }
+
+    // Saved Filters go next to the default log by default. (The folder's made
+    // when there's something to put in it.)
+    if (freedvReporterSavedFiltersFolder.get().IsEmpty())
+    {
+        freedvReporterSavedFiltersFolder.setWithoutProcessing(DefaultSavedFiltersFolder());
     }
 
     // Special load handling for reporting below.
@@ -338,12 +351,11 @@ void ReportingConfiguration::save(wxConfigBase* config)
 
     save_(config, freedvReporterColumnFilterOperators);
     save_(config, freedvReporterColumnFilterValues);
-    save_(config, freedvReporterFilterConditions);
-    save_(config, freedvReporterFiltersEnabled);
-    save_(config, freedvReporterFilterSetNames);
-    save_(config, freedvReporterFilterSets);
-    save_(config, freedvReporterActiveFilterSet);
-    save_(config, freedvReporterFiltersInitialized);
+    save_(config, freedvReporterSavedFiltersFolder);
+    save_(config, freedvReporterSavedFilterName);
+    save_(config, freedvReporterSavedFilterEnabled);
+    save_(config, freedvReporterShowExampleFilters);
+    save_(config, freedvReporterExampleFiltersAdded);
 
     save_(config, udpReportingEnabled);
     save_(config, udpReportingHostname);

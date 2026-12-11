@@ -80,9 +80,6 @@ bool comparesTextIgnoringCase()
     empty.text[(int)Field::MESSAGE] = "";
     result &= matches({Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""}, false, empty);
 
-    // Earlier versions' alphabetical comparisons still work.
-    result &= matches({Field::CALLSIGN, Op::LESS_THAN, "K"}, true);
-    result &= matches({Field::CALLSIGN, Op::AT_LEAST, "K"}, false);
     return result;
 }
 
@@ -142,9 +139,28 @@ bool offersWhatSuitsEachColumn()
     result &= !ReporterFilter::IsCallsign(Field::GRID_SQUARE);
     result &= !ReporterFilter::IsCallsign(Field::MESSAGE);
 
-    // Text can still have an alphabetical comparison from an earlier
-    // version; nothing else can have what it doesn't offer.
-    result &= ReporterFilter::Fits(Field::CALLSIGN, Op::AT_LEAST);
+    // The editor has a shorter list, all of which fit.
+    result &= ReporterFilter::EditorOpsFor(Field::DISTANCE) ==
+              std::vector<Op>({Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL});
+    result &= ReporterFilter::EditorOpsFor(Field::STATUS) == std::vector<Op>({Op::IS, Op::IS_NOT});
+    result &= ReporterFilter::EditorOpsFor(Field::IDLE) == std::vector<Op>({Op::LESS_THAN, Op::MORE_THAN});
+    for (int field = 0; field < ReporterFilter::NUM_FIELDS; field++)
+    {
+        for (auto op : ReporterFilter::EditorOpsFor((Field)field))
+        {
+            result &= ReporterFilter::Fits((Field)field, op);
+            result &= ReporterFilter::EditorOpLabel(op)[0] != 0;
+        }
+    }
+
+    // Only a message can usefully be empty.
+    result &= ReporterFilter::MayBeEmpty(Field::MESSAGE, Op::IS_NOT);
+    result &= !ReporterFilter::MayBeEmpty(Field::MESSAGE, Op::CONTAINS);
+    result &= !ReporterFilter::MayBeEmpty(Field::CALLSIGN, Op::IS);
+
+    // Nothing can have what doesn't suit it.
+    result &= !ReporterFilter::Fits(Field::CALLSIGN, Op::AT_LEAST);
+    result &= !ReporterFilter::Fits(Field::IDLE, Op::WITHIN_MINUTES);
     result &= ReporterFilter::Fits(Field::CALLSIGN, Op::IS);
     result &= !ReporterFilter::Fits(Field::CALLSIGN, Op::WITHIN_MINUTES);
     result &= !ReporterFilter::Fits(Field::DISTANCE, Op::CONTAINS);
@@ -182,92 +198,72 @@ bool convertsUnitsBothWays()
     return result;
 }
 
-bool readsFiltersFromEarlierVersions()
+bool comparesIdleTime()
 {
+    auto idle = station();
+    idle.number[(int)Field::IDLE] = 45.5;
     bool result = true;
-    Condition condition;
-
-    // Distance >= 4000 (miles, as shown then) is kept, in km.
-    result &= ReporterFilter::FromLegacy(2, 0, "4000", false, true, condition);
-    result &= condition.field == Field::DISTANCE && condition.op == Op::AT_LEAST &&
-              condition.value.StartsWith("6437.3");
-
-    // Frequency < 14.3 MHz, in Hz.
-    result &= ReporterFilter::FromLegacy(5, 4, "14.3", false, false, condition);
-    result &= condition.op == Op::LESS_THAN && condition.value == "14300000";
-
-    // Text equal/not equal become is/is not; other comparisons stay.
-    result &= ReporterFilter::FromLegacy(7, 3, "RX Only", true, true, condition);
-    result &= condition.field == Field::STATUS && condition.op == Op::IS_NOT && condition.value == "RX Only";
-    result &= ReporterFilter::FromLegacy(0, 4, "K", true, true, condition);
-    result &= condition.op == Op::LESS_THAN;
-
-    // Times compared as text, values that weren't numbers, and things that
-    // were never filters are dropped.
-    result &= !ReporterFilter::FromLegacy(9, 0, "12:00", true, true, condition);
-    result &= !ReporterFilter::FromLegacy(2, 0, "far", true, true, condition);
-    result &= !ReporterFilter::FromLegacy(2, -1, "", true, true, condition);
-    result &= !ReporterFilter::FromLegacy(13, 0, "1", true, true, condition);
-    return result;
-}
-
-bool savesAndReadsBack()
-{
-    ReporterFilter::Conditions conditions {
-        {Field::MESSAGE, Op::CONTAINS, "a;b|c\\d"},
-        {Field::DISTANCE, Op::LESS_THAN, "1609.34"},
-        {Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""},
-    };
-    bool result = ReporterFilter::ParseList(ReporterFilter::SerializeList(conditions)) == conditions;
-    result &= ReporterFilter::ParseList("").empty();
-
-    // What isn't understood is skipped, not the whole list.
-    auto parsed = ReporterFilter::ParseList("nonsense;bogus|is|x;status|is_not|RX Only;distance|sideways|1");
-    result &= parsed.size() == 1 && parsed[0] == Condition({Field::STATUS, Op::IS_NOT, "RX Only"});
+    result &= matches({Field::IDLE, Op::LESS_THAN, "30"}, false, idle);
+    result &= matches({Field::IDLE, Op::LESS_THAN, "60"}, true, idle);
+    result &= matches({Field::IDLE, Op::MORE_THAN, "30"}, true, idle);
+    result &= !ReporterFilter::IsUsable({Field::IDLE, Op::LESS_THAN, "-1"});
+    wxString value;
+    result &= !ReporterFilter::FromDisplayValue(Field::IDLE, "-1", true, true, value);
+    result &= ReporterFilter::FromDisplayValue(Field::IDLE, "30", true, true, value) && value == "30";
     return result;
 }
 
 bool exportsAndImportsNamedSets()
 {
-    ReporterFilter::NamedSet set {"UK NET", {{Field::DISTANCE, Op::LESS_THAN, "1609.34"},
+    ReporterFilter::NamedSet set {"UK NET", "Evening net", {{Field::DISTANCE, Op::LESS_THAN, "1609.34"},
                                              {Field::MESSAGE, Op::STARTS_WITH, "net | 1"}}};
     ReporterFilter::NamedSet imported;
     bool result = ReporterFilter::Import(ReporterFilter::Export(set), imported);
     result &= imported.name == set.name && imported.conditions == set.conditions;
+    result &= imported.description == "Evening net" && !imported.example;
+
+    // An example says it's one.
+    auto example = set;
+    example.example = true;
+    result &= ReporterFilter::Import(ReporterFilter::Export(example), imported) && imported.example;
+
+    // The prototype's files aren't read.
+    result &= !ReporterFilter::Import("FreeDV Reporter filter 1\nname=x\nstatus|is|TX\n", imported);
 
     // Windows line endings are fine; other files aren't filters.
     wxString exported = ReporterFilter::Export(set);
     exported.Replace("\n", "\r\n");
     result &= ReporterFilter::Import(exported, imported) && imported.conditions == set.conditions;
     result &= !ReporterFilter::Import("hello\nname=x\n", imported);
-    result &= !ReporterFilter::Import("FreeDV Reporter filter 1\nstatus|is|TX\n", imported);
+    result &= !ReporterFilter::Import("FreeDV Reporter Saved Filter 1\nstatus|is|TX\n", imported);
 
     // A condition that can't be read (from a later version, say) isn't
     // dropped: the filter isn't taken, and the condition is named.
     wxString unreadable;
-    result &= !ReporterFilter::Import("FreeDV Reporter filter 1\nname=x\nstatus|is|TX\nantenna|is|yagi\n",
+    result &= !ReporterFilter::Import("FreeDV Reporter Saved Filter 1\nname=x\nstatus|is|TX\nantenna|is|yagi\n",
                                       imported, &unreadable);
     result &= unreadable == "antenna|is|yagi";
-    result &= !ReporterFilter::Import("FreeDV Reporter filter 1\nname=x\ndistance|contains|1\n", imported);
+    result &= !ReporterFilter::Import("FreeDV Reporter Saved Filter 1\nname=x\ndistance|contains|1\n", imported);
 
     // One with no conditions is a filter (it isn't saved as one, though).
     unreadable.Clear();
-    result &= ReporterFilter::Import("FreeDV Reporter filter 1\nname=x\n  \n", imported, &unreadable);
+    result &= ReporterFilter::Import("FreeDV Reporter Saved Filter 1\nname=x\n  \n", imported, &unreadable);
     result &= imported.conditions.empty() && unreadable.IsEmpty();
     return result;
 }
 
-bool startsWithUsefulSets()
+bool hasUsableExamples()
 {
-    auto metric = ReporterFilter::StarterSets(true);
-    auto imperial = ReporterFilter::StarterSets(false);
+    auto metric = ReporterFilter::Examples(true);
+    auto imperial = ReporterFilter::Examples(false);
     bool result = metric.size() == 3 && imperial.size() == 3;
-    result &= metric[2].name == "Within 1000 km" && metric[2].conditions[0].value == "1000";
-    result &= imperial[2].name == "Within 600 miles" &&
-              ReporterFilter::ToDisplayValue(Field::DISTANCE, imperial[2].conditions[0].value, false, true) == "600";
-    for (auto& set : metric)
+    result &= metric[1].name == "Near" && metric[1].conditions[0].value == "1000";
+    result &= imperial[1].name == "Near" &&
+              ReporterFilter::ToDisplayValue(Field::DISTANCE, imperial[1].conditions[0].value, false, true) == "600";
+    for (auto& filter : metric)
     {
-        for (auto& condition : set.conditions) result &= ReporterFilter::IsUsable(condition);
+        result &= filter.example && !filter.description.IsEmpty();
+        for (auto& condition : filter.conditions) result &= ReporterFilter::IsUsable(condition);
     }
     return result;
 }
@@ -289,10 +285,9 @@ int main()
     executeTestCase("everyConditionMustMatch", everyConditionMustMatch);
     executeTestCase("offersWhatSuitsEachColumn", offersWhatSuitsEachColumn);
     executeTestCase("convertsUnitsBothWays", convertsUnitsBothWays);
-    executeTestCase("readsFiltersFromEarlierVersions", readsFiltersFromEarlierVersions);
-    executeTestCase("savesAndReadsBack", savesAndReadsBack);
+    executeTestCase("comparesIdleTime", comparesIdleTime);
     executeTestCase("exportsAndImportsNamedSets", exportsAndImportsNamedSets);
-    executeTestCase("startsWithUsefulSets", startsWithUsefulSets);
+    executeTestCase("hasUsableExamples", hasUsableExamples);
 
     return testResult();
 }
