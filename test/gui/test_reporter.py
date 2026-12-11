@@ -214,6 +214,11 @@ def column_titles(app, shown_only=True):
             if column["id"] <= LAST_UPDATE and (column["shown"] or not shown_only)]
 
 
+def filtered_columns(app):
+    """The titles of the columns marked as in the Quick Filter."""
+    return [column["title"] for column in app.columns(LIST) if column["id"] <= LAST_UPDATE and column.get("icon")]
+
+
 def check_filter_button(app, text, on, enabled=True):
     """The footer's button: on or off for the Saved Filter, and a + if there's
     a Quick Filter."""
@@ -528,7 +533,7 @@ def test_column_filters():
                 # Filtering by callsign leaves only the matching ones.
                 set_filter(app, CALLSIGN, "Is", "K1ABC")
                 wait_for_callsigns(app, ["K1ABC"])
-                check("Callsign *" in column_titles(app), "The filtered column isn't marked: %r" % column_titles(app))
+                check("Callsign" in filtered_columns(app), "The filtered column isn't marked: %r" % filtered_columns(app))
                 items = app.column_context_menu(LIST, CALLSIGN)
                 check_equal(checked(CALLSIGN), ["Is"], "Filters in use")
                 check_equal(items[-1]["enabled"], True, "Remove this column enabled")
@@ -572,8 +577,8 @@ def test_column_filters():
                 wait_for_callsigns(app, ["VK5DGR", "K1ABC"])
                 set_filter(app, CALLSIGN, "Is not", "VK5DGR")
                 wait_for_callsigns(app, ["K1ABC"])
-                check("km *" in column_titles(app) and "Callsign *" in column_titles(app),
-                      "The filtered columns aren't both marked: %r" % column_titles(app))
+                check(sorted(filtered_columns(app)) == ["Callsign", "km"],
+                      "The filtered columns aren't both marked: %r" % filtered_columns(app))
                 check("Quick Filter: Callsign, Distance (" in app.get("reporter.btnFilter")["tooltip"],
                       "Filter button's tooltip: %r" % app.get("reporter.btnFilter")["tooltip"])
 
@@ -604,8 +609,8 @@ def test_column_filters():
                 wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
                 app.column_context_menu(LIST, CALLSIGN, choose=REMOVE_COLUMN)
                 wait_for_callsigns(app, everyone)
-                check("km *" not in column_titles(app) and "Callsign *" not in column_titles(app),
-                      "Columns are still marked as filtered: %r" % column_titles(app))
+                check(filtered_columns(app) == [],
+                      "Columns are still marked as filtered: %r" % filtered_columns(app))
                 check_filter_button(app, "Filter", on=False, enabled=False)
 
                 # Or the whole of it from the menu.
@@ -614,8 +619,8 @@ def test_column_filters():
                 wait_for_callsigns(app, ["K1ABC"])
                 app.menu("Filter/Clear Quick Filter", window="reporter")
                 wait_for_callsigns(app, everyone)
-                check("km *" not in column_titles(app) and "Callsign *" not in column_titles(app),
-                      "Columns are still marked as filtered: %r" % column_titles(app))
+                check(filtered_columns(app) == [],
+                      "Columns are still marked as filtered: %r" % filtered_columns(app))
                 check_filter_button(app, "Filter", on=False, enabled=False)
 
                 # The filter survives closing and reopening the window.
@@ -641,7 +646,7 @@ def test_column_filters():
                 app.menu("Show/User Message", window="reporter")
                 set_filter(app, CALLSIGN, "Is not", "W6XYZ")
                 wait_for_callsigns(app, ["VK5DGR", "K1ABC"])
-                check("Callsign *" in column_titles(app), "The filtered column isn't marked: %r" % column_titles(app))
+                check("Callsign" in filtered_columns(app), "The filtered column isn't marked: %r" % filtered_columns(app))
                 check("Msg" not in column_titles(app), "The hidden column is still shown")
                 app.column_context_menu(LIST, CALLSIGN, choose=REMOVE_COLUMN)
                 wait_for_callsigns(app, everyone)
@@ -685,7 +690,7 @@ def test_column_filters():
             with freedvtest.start(config=config) as app:
                 open_reporter(app)
                 wait_for_callsigns(app, everyone)
-                check("km *" not in column_titles(app), "A column is marked as filtered: %r" % column_titles(app))
+                check(filtered_columns(app) == [], "A column is marked as filtered: %r" % filtered_columns(app))
                 check_filter_button(app, "Filter", on=False, enabled=False)
                 quit_and_check_log(app)
     finally:

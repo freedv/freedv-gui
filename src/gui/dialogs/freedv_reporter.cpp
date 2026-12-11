@@ -47,6 +47,7 @@
 
 #if defined(WIN32)
 #include <wx/headerctrl.h>
+#include <wx/graphics.h>
 #endif // defined(WIN32)
 
 #include "freedv_reporter.h"
@@ -2256,24 +2257,59 @@ void FreeDVReporterDialog::OnRestoreExampleFilters(wxCommandEvent&)
     rebuildFilterMenu_();
 }
 
+namespace
+{
+
+// A funnel, in the Filter button's amber, for the headings of the columns in
+// the Quick Filter. It's drawn rather than loaded so that it's sharp at any
+// scale; the dark outline keeps it clear on a light background.
+wxBitmap drawFilterIcon(int size)
+{
+    wxImage image(size, size);
+    image.InitAlpha();
+    memset(image.GetAlpha(), 0, size * size);
+
+    std::unique_ptr<wxGraphicsContext> gc(wxGraphicsContext::Create(image));
+    if (gc)
+    {
+        gc->SetAntialiasMode(wxANTIALIAS_DEFAULT);
+        double s = size;
+        wxGraphicsPath funnel = gc->CreatePath();
+        funnel.MoveToPoint(0.08 * s, 0.12 * s);
+        funnel.AddLineToPoint(0.92 * s, 0.12 * s);
+        funnel.AddLineToPoint(0.60 * s, 0.52 * s);
+        funnel.AddLineToPoint(0.60 * s, 0.88 * s);
+        funnel.AddLineToPoint(0.40 * s, 0.98 * s);
+        funnel.AddLineToPoint(0.40 * s, 0.52 * s);
+        funnel.CloseSubpath();
+        gc->SetBrush(wxBrush(wxColour(255, 191, 0)));
+        gc->SetPen(wxPen(wxColour(122, 90, 0), std::max(1.0, s / 14.0)));
+        gc->DrawPath(funnel);
+    }
+    gc.reset(); // (the image is only written to when it's done with)
+    return wxBitmap(image);
+}
+
+wxBitmapBundle filterIcon()
+{
+    // The size of the heading's text, at 1x and 2x.
+    static wxBitmapBundle icon = wxBitmapBundle::FromBitmaps(drawFilterIcon(14), drawFilterIcon(28));
+    return icon;
+}
+
+} // namespace
+
 void FreeDVReporterDialog::updateColumnFilterIndicators_()
 {
     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
     if (!model) return;
 
-    for (int col = 0; col < NUM_COLS; col++)
+    for (unsigned int index = 0; index < m_listSpots->GetColumnCount(); index++)
     {
-        wxDataViewColumn* colObj = nullptr;
-        for (unsigned int index = 0; index < m_listSpots->GetColumnCount(); index++)
-        {
-            auto c = m_listSpots->GetColumn(index);
-            if (c && (int)c->GetModelColumn() == col)
-            {
-                colObj = c;
-                break;
-            }
-        }
-        if (!colObj) continue;
+        auto column = m_listSpots->GetColumn(index);
+        if (column == nullptr) continue;
+        int col = (int)column->GetModelColumn();
+        if (col >= NUM_COLS) continue;
 
         bool hasFilter = false;
         for (auto& condition : model->getQuickFilterConditions())
@@ -2281,17 +2317,11 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
             hasFilter |= (int)condition.field == col;
         }
 
-        wxString title = colObj->GetTitle();
-        // Strip any existing filter indicator
-        if (title.EndsWith(" *"))
+        // (Set only when it changes: on GTK, setting it redraws the heading.)
+        if (hasFilter != column->GetBitmapBundle().IsOk())
         {
-            title = title.Left(title.Length() - 2);
+            column->SetBitmap(hasFilter ? filterIcon() : wxBitmapBundle());
         }
-        if (hasFilter)
-        {
-            title += " *";
-        }
-        colObj->SetTitle(title);
     }
 }
 

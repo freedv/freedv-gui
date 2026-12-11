@@ -632,6 +632,9 @@ static void DescribeDataView_(yyjson_mut_doc* doc, yyjson_mut_val* obj, wxDataVi
         yyjson_mut_obj_add_int(doc, columnObj, "id", column->GetModelColumn());
         yyjson_mut_obj_add_int(doc, columnObj, "position", dataView->GetColumnPosition(column));
         yyjson_mut_obj_add_bool(doc, columnObj, "shown", !column->IsHidden());
+#if wxCHECK_VERSION(3,1,6)
+        yyjson_mut_obj_add_bool(doc, columnObj, "icon", column->GetBitmapBundle().IsOk());
+#endif // wxCHECK_VERSION(3,1,6)
         yyjson_mut_obj_add_str(
             doc, columnObj, "sort",
             !column->IsSortKey() ? "none" : (column->IsSortOrderAscending() ? "ascending" : "descending"));
