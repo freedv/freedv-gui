@@ -85,12 +85,22 @@ FreeDVInterface::FreeDVInterface() :
     radeTextPtr_(nullptr),
     reliableTextFifo_(RELIABLE_TEXT_FIFO_SIZE + 1)
 {
-    // empty
+    // One block to begin with, so the getters have something valid to name
+    // before the first session; start() replaces them if it needs more.
+    modemStatsList_ = new MODEM_STATS[1]();
+    assert(modemStatsList_ != nullptr);
+    modem_stats_open(&modemStatsList_[0]);
+    modemStatsListSize_ = 1;
 }
 
 FreeDVInterface::~FreeDVInterface()
 {
     if (isRunning()) stop();
+    for (int index = 0; index < modemStatsListSize_; index++)
+    {
+        modem_stats_close(&modemStatsList_[index]);
+    }
+    delete[] modemStatsList_;
 }
 
 
@@ -144,14 +154,28 @@ float FreeDVInterface::GetMinimumSNR_(int mode)
 
 void FreeDVInterface::start(int txMode, int, bool singleRxThread, bool usingReliableText, bool verbose)
 {
+    // A callsign can be handed over on another thread while this one is
+    // turning the modem off (or on).
+    std::lock_guard<std::mutex> lock(modemLifetimeMutex_);
+
     sync_.store(0, std::memory_order_release);
     rxFreqOffset_.store(0.0f, std::memory_order_release);
     singleRxThread_ = enabledModes_.size() > 1 ? singleRxThread : true;
 
-    modemStatsList_ = new MODEM_STATS[enabledModes_.size()];
-    for (int index = 0; index < (int)enabledModes_.size(); index++)
+    if (!enabledModes_.empty() && modemStatsListSize_ != (int)enabledModes_.size())
     {
-        modem_stats_open(&modemStatsList_[index]);
+        for (int index = 0; index < modemStatsListSize_; index++)
+        {
+            modem_stats_close(&modemStatsList_[index]);
+        }
+        delete[] modemStatsList_;
+        modemStatsList_ = new MODEM_STATS[enabledModes_.size()]();
+        assert(modemStatsList_ != nullptr);
+        for (int index = 0; index < (int)enabledModes_.size(); index++)
+        {
+            modem_stats_open(&modemStatsList_[index]);
+        }
+        modemStatsListSize_ = (int)enabledModes_.size();
     }
     
     float minimumSnr = 999.0f;
@@ -283,6 +307,8 @@ void FreeDVInterface::start(int txMode, int, bool singleRxThread, bool usingReli
 
 void FreeDVInterface::stop()
 {
+    std::lock_guard<std::mutex> lock(modemLifetimeMutex_);
+
     snrAdjust_.clear();
     squelchVals_.clear();
     snrVals_.clear();
@@ -292,13 +318,6 @@ void FreeDVInterface::stop()
         delete fnState;
     }
     textFnObjs_.clear();
-    
-    for (int index = 0; index < (int)enabledModes_.size(); index++)
-    {
-        modem_stats_close(&modemStatsList_[index]);
-    }
-    delete[] modemStatsList_;
-    modemStatsList_ = nullptr;
     
     for (auto& reliableTextObj : reliableText_)
     {
@@ -326,7 +345,6 @@ void FreeDVInterface::stop()
         
     enabledModes_.clear();
     
-    modemStatsList_ = nullptr;
     currentTxMode_.store(nullptr, std::memory_order_release);
     currentRxMode_.store(nullptr, std::memory_order_release);
     modemStatsIndex_.store(0, std::memory_order_relaxed);
@@ -585,7 +603,10 @@ int FreeDVInterface::getTxNumSpeechSamples() const
 {
     if (txMode_.load(std::memory_order_acquire) >= FREEDV_MODE_RADE)
     {
-        return rade_n_features_in_out(rade_) * LPCNET_FRAME_SIZE / NB_TOTAL_FEATURES;
+        // Asked from the UI while another thread may be ending the session,
+        // which releases rade_; there's no frame to size until it's back.
+        auto rade = rade_;
+        return rade == nullptr ? 0 : rade_n_features_in_out(rade) * LPCNET_FRAME_SIZE / NB_TOTAL_FEATURES;
     }
 
     auto txDv = currentTxMode_.load(std::memory_order_acquire);
@@ -597,10 +618,15 @@ int FreeDVInterface::getTxNNomModemSamples() const FREEDV_NONBLOCKING
 {
     if (txMode_.load(std::memory_order_acquire) >= FREEDV_MODE_RADE)
     {
+        // stop() releases rade_ while other threads still ask for the frame
+        // size; there's no session to size until it's back.
+        auto rade = rade_;
+        if (rade == nullptr) return 0;
+
         // Verified that rade_api.c from librade has no unbounded operations
         // as of 2025-10-03.
         FREEDV_BEGIN_VERIFIED_SAFE
-        return std::max(rade_n_tx_out(rade_), radeTxStep_ != nullptr ? radeTxStep_->eooLengthInSamples() : rade_n_tx_eoo_out(rade_));
+        return std::max(rade_n_tx_out(rade), radeTxStep_ != nullptr ? radeTxStep_->eooLengthInSamples() : rade_n_tx_eoo_out(rade));
         FREEDV_END_VERIFIED_SAFE
     }
 
@@ -649,7 +675,8 @@ int FreeDVInterface::getRxNumModemSamples() const
 {
     if (rxMode_.load(std::memory_order_acquire) >= FREEDV_MODE_RADE)
     {
-        return rade_nin_max(rade_);
+        auto rade = rade_;
+        return rade == nullptr ? 0 : rade_nin_max(rade);
     }
 
     int result = 0;
@@ -665,7 +692,8 @@ int FreeDVInterface::getRxNumSpeechSamples() const FREEDV_NONBLOCKING
 {
     if (rxMode_.load(std::memory_order_acquire) >= FREEDV_MODE_RADE)
     {
-        return rade_n_features_in_out(rade_) * LPCNET_FRAME_SIZE / NB_TOTAL_FEATURES;
+        auto rade = rade_;
+        return rade == nullptr ? 0 : rade_n_features_in_out(rade) * LPCNET_FRAME_SIZE / NB_TOTAL_FEATURES;
     }
 
     int result = 0;
@@ -709,6 +737,9 @@ void FreeDVInterface::setSquelch(bool enable, float level) FREEDV_NONBLOCKING
 
 void FreeDVInterface::resetReliableText()
 {
+    // stop() on another thread destroys the objects used here.
+    std::lock_guard<std::mutex> lock(modemLifetimeMutex_);
+
     for (auto& rt : reliableText_)
     {
         reliable_text_reset(rt);
@@ -747,6 +778,9 @@ const char* FreeDVInterface::getReliableText()
 
 void FreeDVInterface::setReliableText(const char* callsign)
 {
+    // stop() on another thread releases the handles used here.
+    std::lock_guard<std::mutex> lock(modemLifetimeMutex_);
+
     // Special case for RADE.
     if (rade_ != nullptr && radeTextPtr_ != nullptr)
     {
@@ -937,7 +971,12 @@ IPipelineStep* FreeDVInterface::createReceivePipeline(
 
 void FreeDVInterface::restartTxVocoder() FREEDV_NONBLOCKING
 { 
-    radeTxStep_->restartVocoder(); 
+    // The step belongs to the TX thread's pipeline, which takes it with it
+    // when the session ends; there's nothing left to restart then.
+    if (radeTxStep_ != nullptr)
+    {
+        radeTxStep_->restartVocoder(); 
+    }
 }
 
 int FreeDVInterface::preProcessRxFn_(ParallelStep* stepObj) FREEDV_NONBLOCKING

@@ -196,7 +196,12 @@ private:
     // More info on minimum SNRs is at https://github.com/drowe67/codec2/blob/master/README_freedv.md.
     std::deque<float> snrAdjust_; 
     
+    // One block per enabled RX mode. They belong to the interface rather than
+    // to a session: the UI reads and writes them from handlers that can land
+    // after another thread has stopped the modem, and the receive pipeline
+    // computes the spectrum through the FFT they hold.
     struct MODEM_STATS* modemStatsList_;
+    int modemStatsListSize_;
     std::atomic<int> modemStatsIndex_;
     
     std::atomic<struct freedv*> currentTxMode_;
@@ -206,6 +211,12 @@ private:
     std::deque<reliable_text_t> reliableText_;
     std::string receivedReliableText_;
     std::mutex reliableTextMutex_;
+
+    // Held while the modem handles (rade_ / radeTextPtr_ / reliableText_) are
+    // created or released, so a callsign handed over on one thread can't be
+    // used with handles another thread is freeing. The real-time getters aren't
+    // covered (they mustn't block); they check for handles already released.
+    std::mutex modemLifetimeMutex_;
    
     struct rade* rade_;
     FARGANState fargan_;
