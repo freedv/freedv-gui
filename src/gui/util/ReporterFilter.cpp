@@ -430,13 +430,13 @@ struct Range
     bool highIncluded = true;
     std::vector<double> excluded;
 
-    void atLeast(double number, bool included)
+    void raiseLow(double number, bool included)
     {
         if (number > low) { low = number; lowIncluded = included; }
         else if (number == low) lowIncluded &= included;
     }
 
-    void atMost(double number, bool included)
+    void lowerHigh(double number, bool included)
     {
         if (number < high) { high = number; highIncluded = included; }
         else if (number == high) highIncluded &= included;
@@ -460,20 +460,20 @@ bool numbersCanMatch(const ReporterFilter::Conditions& conditions)
         parseFixed(condition.value, number);
         switch (condition.op)
         {
-            case ReporterFilter::Op::AT_LEAST: range.atLeast(number, true); break;
-            case ReporterFilter::Op::MORE_THAN: range.atLeast(number, false); break;
-            case ReporterFilter::Op::AT_MOST: range.atMost(number, true); break;
-            case ReporterFilter::Op::LESS_THAN: range.atMost(number, false); break;
+            case ReporterFilter::Op::AT_LEAST: range.raiseLow(number, true); break;
+            case ReporterFilter::Op::MORE_THAN: range.raiseLow(number, false); break;
+            case ReporterFilter::Op::AT_MOST: range.lowerHigh(number, true); break;
+            case ReporterFilter::Op::LESS_THAN: range.lowerHigh(number, false); break;
             case ReporterFilter::Op::EQUAL:
-                range.atLeast(number, true);
-                range.atMost(number, true);
+                range.raiseLow(number, true);
+                range.lowerHigh(number, true);
                 break;
             case ReporterFilter::Op::NOT_EQUAL: range.excluded.push_back(number); break;
 
             // Within the last N minutes, or more than N minutes ago (which
             // never is).
-            case ReporterFilter::Op::WITHIN_MINUTES: range.atMost(number, true); break;
-            case ReporterFilter::Op::MORE_THAN_MINUTES_AGO: range.atLeast(number, false); break;
+            case ReporterFilter::Op::WITHIN_MINUTES: range.lowerHigh(number, true); break;
+            case ReporterFilter::Op::MORE_THAN_MINUTES_AGO: range.raiseLow(number, false); break;
             default: break;
         }
     }
