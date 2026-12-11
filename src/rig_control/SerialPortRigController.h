@@ -59,7 +59,7 @@ public:
     virtual void connect() override;
     virtual void disconnect() override;
     virtual bool isConnected() override;
-    virtual void stopReporting() override;
+    void stopReporting();
 
 protected:
     SerialPortRigController(std::string serialPort);

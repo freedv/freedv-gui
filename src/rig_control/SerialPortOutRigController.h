@@ -33,7 +33,7 @@ public:
     virtual ~SerialPortOutRigController();
 
     virtual void ptt(bool state) override;
-    virtual void stopReporting() override;
+    void stopReporting();
     
     virtual int getRigResponseTimeMicroseconds() override;
 
