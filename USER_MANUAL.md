@@ -319,10 +319,11 @@ By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 
 * The Predefined Frequencies list in Settings->Edit Settings->Rig Control shows and accepts center frequencies.
 * The waterfall and spectrum plots are labeled relative to the center of the signal (0 at the center, 1.5kHz above the dial).
 * The frequency column in the Tools->FreeDV Reporter window is titled "Ctr MHz" (or "Ctr kHz") and shows each station's
-  center frequency, without the sideband. Column filters on it take center frequencies.
+  center frequency. Column filters on it take center frequencies.
 
-With either setting, hovering over a station's frequency in the FreeDV Reporter window shows its dial frequency and the
-sideband it reports, e.g. "14.2360MHz USB dial", even when the FreeDV Reporter window isn't the active one.
+Hovering over a station's frequency in the FreeDV Reporter window shows the sideband it reports (e.g. "USB"), and with
+"Center" selected its dial frequency too (e.g. "14.2360MHz USB dial"), even when the FreeDV Reporter window isn't the
+active one.
 
 Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
 the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
@@ -463,8 +464,9 @@ frequency is changed in the application, the radio will also change its frequenc
 the Tools->FreeDV Reporter window will also cause this frequency to change to match the other user.
 
 With Hamlib or OmniRig enabled (and "Manual Frequency Reporting" turned off), FreeDV also reports which sideband 
-(USB or LSB) the radio is on. Other stations' sidebands, where their versions of FreeDV report them, are shown after
-their frequencies in the Tools->FreeDV Reporter window (e.g. "14.2360 USB") and on the FreeDV Reporter website.
+(USB or LSB) the radio is on. Other stations' sidebands, where their versions of FreeDV report them, are shown when
+hovering over their frequencies in the Tools->FreeDV Reporter window (e.g. "USB") and on the FreeDV
+Reporter website.
 Double-clicking a station that reports its sideband, or accepting its QSY request, also puts the radio on that 
 sideband (in the radio's data mode, e.g. LSB-D, unless "Use USB instead of DIGU" is checked in Settings) for as long as
 FreeDV stays on that frequency, even if that isn't the sideband usually used on that band (e.g. LSB on 20 meters). A QSY
@@ -951,6 +953,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
     * Settings: optionally show frequencies as the center of the signal (dial + 1.5kHz) instead of the radio's dial frequency. (PR #1675) - thanks @barjac!
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
+    * FreeDV Reporter: show stations' sidebands in the tooltip over their frequencies rather than after them. (PR #1685) - thanks @barjac!
     * Spectrum and Waterfall: show ">>>" or "<<<" beside the tuning line when a received RADE signal is too far off the frequency FreeDV is tuned to. (PR #1664)
     * Reporting: take callsigns of up to 32 characters, including prefixes and suffixes, which RADEV2 carries. (Longer callsigns take longer to appear to other stations.) (PR #1664)
 2. Bugfixes:

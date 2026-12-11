@@ -1154,9 +1154,7 @@ def test_row_actions():
             app.activate_row(LIST, (CALLSIGN, "K1ABC"))
             app.wait_until(lambda: app.get("main.cboReportFrequency")["value"] == "7.1770", timeout=15,
                            description="FreeDV's radio to be tuned to K1ABC's frequency")
-            # (Followed by the radio's sideband, with a server that passes
-            # that on.)
-            wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, lambda text: text.split(" ")[0] == "7.1770", timeout=45)
+            wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "7.1770", timeout=45)
             check_equal([row[CALLSIGN] for row in app.rows(LIST) if row["selected"]], [],
                         "Selected station after double-clicking")
             app.activate_row(LIST, (CALLSIGN, "VK5DGR"))
@@ -2885,8 +2883,9 @@ def test_centre_frequency_column():
     frequencies as: Center"), the Frequency column shows each station's
     centre, dial + 1.5kHz, with no sideband, titled "Ctr MHz"; filters take
     centre frequencies and sorting is unchanged. With Dial it's as before.
-    Either way, hovering over a station's frequency shows its dial frequency
-    as a tooltip, even while the FreeDV Reporter window isn't the active one."""
+    Hovering over a station's frequency shows a tooltip, even while the
+    FreeDV Reporter window isn't the active one: with Center, its dial
+    frequency and sideband; with Dial, just the sideband."""
     def frequency_title(app):
         return [column for column in app.columns(LIST) if column["id"] == FREQUENCY][0]["title"].strip()
 
@@ -2956,7 +2955,13 @@ def test_centre_frequency_column():
             wait_for_cell(app, "K1ABC", FREQUENCY, "18.1195")
             quit_and_check_log(app)
 
-        # With Dial, the column is as it always was.
+        # With Dial, the column is as it always was. The tip over a frequency
+        # is just the sideband, where the server passes it on.
+        try:
+            require_sidebands(server.viewer(), "K1ABC")
+            dial_tip = "USB"
+        except freedvtest.audio.Unavailable:
+            dial_tip = None
         with freedvtest.start(settings=reporter_settings(server.hostname,
                                                          **{"/Reporting/FrequencyAsCentre": False})) as app:
             open_reporter(app)
@@ -2965,12 +2970,12 @@ def test_centre_frequency_column():
             check_equal(frequency_title(app), "MHz", "Frequency column title")
             wait_for_cell(app, "K1ABC", FREQUENCY, lambda text: text.startswith("18.1180"))
 
-            # The dial frequency tip is there too.
+            # The sideband tip.
             app.activate("reporter")
             app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
             if sys.platform.startswith("linux"):
-                app.wait_until(lambda: list_tooltip() in ("18.1180MHz USB dial", "18.1180MHz dial"), 5,
-                               "K1ABC's dial frequency as the list's tooltip")
+                app.wait_until(lambda: list_tooltip() == dial_tip, 5,
+                               "K1ABC's sideband as the list's tooltip")
             app.hover_row(LIST, (CALLSIGN, "K1ABC"), CALLSIGN)
             if sys.platform.startswith("linux"):
                 app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
@@ -2979,8 +2984,8 @@ def test_centre_frequency_column():
             app.activate("main")
             app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
             if sys.platform.startswith("linux"):
-                app.wait_until(lambda: list_tooltip() in ("18.1180MHz USB dial", "18.1180MHz dial"), 5,
-                               "K1ABC's dial frequency as the list's tooltip with the main window active")
+                app.wait_until(lambda: list_tooltip() == dial_tip, 5,
+                               "K1ABC's sideband as the list's tooltip with the main window active")
             quit_and_check_log(app)
 
 def require_sidebands(viewer, callsign):
@@ -3013,8 +3018,17 @@ def radio_settings(server, radio):
 
 def test_sideband():
     """The sideband each station's radio is on (USB or LSB), where it says:
-    shown after its frequency, and FreeDV's own reported from its radio's
-    mode, following the radio."""
+    shown in the tooltip over its frequency (not in the cell, which is just
+    the frequency), and FreeDV's own reported from its radio's mode,
+    following the radio."""
+    def frequency_tip(app, callsign, expected, description):
+        """Hovers over a station's frequency until its tooltip is as
+        expected. (Linux only: elsewhere the tooltip is on a window that
+        isn't checked.)"""
+        app.hover_row(LIST, (CALLSIGN, callsign), FREQUENCY)
+        if sys.platform.startswith("linux"):
+            app.wait_until(lambda: app.get(LIST).get("tooltip") == expected, 30, description)
+
     with ReporterServer() as server:
         probe = server.station("K1ABC", "FN42")
         probe.set_frequency(14236000, "USB")
@@ -3030,18 +3044,26 @@ def test_sideband():
             with audio_devices(), freedvtest.start(settings=radio_settings(server, radio)) as app:
                 open_reporter(app)
 
-                # Shown after the frequency, where the station says.
-                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360 USB")
-                wait_for_cell(app, "VK5DGR", FREQUENCY, "7.1770 LSB")
-                wait_for_cell(app, "W6XYZ", FREQUENCY, "28.3300")
-
-                # A new sideband on the same frequency, then not saying.
-                probe.set_frequency(14236000, "LSB")
-                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360 LSB")
-                probe.set_frequency(14236000, "")
+                # Just the frequency in the cell; the sideband, where the
+                # station says, in the tooltip over it.
                 wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
+                wait_for_cell(app, "VK5DGR", FREQUENCY, "7.1770")
+                wait_for_cell(app, "W6XYZ", FREQUENCY, "28.3300")
+                app.activate("reporter")
+                frequency_tip(app, "K1ABC", "USB", "K1ABC's tooltip with USB")
+                frequency_tip(app, "VK5DGR", "LSB", "VK5DGR's tooltip with LSB")
+                frequency_tip(app, "W6XYZ", None, "W6XYZ's tooltip with no sideband")
+
+                # A new sideband on the same frequency, then not saying (with
+                # the pointer staying over it).
+                frequency_tip(app, "K1ABC", "USB", "K1ABC's tooltip with USB")
+                probe.set_frequency(14236000, "LSB")
+                frequency_tip(app, "K1ABC", "LSB", "K1ABC's tooltip after it changed to LSB")
+                probe.set_frequency(14236000, "")
+                frequency_tip(app, "K1ABC", None, "K1ABC's tooltip after it stopped saying")
                 probe.set_frequency(14236000, "USB")
-                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360 USB")
+                frequency_tip(app, "K1ABC", "USB", "K1ABC's tooltip after it changed to USB")
+                wait_for_cell(app, "K1ABC", FREQUENCY, "14.2360")
 
                 # Still sorted by the frequency itself.
                 app.click_column(LIST, FREQUENCY)
@@ -3056,13 +3078,15 @@ def test_sideband():
                                description="FreeDV to connect to the radio")
                 viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
                                       where=lambda data: data.get("sideband") == "USB", timeout=20)
-                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360 USB", timeout=30)
+                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360", timeout=30)
+                app.activate("reporter")
+                frequency_tip(app, CALLSIGN_OF_FREEDV, "USB", "FreeDV's own tooltip with USB")
 
                 # Following the radio: on LSB, then a mode that has neither.
                 radio.command("M LSB 2400")
                 viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
                                       where=lambda data: data.get("sideband") == "LSB", timeout=20)
-                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360 LSB", timeout=30)
+                frequency_tip(app, CALLSIGN_OF_FREEDV, "LSB", "FreeDV's own tooltip with LSB")
                 # (Each sent with the frequency it's on.)
                 frequencies = [data["freq"] for data in viewer.events("freq_change", CALLSIGN_OF_FREEDV)
                                if data.get("sideband") in ("USB", "LSB")]
@@ -3071,7 +3095,8 @@ def test_sideband():
                 radio.command("M AM 6000")
                 viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV,
                                       where=lambda data: data.get("sideband") == "", timeout=20)
-                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360", timeout=30)
+                frequency_tip(app, CALLSIGN_OF_FREEDV, None, "FreeDV's own tooltip with no sideband")
+                wait_for_cell(app, CALLSIGN_OF_FREEDV, FREQUENCY, "14.2360")
 
                 stop_modem(app)
                 quit_and_check_log(app, with_hamlib=True)

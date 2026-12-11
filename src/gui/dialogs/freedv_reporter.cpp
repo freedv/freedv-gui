@@ -120,10 +120,11 @@ static wxString frequencyColumnTitle_()
 }
 
 // A station's frequency as the Frequency column shows it, in the units chosen
-// in Settings, followed by the sideband it's on if it's said ("14.2360 USB").
-// With centre frequencies, no sideband follows (the centre's only for USB).
-// (The column's sorted and filtered by the frequency itself, not this.)
-static wxString frequencyDisplayString_(uint64_t dialHz, IReporter::Sideband sideband)
+// in Settings. The sideband it reports isn't shown here but in the cell's
+// tooltip (see getDialFrequencyTip()), so that USB, the sideband RADE uses,
+// isn't presented as one choice of two. (The column's sorted and filtered by
+// the frequency itself, not this.)
+static wxString frequencyDisplayString_(uint64_t dialHz)
 {
     uint64_t frequencyHz = displayedFrequencyHz_(dialHz);
     wxString frequencyString;
@@ -134,18 +135,6 @@ static wxString frequencyDisplayString_(uint64_t dialHz, IReporter::Sideband sid
     else
     {
         frequencyString = wxNumberFormatter::ToString(frequencyHz / 1000.0 / 1000.0, 4);
-    }
-
-    switch (showingCentreFrequency_() ? IReporter::Sideband::UNKNOWN : sideband)
-    {
-        case IReporter::Sideband::USB:
-            frequencyString += wxT(" USB");
-            break;
-        case IReporter::Sideband::LSB:
-            frequencyString += wxT(" LSB");
-            break;
-        default:
-            break;
     }
     return frequencyString;
 }
@@ -1813,12 +1802,16 @@ wxWindow* FreeDVReporterDialog::listToolTipWindow_()
 #endif // defined(wxHAS_GENERIC_DATAVIEWCTRL)
 }
 
+void FreeDVReporterDialog::refreshFrequencyTip_(wxDataViewItem const& item)
+{
+    if (item.IsOk() && item == freqTipItem_)
+    {
+        setFrequencyTip_(item);
+    }
+}
+
 void FreeDVReporterDialog::setFrequencyTip_(wxDataViewItem const& item)
 {
-    if (item == freqTipItem_)
-    {
-        return;
-    }
     freqTipItem_ = item;
 
     wxString text;
@@ -1828,6 +1821,15 @@ void FreeDVReporterDialog::setFrequencyTip_(wxDataViewItem const& item)
         wxDataViewItem tipItem = item;
         text = model->getDialFrequencyTip(tipItem);
     }
+
+    // By the text rather than the row, so that a station changing frequency
+    // or sideband under the pointer updates it.
+    if (text == freqTipText_)
+    {
+        return;
+    }
+    freqTipText_ = text;
+
     if (text != wxT(""))
     {
         listToolTipWindow_()->SetToolTip(text);
@@ -1849,7 +1851,7 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
     wxDataViewColumn* col = nullptr;
     m_listSpots->HitTest(wxPoint(mouseX, mouseY), item, col);
 
-    // The dial frequency tip is an ordinary tooltip, so it's set even while
+    // The Frequency cell's tip is an ordinary tooltip, so it's set even while
     // this window isn't active: hovering over the list from the main window
     // still shows it.
     if (item.IsOk() && col != nullptr && col->GetModelColumn() == FREQUENCY_COL)
@@ -1910,6 +1912,21 @@ wxString FreeDVReporterDialog::FreeDVReporterDataModel::getDialFrequencyTip(wxDa
     if (data->frequency == 0)
     {
         return wxT("");
+    }
+
+    // With dial frequencies, the cell already shows the dial: just the
+    // sideband, where the station reports one.
+    if (!showingCentreFrequency_())
+    {
+        switch (data->sideband)
+        {
+            case IReporter::Sideband::USB:
+                return wxT("USB");
+            case IReporter::Sideband::LSB:
+                return wxT("LSB");
+            default:
+                return wxT("");
+        }
     }
 
     bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
@@ -3492,7 +3509,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::refreshAllRows()
     	}
 
         bool updated = false;
-        wxString frequencyString = frequencyDisplayString_(kvp.second->frequency, kvp.second->sideband);
+        wxString frequencyString = frequencyDisplayString_(kvp.second->frequency);
         
         updated |= kvp.second->freqString != frequencyString;
         kvp.second->freqString = frequencyString;
@@ -3852,6 +3869,11 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onUserDisconnectFn_(std::str
                     parent_->CallAfter([this]() { parent_->DeselectItem(); });
                 }
             }
+            if (parent_->freqTipItem_ == wxDataViewItem(item))
+            {
+                // Its row's no longer under the pointer.
+                parent_->setFrequencyTip_(wxDataViewItem());
+            }
             item->isPendingDelete = true;
             item->deleteTime = wxDateTime::Now();
         }
@@ -3883,7 +3905,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
                 return;
             }
 
-            wxString frequencyString = frequencyDisplayString_(frequencyHz, iter->second->sideband);
+            wxString frequencyString = frequencyDisplayString_(frequencyHz);
             auto lastUpdateTime = makeValidTime_(lastUpdate, iter->second->lastUpdateDate);
 
             auto sortingColumn = parent_->m_listSpots->GetSortingColumn();
@@ -3903,6 +3925,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
                 iter->second->isPendingUpdate = isDataChanged;
                 sortOnNextTimerInterval |= isChanged;
             }
+            parent_->refreshFrequencyTip_(wxDataViewItem(iter->second));
         }
     };
 
@@ -3925,18 +3948,10 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onSidebandChangeFn_(std::str
             return;
         }
 
-        // (Always comes after the frequency it's on; the server sends the
-        // two together.)
+        // Only kept for the Frequency cell's tooltip (and for following the
+        // station's sideband on double-click): the row itself doesn't change.
         iter->second->sideband = handler.sideband;
-        if (iter->second->frequency > 0)
-        {
-            iter->second->freqString = frequencyDisplayString_(iter->second->frequency, handler.sideband);
-        }
-
-        if (iter->second->isVisible)
-        {
-            iter->second->isPendingUpdate = true;
-        }
+        parent_->refreshFrequencyTip_(wxDataViewItem(iter->second));
     };
 
     fnQueue_.push_back(std::move(handler));
