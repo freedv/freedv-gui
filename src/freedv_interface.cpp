@@ -129,6 +129,15 @@ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
 
     sync_.store(0, std::memory_order_release);
 
+    // The statistics block is opened once, in the constructor, so clear what
+    // the last session left: not every mode writes every field (1600 never
+    // sets sync_metric), and the Stats box would otherwise show the previous
+    // mode's value all session. The FFT stays open; the receive pipeline
+    // isn't running yet.
+    auto fftCfg = modemStatsList_[0].fft_cfg;
+    memset(&modemStatsList_[0], 0, sizeof(MODEM_STATS));
+    modemStatsList_[0].fft_cfg = fftCfg;
+
     // Suppress const string warning.
     // TBD - modelFile may be used by RADE in the future!
     char modelFile[1];

@@ -550,11 +550,15 @@ bool rxStatsOutliveTheModem()
     result &= checkTrue("RX spectrum's FFT closed by stopping",
         dv.getCurrentRxModemStats()->fft_cfg != nullptr);
 
-    dv.getCurrentRxModemStats()->snr_est = 0;
+    // Written after the stop, as the UI can.
+    dv.getCurrentRxModemStats()->snr_est = 5.0f;
+    dv.getCurrentRxModemStats()->sync_metric = 0.75f;
 
     dv.start(100, false);
-    result &= check("RX statistics not reopened for the new session",
+    result &= check("RX SNR carried into the new session",
         dv.getCurrentRxModemStats()->snr_est, 0.0f);
+    result &= check("RX sync metric carried into the new session",
+        dv.getCurrentRxModemStats()->sync_metric, 0.0f);
     dv.stop();
     return result;
 }
