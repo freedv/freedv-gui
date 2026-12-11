@@ -135,8 +135,9 @@ HamlibRigController::~HamlibRigController()
 {
     destroying_ = true;
 
-    // The application has let go of this controller, so nothing it does from
-    // here on -- here or in teardown already queued ahead of us -- is for it.
+    // The application has let go of this controller, so the disconnection
+    // made below isn't for it. (Teardown it queued before letting go runs
+    // first and still reports; its handlers guard against outliving it.)
     stopReporting();
 
     // Disconnect in a synchronous fashion before killing our thread.

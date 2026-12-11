@@ -30,6 +30,7 @@
 #include <memory>
 #include <mutex>
 #include <functional>
+#include "rig_control/CallbackGate.h"
 #include <wx/propgrid/property.h>
 #include <wx/propgrid/props.h>
 
@@ -355,6 +356,11 @@ class OptionsDlg : public wxDialog
          std::shared_ptr<bool> m_testPttFinished;
          std::thread m_testPttThread;
          void endTestPtt_();
+
+         // What a Test PTT's handlers, and the thread that finally lets go of
+         // its controller, do to this dialog goes through here, and it's
+         // closed when the dialog goes away: the controller can outlive it.
+         std::shared_ptr<CallbackGate> m_testPttGate = std::make_shared<CallbackGate>();
 
          // Internal (config) device names for each row of the audio device lists.
          // The lists themselves show the user-friendly names.

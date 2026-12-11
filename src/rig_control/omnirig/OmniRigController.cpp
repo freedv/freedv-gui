@@ -56,8 +56,9 @@ OmniRigController::~OmniRigController()
 {
     destroying_ = true;
 
-    // The application has let go of this controller, so nothing it does from
-    // here on -- here or in teardown already queued ahead of us -- is for it.
+    // The application has let go of this controller, so the disconnection
+    // made below isn't for it. (Teardown it queued before letting go runs
+    // first and still reports; its handlers guard against outliving it.)
     stopReporting();
 
     // Disconnect in a synchronous fashion before killing our thread.
@@ -159,6 +160,7 @@ void OmniRigController::connectImpl_()
             // OmniRig only has two rigs; there's nothing to use below.
             omniRig_->Release();
             omniRig_ = nullptr;
+            CoUninitialize();
             onRigError(this, "OmniRig rig ID must be 1 or 2.");
             return;
         }
@@ -201,6 +203,7 @@ void OmniRigController::connectImpl_()
     else
     {
         omniRig_ = nullptr;
+        CoUninitialize();
         onRigError(this, "Could not create COM object for OmniRig.");
     }
 }
@@ -232,10 +235,12 @@ void OmniRigController::disconnectImpl_()
         currMode_ = UNKNOWN;
 
         onRigDisconnected(this);
-    }
 
-    // Uninitialize COM.
-    CoUninitialize ();
+        // Balances the CoInitializeEx() of the connect that got this far. (One
+        // that didn't has already balanced its own, so a disconnect after a
+        // failed connect -- Test PTT always makes one -- mustn't do it again.)
+        CoUninitialize();
+    }
 }
 
 void OmniRigController::pttImpl_(bool state)

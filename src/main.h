@@ -83,6 +83,7 @@
 #include "rig_control/HamlibRigController.h"
 #include "rig_control/SerialPortOutRigController.h"
 #include "rig_control/SerialPortInRigController.h"
+#include "rig_control/CallbackGate.h"
 #include "reporting/IReporter.h"
 #include "reporting/FreeDVReporter.h"
 #include "freedv_interface.h"
@@ -688,6 +689,11 @@ class MainFrame : public TopFrame
         // unresponsive one.
         std::future<void> rigPttDisconnectFuture_;
         std::future<void> rigFreqDisconnectFuture_;
+
+        // Every handler this window gives a rig controller runs through this,
+        // and it's closed before the window goes away: a controller can still
+        // be disconnecting then, and its teardown runs those handlers.
+        std::shared_ptr<CallbackGate> rigCallbackGate_ = std::make_shared<CallbackGate>();
 
         // Waits up to 3 seconds for both of the above.
         void waitForRigDisconnect_();

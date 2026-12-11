@@ -43,9 +43,8 @@ void SerialPortOutRigController::onConnected_()
 
 SerialPortOutRigController::~SerialPortOutRigController()
 {
-    // As in ~SerialPortRigController(): the unkey done here or in teardown
-    // already queued ahead of us isn't something to report to an application
-    // that has let go of this controller.
+    // As in ~SerialPortRigController(): the unkey done below isn't something
+    // to report to an application that has let go of this controller.
     stopReporting();
 
     // Disable PTT before shutdown.

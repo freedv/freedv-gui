@@ -682,29 +682,33 @@ bool MainFrame::OpenHamlibRig() {
         // Hamlib also controls PTT.
         firstFreqUpdateOnConnect_ = false;
         
-        tmp->onRigError += [this](IRigController*, std::string const& err)
+        // (Each through rigCallbackGate_, as the controller can outlive us.)
+        auto gate = rigCallbackGate_;
+        tmp->onRigError += [this, gate](IRigController*, std::string const& err)
         {
-            CallAfter([&, err]() {
-                // TRANSLATORS: %s is the error message returned by Hamlib.
-                wxString fullErr = wxString::Format(_("Couldn't connect to Radio with hamlib: %s"), wxString::FromUTF8(err.c_str()));
-                wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+            gate->run([&]() {
+                CallAfter([&, err]() {
+                    // TRANSLATORS: %s is the error message returned by Hamlib.
+                    wxString fullErr = wxString::Format(_("Couldn't connect to Radio with hamlib: %s"), wxString::FromUTF8(err.c_str()));
+                    wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+                });
             });
         };
 
-        tmp->onRigConnected += [&](IRigController* ptr) {
-            onRadioConnected_(ptr);
+        tmp->onRigConnected += [this, gate](IRigController* ptr) {
+            gate->run([&]() { onRadioConnected_(ptr); });
         };
 
-        tmp->onRigDisconnected += [&](IRigController* ptr) {
-            onRadioDisconnected_(ptr);
+        tmp->onRigDisconnected += [this, gate](IRigController* ptr) {
+            gate->run([&]() { onRadioDisconnected_(ptr); });
         };
 
-        tmp->onFreqModeChange += [&](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
-            onFrequencyModeChange_(ptr, freq, mode);
+        tmp->onFreqModeChange += [this, gate](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
+            gate->run([&]() { onFrequencyModeChange_(ptr, freq, mode); });
         };
         
-        tmp->onPttChange += [&](IRigPttController*, bool state) {
-            onRigPttChange_(state);
+        tmp->onPttChange += [this, gate](IRigPttController*, bool state) {
+            gate->run([&]() { onRigPttChange_(state); });
         };
         // Publish once the handlers are wired but before connecting: this
         // runs on either the UI thread (Settings) or the "TurningOn" worker,
@@ -734,31 +738,35 @@ void MainFrame::OpenOmniRig()
     // OmniRig also controls PTT. Wire handlers on the local object first,
     // then publish under the handle lock; this runs on either the UI
     // thread (Settings) or the "TurningOn" worker.
-    tmp->onRigError += [this](IRigController*, std::string err)
+    // (Each through rigCallbackGate_, as the controller can outlive us.)
+    auto gate = rigCallbackGate_;
+    tmp->onRigError += [this, gate](IRigController*, std::string err)
     {
-        CallAfter([&, err]() {
-            // TRANSLATORS: %s is the error message returned by OmniRig.
-            wxString fullErr = wxString::Format(_("Couldn't connect to Radio with OmniRig: %s"), wxString::FromUTF8(err.c_str()));
-            wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+        gate->run([&]() {
+            CallAfter([&, err]() {
+                // TRANSLATORS: %s is the error message returned by OmniRig.
+                wxString fullErr = wxString::Format(_("Couldn't connect to Radio with OmniRig: %s"), wxString::FromUTF8(err.c_str()));
+                wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+            });
         });
     };
 
-    tmp->onRigConnected += [&](IRigController* ptr) {
-        onRadioConnected_(ptr);
+    tmp->onRigConnected += [this, gate](IRigController* ptr) {
+        gate->run([&]() { onRadioConnected_(ptr); });
     };
 
-    tmp->onRigDisconnected += [&](IRigController* ptr) {
-        onRadioDisconnected_(ptr);
+    tmp->onRigDisconnected += [this, gate](IRigController* ptr) {
+        gate->run([&]() { onRadioDisconnected_(ptr); });
     };
 
-    tmp->onFreqModeChange += [&](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
-        onFrequencyModeChange_(ptr, freq, mode);
+    tmp->onFreqModeChange += [this, gate](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
+        gate->run([&]() { onFrequencyModeChange_(ptr, freq, mode); });
     };
 
     if (!snapshotRigPttController())
     {
-        tmp->onPttChange += [&](IRigPttController*, bool state) {
-            onRigPttChange_(state);
+        tmp->onPttChange += [this, gate](IRigPttController*, bool state) {
+            gate->run([&]() { onRigPttChange_(state); });
         };
         publishRigPttController(tmp);
     }

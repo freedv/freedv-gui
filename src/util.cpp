@@ -238,17 +238,21 @@ void MainFrame::OpenSerialPort(void)
                     wxGetApp().appConfiguration.rigControlConfiguration.serialPTTUseDTR,
                     wxGetApp().appConfiguration.rigControlConfiguration.serialPTTPolarityDTR);
             
-            pttController->onRigError += [&](IRigController*, std::string const& err) {
-                CallAfter([&, err]() 
-                {
-                    // TRANSLATORS: %s is the error message returned by the operating system.
-                    wxString fullErrMsg = wxString::Format(_("Couldn't open serial port for PTT output: %s"), wxString::FromUTF8(err.c_str()));
-                    wxMessageBox(fullErrMsg, _("Error"), wxOK | wxICON_ERROR, this);
+            // (Each through rigCallbackGate_, as the controller can outlive us.)
+            auto gate = rigCallbackGate_;
+            pttController->onRigError += [this, gate](IRigController*, std::string const& err) {
+                gate->run([&]() {
+                    CallAfter([&, err]() 
+                    {
+                        // TRANSLATORS: %s is the error message returned by the operating system.
+                        wxString fullErrMsg = wxString::Format(_("Couldn't open serial port for PTT output: %s"), wxString::FromUTF8(err.c_str()));
+                        wxMessageBox(fullErrMsg, _("Error"), wxOK | wxICON_ERROR, this);
+                    });
                 });
             };
 
-            pttController->onPttChange += [&](IRigPttController*, bool state) {
-                onRigPttChange_(state);
+            pttController->onPttChange += [this, gate](IRigPttController*, bool state) {
+                gate->run([&]() { onRigPttChange_(state); });
             };
 
             // Publish once wired, before connecting (as OpenHamlibRig()
@@ -276,25 +280,31 @@ void MainFrame::OpenPTTInPort(void)
                 (const char*)pttInPortName.ToUTF8(),
                 wxGetApp().appConfiguration.rigControlConfiguration.serialPTTInputPolarityCTS);
             
-            pttInPort->onRigError += [&](IRigController*, std::string const& err)
+            // (Each through rigCallbackGate_, as the port can outlive us.)
+            auto gate = rigCallbackGate_;
+            pttInPort->onRigError += [this, gate](IRigController*, std::string const& err)
             {
-                CallAfter([&, err]() 
-                {
-                    // TRANSLATORS: %s is the error message returned by the operating system.
-                    wxString fullErr = wxString::Format(_("Couldn't open PTT input port: %s"), wxString::FromUTF8(err.c_str()));
-                    wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+                gate->run([&]() {
+                    CallAfter([&, err]() 
+                    {
+                        // TRANSLATORS: %s is the error message returned by the operating system.
+                        wxString fullErr = wxString::Format(_("Couldn't open PTT input port: %s"), wxString::FromUTF8(err.c_str()));
+                        wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+                    });
                 });
             };
 
-            pttInPort->onPttChange += [&](IRigController*, bool pttState)
+            pttInPort->onPttChange += [this, gate](IRigController*, bool pttState)
             {
                 log_info("PTT input state is now %d", pttState);
-                GetEventHandler()->CallAfter([this, pttState]() {
-                    if (pttState != m_btnTogPTT->GetValue())
-                    {
-                        m_btnTogPTT->SetValue(pttState);                        
-                        togglePTT(); 
-                    }
+                gate->run([&]() {
+                    GetEventHandler()->CallAfter([this, pttState]() {
+                        if (pttState != m_btnTogPTT->GetValue())
+                        {
+                            m_btnTogPTT->SetValue(pttState);                        
+                            togglePTT(); 
+                        }
+                    });
                 });
             };
 

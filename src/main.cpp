@@ -1980,6 +1980,10 @@ MainFrame::~MainFrame()
     // to finish first, as OnTogBtnOnOff() does when closing while running.
     waitForRigDisconnect_();
 
+    // Whatever hasn't finished by now (an unresponsive radio), and the PTT
+    // input port's teardown below, mustn't call into what's left of us.
+    rigCallbackGate_->close();
+
     takeRigPttController();
     takeRigFrequencyController();
     takePTTInSerialPort();
@@ -3247,10 +3251,9 @@ void MainFrame::closeRigControllers_()
     // getting audio.
     // The handlers stay in place: on stopping, the application is still
     // there to hear the disconnection (it clears the radio's mode from the
-    // Stats box). What must not report is the teardown a controller makes
-    // while it's being destroyed below, which can land after MainFrame is
-    // gone -- that's what each controller's destructor does with
-    // stopReporting().
+    // Stats box). This teardown, and what a controller does while it's being
+    // destroyed below, can land after MainFrame is gone, so the handlers go
+    // through rigCallbackGate_, which ~MainFrame() closes.
     if (pttControllerToClose != nullptr && pttControllerToClose->isConnected())
     {
         pttControllerToClose->ptt(false);

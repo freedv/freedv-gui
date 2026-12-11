@@ -104,6 +104,20 @@ void modem_stats_get_rx_spectrum(struct MODEM_STATS *f, float mag_spec_dB[],
   for (j = 0; j < nin; j++, i++) f->fft_buf[i] = rx_fdm[j].real;
   assert(i == 2 * MODEM_STATS_NSPEC);
 
+  /* FFT scales up a signal of level 1 FDMDV_NSPEC */
+
+  full_scale_dB = 20 * log10(MODEM_STATS_NSPEC * FDMDV_SCALE);
+
+  /* Between modem_stats_close() and the next modem_stats_open() there's no
+     FFT to use (the block outlives a session in FreeDVInterface). Report
+     silence rather than hand kiss_fft a null configuration. */
+
+  if (f->fft_cfg == NULL) {
+    for (i = 0; i < MODEM_STATS_NSPEC; i++)
+      mag_spec_dB[i] = 10.0 * log10f(1E-12) - full_scale_dB;
+    return;
+  }
+
   /* window and FFT */
 
   for (i = 0; i < 2 * MODEM_STATS_NSPEC; i++) {
@@ -115,10 +129,6 @@ void modem_stats_get_rx_spectrum(struct MODEM_STATS *f, float mag_spec_dB[],
 
   kiss_fft((kiss_fft_cfg)f->fft_cfg, (kiss_fft_cpx *)fft_in,
            (kiss_fft_cpx *)fft_out);
-
-  /* FFT scales up a signal of level 1 FDMDV_NSPEC */
-
-  full_scale_dB = 20 * log10(MODEM_STATS_NSPEC * FDMDV_SCALE);
 
   /* scale and convert to dB */
 
