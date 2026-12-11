@@ -54,6 +54,9 @@ void modem_stats_open(struct MODEM_STATS *f) {
 void modem_stats_close(struct MODEM_STATS *f) {
 #ifndef __EMBEDDED__
   KISS_FFT_FREE(f->fft_cfg);
+  /* Left dangling otherwise: close() is reachable twice on a shutdown
+     race, and freeing the same configuration twice would abort. */
+  f->fft_cfg = NULL;
 #endif
 }
 

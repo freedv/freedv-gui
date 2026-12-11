@@ -56,6 +56,7 @@ public:
     virtual void connect() override;
     virtual void disconnect() override;
     virtual bool isConnected() override;
+    virtual void stopReporting() override;
     virtual void ptt(bool state) override;
     virtual void setFrequency(uint64_t frequency) override;
     virtual void setMode(IRigFrequencyController::Mode mode) override;

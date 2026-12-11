@@ -3245,13 +3245,19 @@ void MainFrame::closeRigControllers_()
     // down below: these only enqueue onto each controller's own thread, so
     // they don't block, and the radio is told to unkey before it stops
     // getting audio.
+    // stopReporting() first, queued ahead of the unkey and disconnect below:
+    // their handlers name MainFrame, and an unresponsive radio can leave this
+    // teardown running past the bounded wait in waitForRigDisconnect_() and so
+    // past the destruction of MainFrame itself.
     if (pttControllerToClose != nullptr && pttControllerToClose->isConnected())
     {
+        pttControllerToClose->stopReporting();
         pttControllerToClose->ptt(false);
         pttControllerToClose->disconnect();
     }
     if (freqControllerToClose != nullptr && freqControllerToClose->isConnected())
     {
+        freqControllerToClose->stopReporting();
         freqControllerToClose->disconnect();
     }
 

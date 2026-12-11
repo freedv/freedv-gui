@@ -26,6 +26,9 @@
 #include <wx/listctrl.h>
 #include <map>
 #include <vector>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
 #include <functional>
 #include <wx/propgrid/property.h>
 #include <wx/propgrid/props.h>
@@ -343,6 +346,15 @@ class OptionsDlg : public wxDialog
          void wrapRunningNote_(RunningNote& entry);
          bool isTesting_;
          std::thread* m_audioPlotThread;
+
+         // What a Test PTT's thread waits on. The dialog keeps hold of them so
+         // that closing it can end the wait and see the thread out, rather
+         // than leave it waiting for a dialog that's gone and holding the radio.
+         std::shared_ptr<std::mutex> m_testPttMtx;
+         std::shared_ptr<std::condition_variable> m_testPttCv;
+         std::shared_ptr<bool> m_testPttFinished;
+         std::thread m_testPttThread;
+         void endTestPtt_();
 
          // Internal (config) device names for each row of the audio device lists.
          // The lists themselves show the user-friendly names.

@@ -213,6 +213,12 @@ void WASAPIAudioDevice::start()
             WAVEFORMATEXTENSIBLE* extFormat = (WAVEFORMATEXTENSIBLE*)streamFormatPtr;
             containerBits_ = streamFormatPtr->wBitsPerSample;
             validBits_ = extFormat->Samples.wValidBitsPerSample;
+            // 0 means "the whole container" (WAVEFORMATEXTENSIBLE); as 0 it
+            // makes the conversions shift by the container's width.
+            if (validBits_ == 0)
+            {
+                validBits_ = streamFormatPtr->wBitsPerSample;
+            }
             if (extFormat->SubFormat == KSDATAFORMAT_SUBTYPE_PCM)
             {
                 isFloatingPoint_ = false;

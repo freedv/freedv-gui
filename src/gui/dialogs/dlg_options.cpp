@@ -1440,12 +1440,35 @@ OptionsDlg::~OptionsDlg()
     m_btnRefreshRxAudio->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnRefreshAudioDevices), NULL, this);
     m_btnRefreshTxAudio->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnRefreshAudioDevices), NULL, this);
 
+    // A Test PTT still running would otherwise wait for a dialog that isn't
+    // there to tell it it's over, holding the radio while it does.
+    endTestPtt_();
+
     if (m_audioPlotThread != nullptr)
     {
         m_audioPlotThread->join();
         delete m_audioPlotThread;
         m_audioPlotThread = nullptr;
     }
+}
+
+// Ends a Test PTT and waits for its thread to be done with the radio. The
+// thread's last act is to hand something back to this dialog; wxWidgets drops
+// what a destroyed handler queued, and joining here means nothing is queued
+// after we're on our way out.
+void OptionsDlg::endTestPtt_()
+{
+    if (m_testPttFinished == nullptr) return;
+
+    {
+        std::lock_guard<std::mutex> lk(*m_testPttMtx);
+        *m_testPttFinished = true;
+    }
+    m_testPttCv->notify_all();
+
+    if (m_testPttThread.joinable()) m_testPttThread.join();
+
+    m_testPttFinished = nullptr;
 }
 
 
@@ -2817,13 +2840,22 @@ void OptionsDlg::OnHamlibPttMethodChanged(wxCommandEvent&)
 
 void OptionsDlg::OnTestPTT(wxCommandEvent&)
 {
-    std::shared_ptr<std::mutex> mtx = std::make_shared<std::mutex>();
-    std::shared_ptr<std::condition_variable> cv = std::make_shared<std::condition_variable>();
+    // The previous test's thread has run out by the time the button can be
+    // pressed again, but it still has to be collected before a new one starts.
+    if (m_testPttThread.joinable()) m_testPttThread.join();
+
+    m_testPttMtx = std::make_shared<std::mutex>();
+    m_testPttCv = std::make_shared<std::condition_variable>();
 
     // Says the test is over. Kept track of, rather than only signalled: a
     // port that can't be opened says so before the thread below has
     // started waiting for it, and that thread would otherwise wait forever.
-    std::shared_ptr<bool> finished = std::make_shared<bool>(false);
+    // Held by the dialog so that closing it can say the same thing.
+    m_testPttFinished = std::make_shared<bool>(false);
+
+    auto mtx = m_testPttMtx;
+    auto cv = m_testPttCv;
+    auto finished = m_testPttFinished;
     auto finish = [mtx, cv, finished]() {
         {
             std::unique_lock<std::mutex> lk(*mtx);
@@ -2877,8 +2909,8 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
                     // TRANSLATORS: %s is the error message returned by Hamlib.
                     wxMessageBox(wxString::Format(_("Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial Device, Rate, and Params match your radio"), error),
                         _("Error"), wxOK | wxICON_ERROR, this);
-                    finish();
                 });
+                finish();
             };
             // These handlers are held by the controller itself, so they mustn't
             // hold it back: that's a cycle, and the controller's own thread is
@@ -2893,21 +2925,21 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
                 else        { finish(); }
             };
 
-            std::thread([=, this]() mutable {
+            m_testPttThread = std::thread([=, this]() mutable {
                 hamlib->connect();
                 {
                     std::unique_lock<std::mutex> lk(*mtx);
                     cv->wait(lk, [finished]() { return *finished; });
                 }
-                // Let go of the radio before Test PTT can be clicked again:
-                // disconnect() only asks for it, and it's the controller's
-                // destructor that waits until it's done. (A new connection
-                // made while rigctld is closing the old one can be dropped
-                // by it.)
+                // Let go of the radio: disconnect() only asks for it, and it's
+                // the controller's destructor that waits until it's done. That
+                // wait can be long against an unresponsive radio, and this
+                // thread is joined when the dialog closes (endTestPtt_()), so
+                // hand the controller off rather than waiting here.
                 hamlib->disconnect();
-                hamlib.reset();
+                std::thread([rig = std::move(hamlib)]() mutable { rig = nullptr; }).detach();
                 CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
-            }).detach();
+            });
         } else {
             isTesting_ = false;
             updateRadioControlState();
@@ -2931,7 +2963,7 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
             };
             serialPort->onRigConnected += [=](IRigController*) { finish(); };
 
-            std::thread([=, this]() mutable {
+            m_testPttThread = std::thread([=, this]() mutable {
                 serialPort->connect();
                 {
                     std::unique_lock<std::mutex> lk(*mtx);
@@ -2943,12 +2975,12 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
                     serialPort->ptt(false);
                     serialPort->disconnect();
                 }
-                // ptt() and disconnect() only queue the work: it's the
-                // destructor that waits for it, so the port's lines are back
-                // to normal and it's closed before Test PTT can be used again.
-                serialPort.reset();
+                // ptt() and disconnect() only queue the work; the controller's
+                // destructor waits for it. Hand it off rather than waiting on
+                // the thread the dialog joins when it's closed.
+                std::thread([port = std::move(serialPort)]() mutable { port = nullptr; }).detach();
                 CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
-            }).detach();
+            });
         } else {
             isTesting_ = false;
             updateRadioControlState();
@@ -2964,8 +2996,8 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
                 // TRANSLATORS: %s is the error message returned by OmniRig.
                 wxMessageBox(wxString::Format(_("Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and OmniRig configuration is correct."), error),
                     _("Error"), wxOK | wxICON_ERROR, this);
-                finish();
             });
+            finish();
         };
         // (As above: the handlers the controller holds mustn't hold it back.)
         std::weak_ptr<OmniRigController> weakOmniRig = omniRig;
@@ -2977,17 +3009,17 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
             else        { finish(); }
         };
 
-        std::thread([=, this]() mutable {
+        m_testPttThread = std::thread([=, this]() mutable {
             omniRig->connect();
             {
                 std::unique_lock<std::mutex> lk(*mtx);
                 cv->wait(lk, [finished]() { return *finished; });
             }
-            // (As above: let go of the radio before Test PTT can be used again.)
+            // (As above: let go of the radio, off the thread the dialog joins.)
             omniRig->disconnect();
-            omniRig.reset();
+            std::thread([rig = std::move(omniRig)]() mutable { rig = nullptr; }).detach();
             CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
-        }).detach();
+        });
     }
 #endif
 }

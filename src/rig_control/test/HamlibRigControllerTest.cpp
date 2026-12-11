@@ -677,6 +677,33 @@ bool canReconnectAfterDisconnecting()
         f.numDisconnects == 1 && f.controller.isConnected() && f.errors.empty();
 }
 
+// The last reference to a controller is usually dropped on a shutdown thread
+// (MainFrame::closeRigControllers_()), by which time the object its handlers
+// name may already be gone. The disconnection a controller makes while it's
+// being destroyed must not be reported to those handlers.
+bool destroyingAConnectedControllerReportsNothing()
+{
+    // What the controller reports after the application has let go of it,
+    // which is what mustn't happen: in FreeDV these handlers name MainFrame,
+    // which can be gone while a shutdown thread finishes the teardown.
+    int numReportsAfterHandover = 0;
+
+    {
+        Fixture f;
+
+        // Registered before connecting, as the application does: the
+        // controller's own thread is what runs these.
+        f.controller.onRigDisconnected += [&](IRigController*) { numReportsAfterHandover++; };
+
+        if (!f.connect()) return false;
+
+        // ~Fixture runs at the end of this block, destroying the controller
+        // while it's still connected, which disconnects it on its own thread.
+    }
+
+    return numReportsAfterHandover == 0;
+}
+
 bool reportsErrorForUnknownRig()
 {
     Fixture f("Not A Real Radio");
@@ -2042,6 +2069,7 @@ int main()
     executeTestCase("connectsAndReportsCurrentFrequency", connectsAndReportsCurrentFrequency);
     executeTestCase("disconnects", disconnects);
     executeTestCase("canReconnectAfterDisconnecting", canReconnectAfterDisconnecting);
+    executeTestCase("destroyingAConnectedControllerReportsNothing", destroyingAConnectedControllerReportsNothing);
     executeTestCase("reportsErrorForUnknownRig", reportsErrorForUnknownRig);
     executeTestCase("reportsErrorWhenAlreadyConnected", reportsErrorWhenAlreadyConnected);
     executeTestCase("setsFrequencyAndMode", setsFrequencyAndMode);

@@ -39,6 +39,12 @@ public:
     virtual void connect() = 0;
     virtual void disconnect() = 0;
     virtual bool isConnected() = 0;
+
+    // Stops this controller reporting anything it does from here on. For an
+    // application that has let go of it but still has teardown work (unkey,
+    // disconnect) queued on the controller's thread: the results of that work
+    // aren't something to hand back to an application that has gone away.
+    virtual void stopReporting() = 0;
     
 protected:
     IRigController() = default;

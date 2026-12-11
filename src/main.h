@@ -438,7 +438,7 @@ class MainFrame : public TopFrame
 
     // Voice Keyer state machine
 
-    int                     vk_state;
+    std::atomic<int>        vk_state;
     void VoiceKeyerProcessEvent(int vk_event);
 
         void StopPlayFileToMicIn(void);

@@ -36,6 +36,10 @@ SerialPortRigController::SerialPortRigController(std::string serialPort)
 
 SerialPortRigController::~SerialPortRigController()
 {
+    // The application has let go of this controller, so the disconnection
+    // made here or in teardown already queued ahead of us isn't for it.
+    stopReporting();
+
     // Disconnect in a synchronous fashion before killing our thread.
     std::shared_ptr<std::promise<void>> prom = std::make_shared<std::promise<void>>();
     auto fut = prom->get_future();
@@ -48,6 +52,17 @@ SerialPortRigController::~SerialPortRigController()
     fut.wait();
     
     waitForAllTasksComplete_();
+}
+
+void SerialPortRigController::stopReporting()
+{
+    // Queued on our own thread, ahead of any teardown that follows, so the
+    // handlers can't be changed while they're being run.
+    enqueue_([this]() {
+        onRigError.clear();
+        onRigConnected.clear();
+        onRigDisconnected.clear();
+    });
 }
 
 void SerialPortRigController::connect()
