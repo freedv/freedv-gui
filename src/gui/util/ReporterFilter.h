@@ -142,6 +142,20 @@ public:
     // matching ignores case either way).
     static bool IsCallsign(Field field);
 
+    // Whether a field's value can be several, separated by spaces (or
+    // commas): callsigns, locators and modes, which never have spaces in
+    // them. A condition with several matches if any of them does, or, for
+    // "is not", "does not contain" and "does not start with", if none does.
+    static bool AllowsSeveralValues(Field field);
+
+    // A condition's values: several, if its field allows them, else just
+    // the one.
+    static std::vector<wxString> ValuesOf(const Condition& condition);
+
+    // Whether an op is one of the "not" ones, which a station meets only if
+    // it meets it for every value.
+    static bool IsNegative(Op op);
+
     // Whether a field can have an op at all: one OpsFor() offers.
     static bool Fits(Field field, Op op);
 

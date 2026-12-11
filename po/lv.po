@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv 3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-11 20:23+0000\n"
+"POT-Creation-Date: 2026-12-11 21:10+0000\n"
 "PO-Revision-Date: 2026-11-07 20:35+0200\n"
 "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
 "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
@@ -1055,6 +1055,10 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "This needs to be a number (0 or more for minutes)."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp src/gui/dialogs/freedv_reporter.cpp
+msgid "Separate several values with spaces."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp

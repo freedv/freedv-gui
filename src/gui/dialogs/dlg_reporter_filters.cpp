@@ -161,11 +161,11 @@ ReporterFilterEditor::ReporterFilterEditor(wxWindow* parent, ReporterFilter::Nam
     {
         rows_.push_back({condition.field, condition.op,
                          ReporterFilter::ToDisplayValue(condition.field, condition.value, metricDistances_,
-                                                        frequencyInKhz_)});
+                                                        frequencyInKhz_), wxEmptyString});
     }
     if (rows_.empty())
     {
-        rows_.push_back({ReporterFilter::Field::CALLSIGN, ReporterFilter::Op::IS, wxEmptyString});
+        rows_.push_back({ReporterFilter::Field::CALLSIGN, ReporterFilter::Op::IS, wxEmptyString, wxEmptyString});
     }
     rebuildRows_();
 
@@ -274,11 +274,34 @@ void ReporterFilterEditor::rebuildRows_()
         });
         auto valueChanged = [this, index](wxCommandEvent&) {
             if (ReporterFilter::IsCallsign(rows_[index].field)) upperCaseCallsign(rowControls_[index].value);
-            rows_[index].shown = rowControls_[index].value->GetValue();
+            wxString shown = rowControls_[index].value->GetValue();
+            if (shown != rows_[index].shown) rows_[index].before = rows_[index].shown;
+            rows_[index].shown = shown;
             updateState_();
         };
         controls.value->Bind(wxEVT_TEXT, valueChanged);
-        controls.value->Bind(wxEVT_COMBOBOX, valueChanged);
+        controls.value->Bind(wxEVT_COMBOBOX, [this, index, valueChanged](wxCommandEvent& event) {
+            valueChanged(event);
+
+            // Where there can be several, what's chosen from the list is
+            // added to them rather than replacing them. (The text may or may
+            // not have been changed to it already.)
+            auto& row = rows_[index];
+            if (!ReporterFilter::AllowsSeveralValues(row.field)) return;
+            wxString chosen = rowControls_[index].value->GetStringSelection();
+            wxString before = row.shown == chosen ? row.before : row.shown;
+            ReporterFilter::Condition existing {row.field, row.op, before};
+            auto values = ReporterFilter::ValuesOf(existing);
+            bool already = std::any_of(values.begin(), values.end(),
+                                       [&chosen](wxString const& value) { return value.CmpNoCase(chosen) == 0; });
+            wxString combined = before.Strip(wxString::both);
+            if (!already) combined += (combined.IsEmpty() ? "" : " ") + chosen;
+            rowControls_[index].value->ChangeValue(combined);
+            rowControls_[index].value->SetInsertionPointEnd();
+            row.before = before;
+            row.shown = combined;
+            updateState_();
+        });
 
         refreshRow_(index);
     }
@@ -302,7 +325,7 @@ void ReporterFilterEditor::selectRow_(int index)
 
 void ReporterFilterEditor::addRow_()
 {
-    rows_.push_back({ReporterFilter::Field::CALLSIGN, ReporterFilter::Op::IS, wxEmptyString});
+    rows_.push_back({ReporterFilter::Field::CALLSIGN, ReporterFilter::Op::IS, wxEmptyString, wxEmptyString});
     selectedRow_ = (int)rows_.size() - 1;
     rebuildRows_();
     rowPanel_->Scroll(0, rowPanel_->GetVirtualSize().GetHeight());
@@ -434,7 +457,16 @@ void ReporterFilterEditor::updateState_()
         invalid |= rowInvalid;
         auto value = rowControls_[index].value;
         value->SetForegroundColour(rowInvalid ? invalidColour() : normal);
-        value->SetToolTip(rowInvalid ? _("This needs to be a number (0 or more for minutes).") : wxString());
+        wxString tip;
+        if (rowInvalid)
+        {
+            tip = _("This needs to be a number (0 or more for minutes).");
+        }
+        else if (ReporterFilter::AllowsSeveralValues(rows_[index].field) && ReporterFilter::NeedsValue(rows_[index].op))
+        {
+            tip = _("Separate several values with spaces.");
+        }
+        value->SetToolTip(tip);
         value->Refresh();
     }
 

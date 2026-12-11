@@ -357,19 +357,54 @@ bool ReporterFilter::Matches(const Condition& condition, const Row& row, const w
 
     const wxString& text = row.text[index];
     wxString lowerText = text.Lower();
-    wxString lowerValue = condition.value.Lower();
-    switch (condition.op)
+    auto matchesValue = [&](const wxString& value) {
+        wxString lowerValue = value.Lower();
+        switch (condition.op)
+        {
+            case Op::IS: return lowerText == lowerValue;
+            case Op::IS_NOT: return lowerText != lowerValue;
+            case Op::CONTAINS: return lowerText.Contains(lowerValue);
+            case Op::DOES_NOT_CONTAIN: return !lowerText.Contains(lowerValue);
+            case Op::STARTS_WITH: return lowerText.StartsWith(lowerValue);
+            case Op::DOES_NOT_START_WITH: return !lowerText.StartsWith(lowerValue);
+            case Op::STARTS_WITH_NUMBER: return startsWithNumber(text);
+            case Op::DOES_NOT_START_WITH_NUMBER: return !startsWithNumber(text);
+            default: return true;
+        }
+    };
+
+    // Any of several values, or none of them for a "not".
+    auto values = ValuesOf(condition);
+    if (IsNegative(condition.op))
     {
-        case Op::IS: return lowerText == lowerValue;
-        case Op::IS_NOT: return lowerText != lowerValue;
-        case Op::CONTAINS: return lowerText.Contains(lowerValue);
-        case Op::DOES_NOT_CONTAIN: return !lowerText.Contains(lowerValue);
-        case Op::STARTS_WITH: return lowerText.StartsWith(lowerValue);
-        case Op::DOES_NOT_START_WITH: return !lowerText.StartsWith(lowerValue);
-        case Op::STARTS_WITH_NUMBER: return startsWithNumber(text);
-        case Op::DOES_NOT_START_WITH_NUMBER: return !startsWithNumber(text);
-        default: return true;
+        return std::all_of(values.begin(), values.end(), matchesValue);
     }
+    return std::any_of(values.begin(), values.end(), matchesValue);
+}
+
+bool ReporterFilter::AllowsSeveralValues(Field field)
+{
+    return field == Field::CALLSIGN || field == Field::GRID_SQUARE || field == Field::LAST_RX_CALLSIGN ||
+           field == Field::TX_MODE;
+}
+
+std::vector<wxString> ReporterFilter::ValuesOf(const Condition& condition)
+{
+    if (!AllowsSeveralValues(condition.field) || !NeedsValue(condition.op)) return {condition.value};
+
+    std::vector<wxString> values;
+    wxStringTokenizer tokens(condition.value, " ,\t", wxTOKEN_STRTOK);
+    while (tokens.HasMoreTokens())
+    {
+        values.push_back(tokens.GetNextToken());
+    }
+    if (values.empty()) values.push_back(wxEmptyString);
+    return values;
+}
+
+bool ReporterFilter::IsNegative(Op op)
+{
+    return op == Op::IS_NOT || op == Op::DOES_NOT_CONTAIN || op == Op::DOES_NOT_START_WITH;
 }
 
 bool ReporterFilter::MatchesAll(const Conditions& conditions, const Row& row, const wxDateTime& now)
@@ -517,6 +552,49 @@ bool textCanMatch(ReporterFilter::Field field, const ReporterFilter::Conditions&
     return true;
 }
 
+// The same, where conditions may have several values: a "not" with several
+// is one for each, all of which must be met; any other is a choice of one,
+// so each choice is tried.
+bool textWithValuesCanMatch(ReporterFilter::Field field, const ReporterFilter::Conditions& conditions)
+{
+    ReporterFilter::Conditions fixed;
+    std::vector<ReporterFilter::Conditions> choices;
+    size_t combinations = 1;
+    for (auto& condition : conditions)
+    {
+        auto values = ReporterFilter::ValuesOf(condition);
+        if (values.size() == 1 || ReporterFilter::IsNegative(condition.op))
+        {
+            for (auto& value : values) fixed.push_back({condition.field, condition.op, value});
+            continue;
+        }
+        ReporterFilter::Conditions choice;
+        for (auto& value : values) choice.push_back({condition.field, condition.op, value});
+        choices.push_back(choice);
+        combinations *= choice.size();
+
+        // (Too many to try: say it could match, rather than wrongly that it
+        // can't.)
+        if (combinations > 1000) return true;
+    }
+
+    std::vector<size_t> chosen(choices.size(), 0);
+    while (true)
+    {
+        ReporterFilter::Conditions tried = fixed;
+        for (size_t index = 0; index < choices.size(); index++) tried.push_back(choices[index][chosen[index]]);
+        if (textCanMatch(field, tried)) return true;
+
+        // The next combination.
+        size_t index = 0;
+        while (index < choices.size() && ++chosen[index] == choices[index].size())
+        {
+            chosen[index++] = 0;
+        }
+        if (index == choices.size()) return false;
+    }
+}
+
 } // namespace
 
 bool ReporterFilter::CanMatch(const Conditions& conditions)
@@ -531,7 +609,8 @@ bool ReporterFilter::CanMatch(const Conditions& conditions)
         }
         if (forField.empty()) continue;
 
-        bool canMatch = KindOf(field) == Kind::TEXT ? textCanMatch(field, forField) : numbersCanMatch(forField);
+        bool canMatch = KindOf(field) == Kind::TEXT ? textWithValuesCanMatch(field, forField) :
+                                                       numbersCanMatch(forField);
         if (!canMatch) return false;
     }
     return true;
@@ -566,6 +645,18 @@ bool ReporterFilter::FromDisplayValue(Field field, const wxString& shown, bool m
     if (kind == Kind::TEXT)
     {
         value = shown;
+
+        // Several values are kept one space apart, however they were typed.
+        if (AllowsSeveralValues(field))
+        {
+            Condition condition {field, Op::IS, shown};
+            value.Clear();
+            for (auto& one : ValuesOf(condition))
+            {
+                if (!value.IsEmpty()) value += " ";
+                value += one;
+            }
+        }
         return true;
     }
 

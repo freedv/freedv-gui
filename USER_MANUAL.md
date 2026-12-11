@@ -500,6 +500,10 @@ stations that match a filter. There are two kinds, which can be used on their ow
 * **Making one:** choose Manage Filters->New..., give it a name (and a description, if you like), and add
   conditions, such as "Distance less than 1000km", "Status is not RX Only" or "Message starts with a number". A
   station is listed only if it matches all of them. The editor shows how many stations that is as you go.
+* **Several values:** a callsign, locator, RX call or mode can be given several values, separated by spaces, e.g.
+  "Callsign starts with G M 2" lists UK stations. It matches if any of them does; with "is not", "does not
+  contain" or "does not start with", only if none of them does. A "/" is part of a callsign, as in M0/G4MKT. In
+  the editor, choosing a mode from its list adds it to those already there.
 * **Idle** is an option as well as the window's columns: it's the time since a station last transmitted or, if it
   hasn't yet, since it connected. "Idle less than 30 minutes" hides stations that have been idle for longer.
 * **Removing a condition:** select its row by clicking its number, then press Delete or click Remove condition.
@@ -517,10 +521,12 @@ doesn't move existing ones).
 ### Quick Filters
 
 Right-click a column's heading and choose a comparison. Repeat this on the same column or others to narrow the list
-further, e.g. to a range of distances. The box where you type the value shows how many stations it would leave, so a
-0 shows straight away that it's too tight or mistyped. While there's a Quick Filter:
+further, e.g. to a range of distances. Several values can be given here too, separated by spaces, as in Saved
+Filters. The box where you type the value shows how many stations it would leave, so a 0 shows straight away that
+it's too tight or mistyped. While there's a Quick Filter:
 
-* The headings of its columns end with " *", and the Filter button shows a "+".
+* The headings of its columns show an amber funnel, and the Filter button shows a "+". On Linux, hovering over such
+  a heading shows what it's filtered by.
 * **Remove this column from Quick Filter**, in a heading's menu, removes just that column.
 * **Filter->Clear Quick Filter** removes all of it.
 

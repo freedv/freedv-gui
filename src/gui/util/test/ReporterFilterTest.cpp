@@ -376,6 +376,51 @@ bool showsExampleDescriptionsInUnitsUsed()
     return result;
 }
 
+bool matchesAnyOfSeveralValues()
+{
+    bool result = true;
+
+    // Any of them, or none of them for a "not".
+    result &= matches({Field::CALLSIGN, Op::STARTS_WITH, "M 2 G"}, true);
+    result &= matches({Field::CALLSIGN, Op::STARTS_WITH, "M 2"}, false);
+    result &= matches({Field::CALLSIGN, Op::IS, "K1ABC g4mkt"}, true);
+    result &= matches({Field::CALLSIGN, Op::DOES_NOT_START_WITH, "M 2 G"}, false);
+    result &= matches({Field::CALLSIGN, Op::DOES_NOT_START_WITH, "M 2"}, true);
+    result &= matches({Field::CALLSIGN, Op::IS_NOT, "K1ABC G4MKT"}, false);
+    result &= matches({Field::TX_MODE, Op::IS, "700D RADEV1"}, true);
+    result &= matches({Field::GRID_SQUARE, Op::STARTS_WITH, "JO IO"}, true);
+
+    // A '/' is part of a callsign.
+    auto portable = station();
+    portable.text[(int)Field::CALLSIGN] = "M0/G4MKT";
+    result &= matches({Field::CALLSIGN, Op::CONTAINS, "/P /M"}, false, portable);
+    result &= matches({Field::CALLSIGN, Op::STARTS_WITH, "M0/ 2"}, true, portable);
+
+    // Not where values can have spaces in them.
+    result &= matches({Field::STATUS, Op::IS, "RX Only"}, true);
+    result &= matches({Field::MESSAGE, Op::CONTAINS, "next in"}, true);
+
+    // However they're typed, they're kept one space apart.
+    wxString value;
+    result &= ReporterFilter::FromDisplayValue(Field::CALLSIGN, " G,M  2 ,", true, true, value) && value == "G M 2";
+    result &= ReporterFilter::FromDisplayValue(Field::STATUS, "RX Only", true, true, value) && value == "RX Only";
+    return result;
+}
+
+bool findsConflictsWithSeveralValues()
+{
+    bool result = true;
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G M 2"}, {Field::CALLSIGN, Op::STARTS_WITH, "M0"}}, true);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G M"}, {Field::CALLSIGN, Op::STARTS_WITH, "2"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G M"}, {Field::CALLSIGN, Op::DOES_NOT_START_WITH, "G M"}},
+                       false);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G M"}, {Field::CALLSIGN, Op::DOES_NOT_START_WITH, "G"}},
+                       true);
+    result &= canMatch({{Field::TX_MODE, Op::IS, "700D RADEV1"}, {Field::TX_MODE, Op::IS_NOT, "RADEV1"}}, true);
+    result &= canMatch({{Field::TX_MODE, Op::IS, "700D RADEV1"}, {Field::TX_MODE, Op::IS_NOT, "RADEV1 700D"}}, false);
+    return result;
+}
+
 } // namespace
 
 int main()
@@ -396,6 +441,8 @@ int main()
     executeTestCase("comparesIdleTime", comparesIdleTime);
     executeTestCase("exportsAndImportsNamedSets", exportsAndImportsNamedSets);
     executeTestCase("hasUsableExamples", hasUsableExamples);
+    executeTestCase("matchesAnyOfSeveralValues", matchesAnyOfSeveralValues);
+    executeTestCase("findsConflictsWithSeveralValues", findsConflictsWithSeveralValues);
     executeTestCase("showsExampleDescriptionsInUnitsUsed", showsExampleDescriptionsInUnitsUsed);
     executeTestCase("findsConditionsThatCantBothMatch", findsConditionsThatCantBothMatch);
     executeTestCase("findsConflictsBetweenFilters", findsConflictsBetweenFilters);

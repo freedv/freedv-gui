@@ -2417,6 +2417,10 @@ void FreeDVReporterDialog::OnColumnHeaderRightClick(wxDataViewEvent& event)
                         // TRANSLATORS: %s is a unit, e.g. "km" or "minutes".
                         prompt = wxString::Format(_("Enter value for Quick Filter (%s):"), unit);
                     }
+                    if (ReporterFilter::AllowsSeveralValues(field))
+                    {
+                        prompt += "\n" + wxString(_("Separate several values with spaces."));
+                    }
                     if (chosenFilterOn_)
                     {
                         prompt += "\n" + wxString::Format(_("Temporarily combined with Saved Filter \"%s\""), chosenFilter_);

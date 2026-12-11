@@ -72,6 +72,7 @@ private:
         ReporterFilter::Field field;
         ReporterFilter::Op op;
         wxString shown;
+        wxString before; // what was shown before the last change
     };
 
     // The lists are read-only combo boxes, as in the FreeDV Reporter window,

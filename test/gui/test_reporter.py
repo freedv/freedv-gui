@@ -2517,6 +2517,84 @@ def test_filter_conflicts():
     finally:
         shutil.rmtree(config_dir, ignore_errors=True)
 
+
+def test_filter_several_values():
+    """A value can be several, separated by spaces (or commas), for callsigns,
+    locators and modes (#1101 item 15): any of them matches, or none of them
+    for a "not". In the editor, a mode chosen from the list is added."""
+    config_dir = tempfile.mkdtemp(prefix="freedvtest-config-")
+    try:
+        config = os.path.join(config_dir, "freedv.conf")
+        with ReporterServer() as server:
+            k1abc = server.station("K1ABC", "FN42")
+            k1abc.set_frequency(14236000)
+            w6xyz = server.station("W6XYZ", "DM13")
+            w6xyz.set_frequency(28330000)
+            for callsign, grid in [("G4MKT", "IO83"), ("M0/G4ABC", "IO91"), ("2E0XYZ", "IO92")]:
+                server.station(callsign, grid).set_frequency(14236000)
+            uk = ["G4MKT", "M0/G4ABC", "2E0XYZ"]
+            everyone = uk + ["K1ABC", "W6XYZ"]
+            k1abc.transmit("RADEV1", True)
+            k1abc.transmit("RADEV1", False)
+            w6xyz.transmit("700D", True)
+            w6xyz.transmit("700D", False)
+
+            freedvtest.write_config(config, reporter_settings(server.hostname, **{
+                "/Reporting/FreeDV/SavedFilters/Folder": os.path.join(config_dir, "filters")}))
+            with freedvtest.start(config=config) as app:
+                open_reporter(app)
+
+                def wait_for(expected):
+                    app.wait_until(lambda: sorted(callsigns(app)) == sorted(expected), timeout=15,
+                                   description="%r listed (it has %r)" % (expected, callsigns(app)))
+
+                wait_for(everyone)
+
+                def quick_filter(column, comparison, value):
+                    app.column_context_menu(LIST, column, choose=comparison)
+                    app.wait_for_window("@Quick Filter")
+                    app.set_value("quickFilter.value", value)
+                    app.click("@Quick Filter/OK")
+                    app.wait_for_window_closed("@Quick Filter")
+                    app.activate("reporter")
+
+                # Any of them, however they're separated; a '/' is part of a
+                # callsign.
+                quick_filter(CALLSIGN, "Starts with", "g, m  2")
+                wait_for(uk)
+                if not (freedvtest.audio.MACOS or freedvtest.audio.WINDOWS):
+                    check_equal(heading_tooltips(app), {"Callsign": "Quick Filter: starts with G M 2"},
+                                "Heading tooltips")
+                app.menu("Filter/Clear Quick Filter", window="reporter")
+                quick_filter(CALLSIGN, "Contains", "/")
+                wait_for(["M0/G4ABC"])
+                app.menu("Filter/Clear Quick Filter", window="reporter")
+
+                # None of them, for a "not".
+                quick_filter(CALLSIGN, "Does not start with", "G M 2")
+                wait_for(["K1ABC", "W6XYZ"])
+                app.menu("Filter/Clear Quick Filter", window="reporter")
+                wait_for(everyone)
+
+                # In the editor, modes chosen from the list are added to what's
+                # there, once each.
+                open_filter_editor(app, "New...")
+                app.set_value("filterEditor.name", "Digital")
+                app.set_value("filterEditor.option0", "Mode")
+                wait_for_editor_rows(app, 1)
+                check_equal(item_labels(app, "filterEditor.value0"), ["700D", "RADEV1"], "Modes listed")
+                app.set_value("filterEditor.value0", "RADEV1")
+                app.set_value("filterEditor.value0", "700D")
+                app.set_value("filterEditor.value0", "RADEV1")
+                app.wait_until(lambda: app.get("filterEditor.value0")["value"] == "RADEV1 700D", timeout=10,
+                               description="both modes (it says %r)" % app.get("filterEditor.value0")["value"])
+                wait_for_editor_status(app, "Matches 2 of 5 stations")
+                close_filter_editor(app)
+                wait_for(["K1ABC", "W6XYZ"])
+                quit_and_check_log(app)
+    finally:
+        shutil.rmtree(config_dir, ignore_errors=True)
+
 def test_filter_editor():
     """Making, changing, renaming, copying and deleting Saved Filters, and
     hiding and restoring the examples."""
@@ -3974,6 +4052,7 @@ SCENARIOS = {
     "filter_sets": test_filter_sets,
     "filter_editor": test_filter_editor,
     "filter_conflicts": test_filter_conflicts,
+    "filter_several_values": test_filter_several_values,
     "filter_files": test_filter_files,
     "filter_upgrade": test_filter_upgrade,
     "saved_filters": test_saved_filters,
