@@ -23,6 +23,7 @@
 
 #include "ReporterFilter.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <locale>
@@ -378,6 +379,172 @@ bool ReporterFilter::MatchesAll(const Conditions& conditions, const Row& row, co
         if (!Matches(condition, row, now)) return false;
     }
     return true;
+}
+
+namespace
+{
+
+// The numbers a station's value could be, given some conditions: anything
+// from low to high, each perhaps not itself, but none of the excluded ones.
+// A time is how many minutes ago it was, with never as infinitely long ago.
+struct Range
+{
+    double low = -INFINITY;
+    bool lowIncluded = true;
+    double high = INFINITY;
+    bool highIncluded = true;
+    std::vector<double> excluded;
+
+    void atLeast(double number, bool included)
+    {
+        if (number > low) { low = number; lowIncluded = included; }
+        else if (number == low) lowIncluded &= included;
+    }
+
+    void atMost(double number, bool included)
+    {
+        if (number < high) { high = number; highIncluded = included; }
+        else if (number == high) highIncluded &= included;
+    }
+
+    bool isEmpty() const
+    {
+        if (low > high) return true;
+        if (low < high) return false;
+        if (!lowIncluded || !highIncluded) return true;
+        return std::find(excluded.begin(), excluded.end(), low) != excluded.end();
+    }
+};
+
+bool numbersCanMatch(const ReporterFilter::Conditions& conditions)
+{
+    Range range;
+    for (auto& condition : conditions)
+    {
+        double number = 0;
+        parseFixed(condition.value, number);
+        switch (condition.op)
+        {
+            case ReporterFilter::Op::AT_LEAST: range.atLeast(number, true); break;
+            case ReporterFilter::Op::MORE_THAN: range.atLeast(number, false); break;
+            case ReporterFilter::Op::AT_MOST: range.atMost(number, true); break;
+            case ReporterFilter::Op::LESS_THAN: range.atMost(number, false); break;
+            case ReporterFilter::Op::EQUAL:
+                range.atLeast(number, true);
+                range.atMost(number, true);
+                break;
+            case ReporterFilter::Op::NOT_EQUAL: range.excluded.push_back(number); break;
+
+            // Within the last N minutes, or more than N minutes ago (which
+            // never is).
+            case ReporterFilter::Op::WITHIN_MINUTES: range.atMost(number, true); break;
+            case ReporterFilter::Op::MORE_THAN_MINUTES_AGO: range.atLeast(number, false); break;
+            default: break;
+        }
+    }
+    return !range.isEmpty();
+}
+
+bool textCanMatch(ReporterFilter::Field field, const ReporterFilter::Conditions& conditions)
+{
+    // Exactly what it is, if a condition says so: then it's just whether that
+    // meets the rest.
+    wxString exactly;
+    bool isExact = false;
+    for (auto& condition : conditions)
+    {
+        if (condition.op != ReporterFilter::Op::IS) continue;
+        wxString value = condition.value.Lower();
+        if (isExact && value != exactly) return false;
+        exactly = value;
+        isExact = true;
+    }
+    if (isExact)
+    {
+        ReporterFilter::Row row;
+        row.text[static_cast<int>(field)] = exactly;
+        for (auto& condition : conditions)
+        {
+            if (!ReporterFilter::Matches(condition, row, wxDateTime::Now())) return false;
+        }
+        return true;
+    }
+
+    // Otherwise, how it must start: every "starts with" must fit the longest.
+    wxString start;
+    for (auto& condition : conditions)
+    {
+        if (condition.op != ReporterFilter::Op::STARTS_WITH) continue;
+        wxString value = condition.value.Lower();
+        if (value.Length() > start.Length()) std::swap(value, start);
+        if (!start.StartsWith(value)) return false;
+    }
+
+    // What it must contain, including how it starts.
+    std::vector<wxString> contains {start};
+    bool mustStartWithNumber = false;
+    bool mustNotStartWithNumber = false;
+    for (auto& condition : conditions)
+    {
+        if (condition.op == ReporterFilter::Op::CONTAINS) contains.push_back(condition.value.Lower());
+        mustStartWithNumber |= condition.op == ReporterFilter::Op::STARTS_WITH_NUMBER;
+        mustNotStartWithNumber |= condition.op == ReporterFilter::Op::DOES_NOT_START_WITH_NUMBER;
+    }
+    if (mustStartWithNumber && mustNotStartWithNumber) return false;
+
+    // (Leading spaces don't count when it comes to numbers, so a start that's
+    // only spaces could be followed by either.)
+    if (!wxString(start).Trim(false).IsEmpty())
+    {
+        if (mustStartWithNumber && !startsWithNumber(start)) return false;
+        if (mustNotStartWithNumber && startsWithNumber(start)) return false;
+    }
+
+    for (auto& condition : conditions)
+    {
+        wxString value = condition.value.Lower();
+        if (condition.op == ReporterFilter::Op::DOES_NOT_START_WITH && start.StartsWith(value)) return false;
+        if (condition.op == ReporterFilter::Op::DOES_NOT_CONTAIN)
+        {
+            for (auto& text : contains)
+            {
+                if (text.Contains(value)) return false;
+            }
+        }
+    }
+
+    // Anything else (such as "is not") leaves plenty that it could be.
+    return true;
+}
+
+} // namespace
+
+bool ReporterFilter::CanMatch(const Conditions& conditions)
+{
+    for (int index = 0; index < NUM_FIELDS; index++)
+    {
+        auto field = static_cast<Field>(index);
+        Conditions forField;
+        for (auto& condition : conditions)
+        {
+            if (condition.field == field && IsUsable(condition)) forField.push_back(condition);
+        }
+        if (forField.empty()) continue;
+
+        bool canMatch = KindOf(field) == Kind::TEXT ? textCanMatch(field, forField) : numbersCanMatch(forField);
+        if (!canMatch) return false;
+    }
+    return true;
+}
+
+bool ReporterFilter::Conflict(const Conditions& first, const Conditions& second)
+{
+    if (first.empty() || second.empty()) return false;
+    if (!CanMatch(first) || !CanMatch(second)) return false;
+
+    Conditions both = first;
+    both.insert(both.end(), second.begin(), second.end());
+    return !CanMatch(both);
 }
 
 wxString ReporterFilter::ToDisplayValue(Field field, const wxString& value, bool metricDistances, bool frequencyInKhz)

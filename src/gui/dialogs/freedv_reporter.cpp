@@ -1869,6 +1869,33 @@ void FreeDVReporterDialog::useFilter_(wxString const& name, bool on)
     model->refreshAllRows();
 }
 
+ReporterFilter::Conditions FreeDVReporterDialog::activeSavedFilterConditions_()
+{
+    auto filter = filterStore_->find(chosenFilter_);
+    return (chosenFilterOn_ && filter != nullptr) ? filter->conditions : ReporterFilter::Conditions();
+}
+
+bool FreeDVReporterDialog::conflictsWithQuickFilter_(ReporterFilter::Conditions const& conditions)
+{
+    FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
+    return ReporterFilter::Conflict(conditions, model->getQuickFilterConditions());
+}
+
+void FreeDVReporterDialog::turnOnFilter_(wxString const& name)
+{
+    // The Saved Filter wins: what's left of a Quick Filter could make no
+    // sense, so it's cleared whole.
+    auto filter = filterStore_->find(name);
+    bool conflicts = filter != nullptr && conflictsWithQuickFilter_(filter->conditions);
+    useFilter_(name, true);
+    if (conflicts)
+    {
+        setQuickFilter_({});
+        wxMessageBox(_("Your Quick Filter conflicts and has been cleared."), _("Saved Filter"),
+                     wxOK | wxICON_INFORMATION, this);
+    }
+}
+
 void FreeDVReporterDialog::setQuickFilter_(ReporterFilter::Conditions const& conditions)
 {
     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
@@ -2007,7 +2034,7 @@ void FreeDVReporterDialog::OnFilterChosen(wxCommandEvent& event)
     {
         if (entry.first->GetId() == event.GetId())
         {
-            useFilter_(wxString(entry.second), true);
+            turnOnFilter_(wxString(entry.second));
             break;
         }
     }
@@ -2015,7 +2042,14 @@ void FreeDVReporterDialog::OnFilterChosen(wxCommandEvent& event)
 
 void FreeDVReporterDialog::OnFilterToggle(wxCommandEvent&)
 {
-    useFilter_(wxString(chosenFilter_), m_filterToggle->GetValue());
+    if (m_filterToggle->GetValue())
+    {
+        turnOnFilter_(wxString(chosenFilter_));
+    }
+    else
+    {
+        useFilter_(wxString(chosenFilter_), false);
+    }
 }
 
 void FreeDVReporterDialog::OnClearQuickFilter(wxCommandEvent&)
@@ -2057,7 +2091,36 @@ void FreeDVReporterDialog::editFilter_(ReporterFilter::NamedSet const& filter)
                          _("Save Filter"), wxOK | wxICON_ERROR, &editor);
             return false;
         }
-        useFilter_(edited.name, true);
+
+        // It's turned on, unless it conflicts with the Quick Filter in use
+        // and that's to be kept.
+        bool turnOn = true;
+        bool clearQuickFilter = false;
+        if (conflictsWithQuickFilter_(edited.conditions))
+        {
+            wxMessageDialog question(&editor,
+                wxString::Format(_("\"%s\" has been saved, but it conflicts with your Quick Filter."), edited.name),
+                _("Save Filter"), wxYES_NO | wxICON_QUESTION);
+            question.SetYesNoLabels(_("Keep Quick Filter"), _("Use Saved Filter"));
+            turnOn = clearQuickFilter = ShowMessageDialog(question) == wxID_NO;
+        }
+
+        if (turnOn)
+        {
+            useFilter_(edited.name, true);
+        }
+        else if (replace && !original.IsEmpty() && original == chosenFilter_)
+        {
+            // What was edited was in use: it can't be on now, but it's still
+            // the one chosen.
+            useFilter_(edited.name, false);
+        }
+        else
+        {
+            // A new one isn't turned on, and whatever was in use stays as it was.
+            useFilter_(wxString(chosenFilter_), chosenFilterOn_);
+        }
+        if (clearQuickFilter) setQuickFilter_({});
         rebuildFilterMenu_();
         return true;
     };
@@ -2138,7 +2201,14 @@ void FreeDVReporterDialog::OnImportFilter(wxCommandEvent&)
                      wxOK | wxICON_ERROR, this);
         return;
     }
-    if (isChosen) useFilter_(filter.name, chosenFilterOn_);
+    if (isChosen && chosenFilterOn_)
+    {
+        turnOnFilter_(filter.name);
+    }
+    else if (isChosen)
+    {
+        useFilter_(filter.name, false);
+    }
     rebuildFilterMenu_();
 }
 
@@ -2258,47 +2328,92 @@ void FreeDVReporterDialog::OnColumnHeaderRightClick(wxDataViewEvent& event)
             auto newConditions = m->getQuickFilterConditions();
             ReporterFilter::Condition condition {field, op, wxEmptyString};
 
-            if (ReporterFilter::NeedsValue(op))
+            bool replacing = existing >= 0 && existing < (int)newConditions.size();
+            auto withCondition = [newConditions, existing, replacing](ReporterFilter::Condition const& added) {
+                auto result = newConditions;
+                if (replacing)
+                {
+                    result[existing] = added;
+                }
+                else
+                {
+                    result.push_back(added);
+                }
+                return result;
+            };
+
+            wxString value = replacing ?
+                ReporterFilter::ToDisplayValue(field, newConditions[existing].value, metric, khz) : wxString();
+            while (true)
             {
-                wxString current = (existing >= 0 && existing < (int)newConditions.size()) ?
-                    ReporterFilter::ToDisplayValue(field, newConditions[existing].value, metric, khz) : wxString();
-                wxString prompt = _("Enter value for Quick Filter:");
-                wxString unit = ReporterFilter::UnitLabel(field, metric, khz);
-                if (!unit.IsEmpty())
+                if (ReporterFilter::NeedsValue(op))
                 {
-                    // TRANSLATORS: %s is a unit, e.g. "km" or "minutes".
-                    prompt = wxString::Format(_("Enter value for Quick Filter (%s):"), unit);
+                    wxString prompt = _("Enter value for Quick Filter:");
+                    wxString unit = ReporterFilter::UnitLabel(field, metric, khz);
+                    if (!unit.IsEmpty())
+                    {
+                        // TRANSLATORS: %s is a unit, e.g. "km" or "minutes".
+                        prompt = wxString::Format(_("Enter value for Quick Filter (%s):"), unit);
+                    }
+                    if (chosenFilterOn_)
+                    {
+                        prompt += "\n" + wxString::Format(_("Temporarily combined with Saved Filter \"%s\""), chosenFilter_);
+                    }
+
+                    // How many stations would be listed with the value typed.
+                    auto countShown = [this, field, op, metric, khz, withCondition](wxString const& shown,
+                                                                                    std::pair<int, int>& counts) {
+                        ReporterFilter::Condition typed {field, op, wxEmptyString};
+                        wxString entered = ReporterFilter::IsCallsign(field) ? shown.Upper() : shown;
+                        if (!ReporterFilter::FromDisplayValue(field, entered, metric, khz, typed.value) ||
+                            !ReporterFilter::IsUsable(typed))
+                        {
+                            return false;
+                        }
+                        auto all = withCondition(typed);
+                        auto saved = activeSavedFilterConditions_();
+                        all.insert(all.end(), saved.begin(), saved.end());
+                        FreeDVReporterDataModel* m = static_cast<FreeDVReporterDataModel*>(m_listSpots->GetModel());
+                        counts = m->countShownWith(all);
+                        return true;
+                    };
+
+                    QuickFilterValueDialog dlg(this, prompt, value, ReporterFilter::IsCallsign(field), countShown);
+                    if (dlg.ShowModal() != wxID_OK) return;
+                    value = dlg.getValue();
+                    if (ReporterFilter::IsCallsign(field)) value.MakeUpper();
+                    if (!ReporterFilter::FromDisplayValue(field, value, metric, khz, condition.value) ||
+                        !ReporterFilter::IsUsable(condition))
+                    {
+                        wxMessageBox(_("This column's filter needs a number (0 or more for minutes)."),
+                                     _("Quick Filter"), wxOK | wxICON_WARNING, this);
+                        return;
+                    }
                 }
-                if (chosenFilterOn_)
+
+                // No station could ever match both this and the Saved Filter
+                // that's on: rather than an empty list, say so. Back goes
+                // back to the value, if there is one.
+                auto result = withCondition(condition);
+                if (ReporterFilter::Conflict(activeSavedFilterConditions_(), result))
                 {
-                    prompt += "\n" + wxString::Format(_("Temporarily combined with Saved Filter \"%s\""), chosenFilter_);
-                }
-                wxTextEntryDialog dlg(this, prompt, _("Quick Filter"),
-                                      ReporterFilter::IsCallsign(field) ? current.Upper() : current);
-#if wxCHECK_VERSION(3,1,0)
-                if (ReporterFilter::IsCallsign(field)) dlg.ForceUpper();
-#endif // wxCHECK_VERSION(3,1,0)
-                if (dlg.ShowModal() != wxID_OK) return;
-                wxString value = dlg.GetValue();
-                if (ReporterFilter::IsCallsign(field)) value.MakeUpper();
-                if (!ReporterFilter::FromDisplayValue(field, value, metric, khz, condition.value) ||
-                    !ReporterFilter::IsUsable(condition))
-                {
-                    wxMessageBox(_("This column's filter needs a number (0 or more for minutes)."),
-                                 _("Quick Filter"), wxOK | wxICON_WARNING, this);
+                    wxString message = _("Your Quick Filter conflicts and can't be applied.");
+                    if (!ReporterFilter::NeedsValue(op))
+                    {
+                        wxMessageBox(message, _("Quick Filter"), wxOK | wxICON_WARNING, this);
+                        return;
+                    }
+                    // (OK is the usual Yes, so the buttons are where they're
+                    // expected to be.)
+                    wxMessageDialog conflict(this, message, _("Quick Filter"), wxYES_NO | wxICON_WARNING);
+                    conflict.SetYesNoLabels(_("OK"), _("Back"));
+                    if (ShowMessageDialog(conflict) == wxID_NO) continue;
                     return;
                 }
-            }
 
-            if (existing >= 0 && existing < (int)newConditions.size())
-            {
-                newConditions[existing] = condition;
+                setQuickFilter_(result);
+                return;
             }
-            else
-            {
-                newConditions.push_back(condition);
-            }
-            setQuickFilter_(newConditions);
         }, menuItem->GetId());
     }
 

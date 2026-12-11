@@ -163,6 +163,17 @@ public:
     static bool MatchesAll(const Conditions& conditions, const Row& row, const wxDateTime& now);
     static bool IsUsable(const Condition& condition);
 
+    // Whether any station at all could meet every condition: false only when
+    // they contradict each other, e.g. a distance less than 1000 and more
+    // than 2000. (A list that's merely empty now doesn't count: no station
+    // may happen to have a callsign that's searched for.) Conditions that
+    // can't be used are ignored, as by Matches().
+    static bool CanMatch(const Conditions& conditions);
+
+    // Whether two lots of conditions, each of which could match on its own,
+    // can't both match: a Saved Filter and a Quick Filter, say.
+    static bool Conflict(const Conditions& first, const Conditions& second);
+
     // What the window shows for a value in fixed units, and back: the
     // distance in km or miles, the frequency in kHz or MHz. Anything else is
     // unchanged. FromDisplayValue() returns false if a number was needed and

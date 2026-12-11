@@ -127,4 +127,26 @@ private:
     void onCharHook_(wxKeyEvent& event);
 };
 
+// Asks for the value of a Quick Filter condition, set from a column's
+// heading, saying how many stations it would leave listed as it's typed.
+class QuickFilterValueDialog : public wxDialog
+{
+public:
+    // How many stations a value would leave listed, of how many; false if
+    // the value can't be used (e.g. a distance that isn't a number).
+    using CountShown = std::function<bool(wxString const& value, std::pair<int, int>& counts)>;
+
+    QuickFilterValueDialog(wxWindow* parent, wxString const& prompt, wxString const& value, bool upperCase,
+                           CountShown countShown);
+
+    wxString getValue() const;
+
+private:
+    wxTextCtrl* value_;
+    wxStaticText* count_;
+    CountShown countShown_;
+
+    void updateCount_();
+};
+
 #endif // DLG_REPORTER_FILTERS_H

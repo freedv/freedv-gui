@@ -583,6 +583,16 @@ class FreeDVReporterDialog : public wxFrame
         void useFilter_(wxString const& name, bool on);
         void setQuickFilter_(ReporterFilter::Conditions const& conditions);
 
+        // Turns a Saved Filter on from the Filter menu or the footer button,
+        // clearing a Quick Filter that conflicts with it.
+        void turnOnFilter_(wxString const& name);
+
+        // The conditions of the Saved Filter that's on, if one is.
+        ReporterFilter::Conditions activeSavedFilterConditions_();
+
+        // Whether conditions conflict with the Quick Filter in use.
+        bool conflictsWithQuickFilter_(ReporterFilter::Conditions const& conditions);
+
         // After the Saved Filters, or which is chosen, have changed.
         void rebuildFilterMenu_();
         void updateFilterMenus_();

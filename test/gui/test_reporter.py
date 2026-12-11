@@ -2303,6 +2303,180 @@ def test_filter_sets():
         shutil.rmtree(config_dir, ignore_errors=True)
 
 
+
+def test_filter_conflicts():
+    """Conflicts between a Saved Filter and a Quick Filter (#1101): no station
+    could ever match both. A Quick Filter that conflicts isn't applied; a
+    Saved Filter turned on clears it; one saved asks which to keep. The box
+    for a Quick Filter's value says how many stations it would leave."""
+    config_dir = tempfile.mkdtemp(prefix="freedvtest-config-")
+    try:
+        config = os.path.join(config_dir, "freedv.conf")
+        folder = os.path.join(config_dir, "filters")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "Talking.fdvfilter"), "w") as file:
+            file.write("FreeDV Reporter Saved Filter 1\nname=Talking\ndescription=Not in a net\n"
+                       "message|does_not_start_with_number|\n")
+        talking = "Talking  –  Not in a net"
+
+        with ReporterServer() as server:
+            server.station("K1ABC", "FN42").set_frequency(14236000)
+            server.station("VK5DGR", "PF95", rx_only=True).set_frequency(7177000)
+            server.station("W6XYZ", "DM13").set_frequency(28330000)
+            everyone = ["VK5DGR", "K1ABC", "W6XYZ"]
+            far = ["VK5DGR", "K1ABC"]
+
+            freedvtest.write_config(config, reporter_settings(server.hostname, **{
+                "/Reporting/FreeDV/SavedFilters/Folder": folder}))
+            with freedvtest.start(config=config) as app:
+                open_reporter(app)
+                wait_for_callsigns(app, everyone)
+
+                def wait_for_message(expected):
+                    """Waits for a message box saying this, and returns it."""
+                    def find():
+                        for box in app.message_boxes():
+                            if box["message"] == expected:
+                                return box
+                        return None
+                    box = app.wait_until(find, timeout=10, description="a message box saying %r" % expected)
+                    app.message_boxes(clear=True)
+                    return box
+
+                def quick_filter(column, comparison, value):
+                    app.column_context_menu(LIST, column, choose=comparison)
+                    app.wait_for_window("@Quick Filter")
+                    app.set_value("quickFilter.value", value)
+                    app.click("@Quick Filter/OK")
+                    app.wait_for_window_closed("@Quick Filter")
+                    app.activate("reporter")
+
+                def wait_for_count(expected):
+                    app.wait_until(lambda: label(app, "quickFilter.count").strip() == expected, timeout=10,
+                                   description="the value box to say %r (it says %r)" %
+                                               (expected, label(app, "quickFilter.count")))
+
+                # The value box counts the stations as the value's typed, with
+                # the Saved Filter that's on.
+                app.menu("Filter/" + EXAMPLE_FILTERS["Near"], window="reporter")
+                wait_for_callsigns(app, ["W6XYZ"])
+                app.message_boxes(clear=True)
+                app.column_context_menu(LIST, DISTANCE, choose=">  (Greater than)")
+                app.wait_for_window("@Quick Filter")
+                app.set_value("quickFilter.value", "50")
+                wait_for_count("Matches 1 of 3 stations")
+                app.set_value("quickFilter.value", "far")
+                wait_for_count("")
+                app.set_value("quickFilter.value", "2000")
+                wait_for_count("Matches 0 of 3 stations")
+
+                # It conflicts with Near: Back goes back to the value...
+                app.answer_next_message_box("no")
+                app.click("@Quick Filter/OK")
+                box = wait_for_message("Your Quick Filter conflicts and can't be applied.")
+                check(box["style"] & 0x0A == 0x0A, "Back and OK offered: style %#x" % box["style"])
+                app.wait_for_window("@Quick Filter")
+                app.wait_until(lambda: app.get("quickFilter.value")["value"] == "2000", timeout=10,
+                               description="the value kept")
+
+                # ... and OK leaves it out.
+                app.click("@Quick Filter/OK")
+                wait_for_message("Your Quick Filter conflicts and can't be applied.")
+                app.wait_for_window_closed("@Quick Filter")
+                app.activate("reporter")
+                wait_for_callsigns(app, ["W6XYZ"])
+                check_filter_button(app, "Filter", on=True)
+
+                # One that doesn't conflict is applied, even if nothing matches
+                # now: no pop-up.
+                quick_filter(CALLSIGN, "Is", "VK5DGR")
+                wait_for_callsigns(app, [])
+                check_filter_button(app, "Filter+", on=True)
+                check_equal(app.message_boxes(clear=True), [], "Message boxes")
+                app.menu("Filter/Clear Quick Filter", window="reporter")
+                wait_for_callsigns(app, ["W6XYZ"])
+
+                # A comparison with no value: only OK.
+                app.menu("Filter/" + talking, window="reporter")
+                wait_for_callsigns(app, everyone)
+                app.column_context_menu(LIST, MESSAGE, choose="Starts with a number")
+                box = wait_for_message("Your Quick Filter conflicts and can't be applied.")
+                check(box["style"] & 0x0A == 0, "Only OK offered: style %#x" % box["style"])
+                check(not app.window_exists("@Quick Filter"), "A value was asked for")
+                wait_for_callsigns(app, everyone)
+                check_filter_button(app, "Filter", on=True)
+
+                # Turning a Saved Filter on, with the button or from the menu,
+                # clears a Quick Filter that conflicts with it, whole.
+                app.click("reporter.btnFilter")
+                app.column_context_menu(LIST, MESSAGE, choose="Starts with a number")
+                quick_filter(DISTANCE, ">  (Greater than)", "2000")
+                wait_for_callsigns(app, [])
+                check_filter_button(app, "Filter+", on=False)
+                check_equal(app.message_boxes(clear=True), [], "Message boxes with the Saved Filter off")
+                app.click("reporter.btnFilter")
+                wait_for_message("Your Quick Filter conflicts and has been cleared.")
+                wait_for_callsigns(app, everyone)
+                check_filter_button(app, "Filter", on=True)
+
+                app.click("reporter.btnFilter")
+                quick_filter(DISTANCE, ">  (Greater than)", "2000")
+                wait_for_callsigns(app, far)
+                app.menu("Filter/" + EXAMPLE_FILTERS["Near"], window="reporter")
+                wait_for_message("Your Quick Filter conflicts and has been cleared.")
+                wait_for_callsigns(app, ["W6XYZ"])
+                check_filter_button(app, "Filter", on=True)
+
+                # One that doesn't conflict leaves it.
+                app.click("reporter.btnFilter")
+                quick_filter(DISTANCE, ">  (Greater than)", "2000")
+                wait_for_callsigns(app, far)
+                app.menu("Filter/" + talking, window="reporter")
+                check_filter_button(app, "Filter+", on=True)
+                wait_for_callsigns(app, far)
+                check_equal(app.message_boxes(clear=True), [], "Message boxes")
+
+                # Saving one that conflicts asks. Keeping the Quick Filter
+                # leaves what was edited chosen but off...
+                app.menu("Filter/Clear Quick Filter", window="reporter")
+                app.menu("Filter/" + EXAMPLE_FILTERS["Near"], window="reporter")
+                quick_filter(DISTANCE, "<  (Less than)", "500")
+                wait_for_callsigns(app, ["W6XYZ"])
+                check_filter_button(app, "Filter+", on=True)
+                check_equal(app.message_boxes(clear=True), [], "Message boxes")
+                open_filter_editor(app)
+                app.set_value("filterEditor.condition0", "more than")
+                app.set_value("filterEditor.value0", "1000")
+                close_filter_editor(app)
+                box = wait_for_message("\"Near\" has been saved, but it conflicts with your Quick Filter.")
+                check(box["style"] & 0x0A == 0x0A, "Two answers offered: style %#x" % box["style"])
+                wait_for_callsigns(app, ["W6XYZ"])
+                check_filter_button(app, "Filter+", on=False)
+                check_equal(is_chosen(app, "Near  –  Within 1000km"), True, "Near chosen")
+
+                # ... and a new one isn't turned on, nor what was in use.
+                open_filter_editor(app)
+                app.set_value("filterEditor.name", "Far")
+                close_filter_editor(app, "btnSaveAsNew")
+                wait_for_message("\"Far\" has been saved, but it conflicts with your Quick Filter.")
+                wait_for_callsigns(app, ["W6XYZ"])
+                check_filter_button(app, "Filter+", on=False)
+                check_equal(is_chosen(app, "Far  –  Within 1000km"), False, "Far chosen")
+                check_equal(is_chosen(app, "Near  –  Within 1000km"), True, "Near chosen")
+
+                # Using the Saved Filter clears the Quick Filter.
+                open_filter_editor(app)
+                app.answer_next_message_box("no")
+                close_filter_editor(app)
+                wait_for_message("\"Near\" has been saved, but it conflicts with your Quick Filter.")
+                wait_for_callsigns(app, far)
+                check_filter_button(app, "Filter", on=True)
+                check_equal(app.menu_enabled("Filter/Clear Quick Filter", window="reporter"), False,
+                            "Clear Quick Filter enabled")
+                quit_and_check_log(app)
+    finally:
+        shutil.rmtree(config_dir, ignore_errors=True)
+
 def test_filter_editor():
     """Making, changing, renaming, copying and deleting Saved Filters, and
     hiding and restoring the examples."""
@@ -3759,6 +3933,7 @@ SCENARIOS = {
     "text_filters": test_text_filters,
     "filter_sets": test_filter_sets,
     "filter_editor": test_filter_editor,
+    "filter_conflicts": test_filter_conflicts,
     "filter_files": test_filter_files,
     "filter_upgrade": test_filter_upgrade,
     "saved_filters": test_saved_filters,

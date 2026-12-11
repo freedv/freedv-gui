@@ -1,13 +1,14 @@
-# FreeDV language translation template
-# Copyright (C) 2026 FreeDV Project
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
 # This file is distributed under the same license as the FreeDV package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 #, fuzzy
 msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.0.0\n"
-"Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-12-06 22:35-0800\n"
+"Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+"POT-Creation-Date: 2026-12-11 18:59+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -166,7 +167,7 @@ msgstr ""
 msgid "Backspace"
 msgstr ""
 
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_reporter_filters.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/freedv_reporter.cpp
 msgid "Delete"
 msgstr ""
 
@@ -486,6 +487,14 @@ msgid "Force RX Only reporting"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
+msgid "Saved Filters Folder:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Changing this doesn't move existing filters."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Callsign List"
 msgstr ""
 
@@ -599,7 +608,7 @@ msgstr ""
 msgid "Add"
 msgstr ""
 
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_reporter_filters.cpp
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Remove"
 msgstr ""
 
@@ -860,11 +869,15 @@ msgid "CSV files (*.csv)"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
+msgid "Choose Saved Filters folder"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Press any key..."
 msgstr ""
 
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-#: src/main.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_reporter_filters.cpp
+#: src/gui/dialogs/dlg_setup_wizard.cpp src/main.cpp
 msgid "Cancel"
 msgstr ""
 
@@ -941,29 +954,47 @@ msgid "Recording"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"
+msgid "Edit Saved Filter"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "FreeDV Reporter Filters"
+msgid "New Saved Filter"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp src/gui/dialogs/log_entry.cpp
+msgid "Name:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Saved filter:"
+msgid "Description:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Choosing a saved filter puts its conditions below."
+msgid "Shown with the name in the Filter menu (optional)."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "New"
+msgid "Show only stations that match ALL of these:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid ""
-"Starts a new filter: clears the conditions below. Add some, then Save to "
-"name it."
+msgid "Select a row and press Delete to remove it."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Add condition"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Remove condition"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Removes the selected row."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Save as new"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
@@ -972,38 +1003,9 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 msgid ""
-"Saves the conditions below as the chosen saved filter, or asks for a name if "
-"none is chosen."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Save As..."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Import..."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Adds a saved filter from a file, e.g. one another station exported."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Export..."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid ""
-"Writes the chosen saved filter, with the conditions below, to a file to pass "
-"on."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "List only the stations that meet all of these conditions:"
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Add Condition"
+"Time since the station last transmitted or, if it hasn't yet, since it "
+"connected. (Last TX treats a station that hasn't transmitted as longer ago "
+"than any time.)"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
@@ -1011,61 +1013,45 @@ msgid "This needs to be a number (0 or more for minutes)."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "There's already a filter with this name."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "Correct the values shown in red."
 msgstr ""
 
-#. TRANSLATORS: e.g. "12 of 40 stations listed".
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Add a condition."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Fill in the empty values."
+msgstr ""
+
+#. TRANSLATORS: e.g. "Matches 12 of 40 stations".
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 #, c-format
-msgid "%d of %d stations listed"
+msgid "Matches %d of %d stations"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Name for this filter:"
+msgid "Change the name to save as a new filter."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Save Filter"
+msgid "Keeps the original, and saves this as another filter."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Import Filter"
-msgstr ""
-
-#. TRANSLATORS: e.g. "net.fdvfilter can't be imported: this version of FreeDV can't use its
-#. condition "antenna|is|yagi"."
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, c-format
-msgid ""
-"%s can't be imported: this version of FreeDV can't use its condition \"%s\"."
+msgid "Saves the filter and turns it on."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-#, c-format
-msgid "%s isn't a FreeDV Reporter filter."
+msgid "Saves the filter under its new name and turns it on."
 msgstr ""
 
-#. TRANSLATORS: e.g. "net.fdvfilter can't be imported: its Distance condition has "far",
-#. which isn't a number it can use."
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, c-format
-msgid ""
-"%s can't be imported: its %s condition has \"%s\", which isn't a number it "
-"can use."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, c-format
-msgid "%s can't be imported: it has no conditions."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Export Filter"
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, c-format
-msgid "Couldn't write %s."
+#: src/gui/dialogs/dlg_reporter_filters.cpp src/gui/dialogs/freedv_reporter.cpp
+msgid "Quick Filter"
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
@@ -1418,14 +1404,6 @@ msgid "freq."
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Idle Off"
-msgstr ""
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "Filter Off"
-msgstr ""
-
-#: src/gui/dialogs/freedv_reporter.cpp
 msgid "Message:"
 msgstr ""
 
@@ -1480,23 +1458,35 @@ msgid "Last RX Callsign"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Idle more than (minutes)..."
+msgid "Clear Quick Filter"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Disabled"
+msgid "Manage Filters"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Custom..."
+msgid "New..."
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Use Filter"
+msgid "Edit..."
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Edit Filters..."
+msgid "Import..."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Export..."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Show example filters"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Restore example filters"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1552,63 +1542,122 @@ msgstr ""
 msgid "Dir"
 msgstr ""
 
-#. TRANSLATORS: %d is a number of minutes.
-#: src/gui/dialogs/freedv_reporter.cpp
-#, c-format
-msgid "Idle %d"
-msgstr ""
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "Enter number of minutes: "
-msgstr ""
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "Max Idle Time"
-msgstr ""
-
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
 msgid "QSY request sent to %s"
 msgstr ""
 
-#. TRANSLATORS: the number of conditions in the filter.
 #: src/gui/dialogs/freedv_reporter.cpp
-#, c-format
-msgid "%d condition"
-msgid_plural "%d conditions"
-msgstr[0] ""
-msgstr[1] ""
+msgid "Saved Filter"
+msgstr ""
 
-#. TRANSLATORS: %s is the filter's name, or e.g. "2 conditions".
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Your Quick Filter conflicts and has been cleared."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "(no saved filters)"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Click: filter on/off (amber = on)"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Choose a filter from the Filter menu"
+msgstr ""
+
+#. TRANSLATORS: %s is the columns it's made from, e.g. "Distance, Message".
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
-msgid "Filter: %s"
+msgid "Quick Filter: %s (right-click a heading to change)"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Couldn't save the filter in %s."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Save Filter"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "\"%s\" has been saved, but it conflicts with your Quick Filter."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Keep Quick Filter"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Use Saved Filter"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Delete Filter"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Delete the filter \"%s\"?"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Couldn't delete the filter from %s."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Import Filter"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
 msgid ""
-"Only stations meeting the filter (%s) are listed. Click to list them all."
+"There's already a filter called \"%s\". Overwrite it, or give this one "
+"another name?"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid ""
-"Turns the filter (Filter->Edit Filters...) off and on. Right-click a "
-"column's heading to filter by it."
+msgid "Overwrite"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Enter value for column filter:"
+msgid "Rename..."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Another name for this filter:"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Export Filter"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Couldn't write %s."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Enter value for Quick Filter:"
 msgstr ""
 
 #. TRANSLATORS: %s is a unit, e.g. "km" or "minutes".
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
-msgid "Enter value for column filter (%s):"
+msgid "Enter value for Quick Filter (%s):"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Set Column Filter"
+#, c-format
+msgid "Temporarily combined with Saved Filter \"%s\""
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1616,7 +1665,19 @@ msgid "This column's filter needs a number (0 or more for minutes)."
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Clear Column Filter"
+msgid "Your Quick Filter conflicts and can't be applied."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Back"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "OK"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Remove this column from Quick Filter"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1673,10 +1734,6 @@ msgstr ""
 
 #: src/gui/dialogs/log_entry.cpp
 msgid "RX Report:"
-msgstr ""
-
-#: src/gui/dialogs/log_entry.cpp
-msgid "Name:"
 msgstr ""
 
 #: src/gui/dialogs/log_entry.cpp
@@ -1813,7 +1870,15 @@ msgid "Message"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "Idle"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid ">= (Greater or equal to)"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "at least"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1821,7 +1886,15 @@ msgid ">  (Greater than)"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "more than"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "=  (Equal to)"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "equal to"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1829,7 +1902,15 @@ msgid "!= (Not equal to)"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "not equal to"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "<  (Less than)"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "less than"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1837,7 +1918,15 @@ msgid "<= (Less or equal to)"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "at most"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "Is"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "is"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1845,7 +1934,15 @@ msgid "Is not"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "is not"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "Contains"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "contains"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1853,7 +1950,15 @@ msgid "Does not contain"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "does not contain"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "Starts with"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "starts with"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1861,7 +1966,15 @@ msgid "Does not start with"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "does not start with"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "Starts with a number"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "starts with a number"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1869,11 +1982,23 @@ msgid "Does not start with a number"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "does not start with a number"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "Within the last (minutes)"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "within the last"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "More than (minutes) ago"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "longer ago than"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1901,19 +2026,72 @@ msgid "minutes"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
-msgid "Hide RX only"
-msgstr ""
-
-#: src/gui/util/ReporterFilter.cpp
-msgid "Active in the last 30 minutes"
-msgstr ""
-
-#: src/gui/util/ReporterFilter.cpp
-msgid "Within 1000 km"
+msgid "Within 1000km"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
 msgid "Within 600 miles"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Hide RX-only stations"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Transmitted in the last 30 minutes"
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+msgid "The filter needs a name."
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+#, c-format
+msgid "The name can have up to %d characters."
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+msgid "The name can't have any of these: \\ / : * ? \" < > |"
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+msgid "The name can't start or end with a dot."
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+msgid "Windows can't have a file with this name."
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+#, c-format
+msgid "%s isn't a FreeDV Reporter filter."
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+#, c-format
+msgid "Couldn't read %s."
+msgstr ""
+
+#. TRANSLATORS: e.g. "net.fdvfilter can't be used: this version of FreeDV can't use its
+#. condition "antenna|is|yagi"."
+#: src/gui/util/ReporterFilterStore.cpp
+#, c-format
+msgid ""
+"%s can't be used: this version of FreeDV can't use its condition \"%s\"."
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+#, c-format
+msgid "%s can't be used: it has no conditions."
+msgstr ""
+
+#. TRANSLATORS: e.g. "net.fdvfilter can't be used: its Distance condition has "far", which
+#. isn't a number it can use."
+#: src/gui/util/ReporterFilterStore.cpp
+#, c-format
+msgid ""
+"%s can't be used: its %s condition has \"%s\", which isn't a number it can "
+"use."
 msgstr ""
 
 #: src/main.cpp

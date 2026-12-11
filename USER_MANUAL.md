@@ -498,7 +498,7 @@ stations that match a filter. There are two kinds, which can be used on their ow
 * **Turning it off and on:** click the **Filter** button at the bottom of the window. It's amber while the filter is
   on. Hover over it to see which filter it is.
 * **Making one:** choose Manage Filters->New..., give it a name (and a description, if you like), and add
-  conditions, such as "Distance less than 1000 km", "Status is not RX Only" or "Message starts with a number". A
+  conditions, such as "Distance less than 1000km", "Status is not RX Only" or "Message starts with a number". A
   station is listed only if it matches all of them. The editor shows how many stations that is as you go.
 * **Idle** is an option as well as the window's columns: it's the time since a station last transmitted or, if it
   hasn't yet, since it connected. "Idle less than 30 minutes" hides stations that have been idle for longer.
@@ -517,11 +517,25 @@ doesn't move existing ones).
 ### Quick Filters
 
 Right-click a column's heading and choose a comparison. Repeat this on the same column or others to narrow the list
-further, e.g. to a range of distances. While there's a Quick Filter:
+further, e.g. to a range of distances. The box where you type the value shows how many stations it would leave, so a
+0 shows straight away that it's too tight or mistyped. While there's a Quick Filter:
 
 * The headings of its columns end with " *", and the Filter button shows a "+".
 * **Remove this column from Quick Filter**, in a heading's menu, removes just that column.
 * **Filter->Clear Quick Filter** removes all of it.
+
+### When the two conflict
+
+A Quick Filter and a Saved Filter conflict when no station could ever match both, e.g. "Distance less than 1000km"
+and "Distance more than 2000km". (A list that's just empty for now, say because a callsign you're looking for isn't
+on, isn't a conflict.) Rather than leaving the list empty with no explanation:
+
+* **Setting a Quick Filter** that conflicts with the Saved Filter that's on: it isn't applied. **Back** returns to
+  the value to change it; **OK** leaves the Quick Filter as it was.
+* **Turning a Saved Filter on**, from the Filter menu or the Filter button: the Saved Filter wins, and the whole Quick
+  Filter is cleared.
+* **Saving a Saved Filter** that conflicts with the Quick Filter: it's always saved, then you're asked which to keep.
+  **Keep Quick Filter** leaves the saved one off; **Use Saved Filter** turns it on and clears the Quick Filter.
 
 # QSO Logging
 

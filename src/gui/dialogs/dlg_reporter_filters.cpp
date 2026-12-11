@@ -24,6 +24,7 @@
 #include "dlg_reporter_filters.h"
 
 #include <algorithm>
+#include <utility>
 
 #include <wx/settings.h>
 
@@ -487,4 +488,57 @@ void ReporterFilterEditor::save_(bool replace)
 {
     // (The state is kept up to date as things are typed.)
     if (callbacks_.save && callbacks_.save(*this, replace)) EndModal(wxID_OK);
+}
+
+QuickFilterValueDialog::QuickFilterValueDialog(wxWindow* parent, wxString const& prompt, wxString const& value,
+                                               bool upperCase, CountShown countShown)
+    : wxDialog(parent, wxID_ANY, _("Quick Filter"), wxDefaultPosition, wxDefaultSize,
+               wxDEFAULT_DIALOG_STYLE)
+    , countShown_(std::move(countShown))
+{
+    SetName("quickFilter");
+
+    auto sizer = new wxBoxSizer(wxVERTICAL);
+    auto promptText = new wxStaticText(this, wxID_ANY, prompt);
+    sizer->Add(promptText, 0, wxALL, FromDIP(10));
+
+    value_ = new wxTextCtrl(this, wxID_ANY, upperCase ? value.Upper() : value);
+    value_->SetName("quickFilter.value");
+#if wxCHECK_VERSION(3,1,0)
+    if (upperCase) value_->ForceUpper();
+#endif // wxCHECK_VERSION(3,1,0)
+    value_->SetMinSize(wxSize(FromDIP(300), -1));
+    sizer->Add(value_, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(10));
+
+    // (Room for the count before it's worked out, so the dialog doesn't
+    // change size.)
+    count_ = new wxStaticText(this, wxID_ANY, " ");
+    count_->SetName("quickFilter.count");
+    sizer->Add(count_, 0, wxEXPAND | wxALL, FromDIP(10));
+
+    sizer->Add(CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10));
+    SetSizerAndFit(sizer);
+    CentreOnParent();
+
+    value_->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { updateCount_(); });
+    updateCount_();
+    value_->SetFocus();
+    value_->SelectAll();
+}
+
+wxString QuickFilterValueDialog::getValue() const
+{
+    return value_->GetValue();
+}
+
+void QuickFilterValueDialog::updateCount_()
+{
+    std::pair<int, int> counts;
+    wxString text = " ";
+    if (countShown_ && countShown_(getValue(), counts))
+    {
+        // TRANSLATORS: e.g. "Matches 12 of 40 stations".
+        text = wxString::Format(_("Matches %d of %d stations"), counts.first, counts.second);
+    }
+    count_->SetLabel(text);
 }

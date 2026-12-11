@@ -268,6 +268,88 @@ bool hasUsableExamples()
     return result;
 }
 
+bool canMatch(ReporterFilter::Conditions const& conditions, bool expected)
+{
+    if (ReporterFilter::CanMatch(conditions) == expected) return true;
+    std::cout << "[";
+    for (auto& condition : conditions) std::cout << ReporterFilter::Serialize(condition).ToStdString() << " ";
+    std::cout << (expected ? "can't match" : "can match") << "] ";
+    return false;
+}
+
+bool findsConditionsThatCantBothMatch()
+{
+    bool result = true;
+
+    // Numbers.
+    result &= canMatch({{Field::DISTANCE, Op::LESS_THAN, "1000"}, {Field::DISTANCE, Op::MORE_THAN, "2000"}}, false);
+    result &= canMatch({{Field::DISTANCE, Op::LESS_THAN, "2000"}, {Field::DISTANCE, Op::MORE_THAN, "1000"}}, true);
+    result &= canMatch({{Field::DISTANCE, Op::LESS_THAN, "1000"}, {Field::DISTANCE, Op::AT_LEAST, "1000"}}, false);
+    result &= canMatch({{Field::DISTANCE, Op::AT_MOST, "1000"}, {Field::DISTANCE, Op::AT_LEAST, "1000"}}, true);
+    result &= canMatch({{Field::SNR, Op::EQUAL, "5"}, {Field::SNR, Op::NOT_EQUAL, "5"}}, false);
+    result &= canMatch({{Field::SNR, Op::EQUAL, "5"}, {Field::SNR, Op::EQUAL, "6"}}, false);
+    result &= canMatch({{Field::SNR, Op::NOT_EQUAL, "5"}, {Field::SNR, Op::NOT_EQUAL, "6"}}, true);
+    result &= canMatch({{Field::IDLE, Op::LESS_THAN, "10"}, {Field::IDLE, Op::MORE_THAN, "30"}}, false);
+
+    // Different columns never conflict.
+    result &= canMatch({{Field::DISTANCE, Op::LESS_THAN, "1000"}, {Field::SNR, Op::MORE_THAN, "2000"}}, true);
+
+    // Times: within the last 10 minutes, but more than 30 ago.
+    result &= canMatch({{Field::LAST_TX, Op::WITHIN_MINUTES, "10"}, {Field::LAST_TX, Op::MORE_THAN_MINUTES_AGO, "30"}},
+                       false);
+    result &= canMatch({{Field::LAST_TX, Op::WITHIN_MINUTES, "30"}, {Field::LAST_TX, Op::MORE_THAN_MINUTES_AGO, "10"}},
+                       true);
+    result &= canMatch({{Field::LAST_TX, Op::WITHIN_MINUTES, "10"}, {Field::LAST_TX, Op::MORE_THAN_MINUTES_AGO, "10"}},
+                       false);
+
+    // Text, ignoring case.
+    result &= canMatch({{Field::TX_MODE, Op::IS, "RADEV1"}, {Field::TX_MODE, Op::IS, "700D"}}, false);
+    result &= canMatch({{Field::TX_MODE, Op::IS, "RADEV1"}, {Field::TX_MODE, Op::IS, "radev1"}}, true);
+    result &= canMatch({{Field::TX_MODE, Op::IS, "RADEV1"}, {Field::TX_MODE, Op::IS_NOT, "radev1"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::IS, "G4MKT"}, {Field::CALLSIGN, Op::STARTS_WITH, "M0"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::IS, "G4MKT"}, {Field::CALLSIGN, Op::CONTAINS, "4mk"}}, true);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G"}, {Field::CALLSIGN, Op::STARTS_WITH, "M"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G"}, {Field::CALLSIGN, Op::STARTS_WITH, "g4"}}, true);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G4"}, {Field::CALLSIGN, Op::DOES_NOT_START_WITH, "G"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G"}, {Field::CALLSIGN, Op::DOES_NOT_START_WITH, "G4"}}, true);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G4M"}, {Field::CALLSIGN, Op::DOES_NOT_CONTAIN, "4"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::CONTAINS, "/P"}, {Field::CALLSIGN, Op::DOES_NOT_CONTAIN, "/"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::CONTAINS, "/"}, {Field::CALLSIGN, Op::DOES_NOT_CONTAIN, "/P"}}, true);
+    result &= canMatch({{Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""},
+                        {Field::MESSAGE, Op::DOES_NOT_START_WITH_NUMBER, ""}}, false);
+    result &= canMatch({{Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""}, {Field::MESSAGE, Op::STARTS_WITH, "net"}}, false);
+    result &= canMatch({{Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""}, {Field::MESSAGE, Op::STARTS_WITH, " 3"}}, true);
+    result &= canMatch({{Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""}, {Field::MESSAGE, Op::STARTS_WITH, "  "}}, true);
+    result &= canMatch({{Field::MESSAGE, Op::IS, ""}, {Field::MESSAGE, Op::IS_NOT, ""}}, false);
+    result &= canMatch({{Field::MESSAGE, Op::IS, ""}, {Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""}}, false);
+
+    // A list that's empty now isn't a conflict: that callsign may come on.
+    result &= canMatch({{Field::CALLSIGN, Op::IS, "VK5DGR"}, {Field::DISTANCE, Op::LESS_THAN, "1"}}, true);
+
+    // What can't be used is ignored, as when matching.
+    result &= canMatch({{Field::DISTANCE, Op::LESS_THAN, "far"}, {Field::DISTANCE, Op::MORE_THAN, "2000"}}, true);
+    return result;
+}
+
+bool findsConflictsBetweenFilters()
+{
+    ReporterFilter::Conditions near {{Field::DISTANCE, Op::LESS_THAN, "1000"}, {Field::TX_MODE, Op::IS, "RADEV1"}};
+    ReporterFilter::Conditions far {{Field::DISTANCE, Op::MORE_THAN, "2000"}};
+    ReporterFilter::Conditions impossible {{Field::SNR, Op::LESS_THAN, "0"}, {Field::SNR, Op::MORE_THAN, "10"}};
+    ReporterFilter::Conditions callsign {{Field::CALLSIGN, Op::IS, "VK5DGR"}};
+
+    bool result = true;
+    result &= ReporterFilter::Conflict(near, far);
+    result &= ReporterFilter::Conflict(far, near);
+    result &= !ReporterFilter::Conflict(near, callsign);
+    result &= !ReporterFilter::Conflict(near, {});
+    result &= !ReporterFilter::Conflict({}, far);
+
+    // One that can't match on its own isn't made worse by the other.
+    result &= !ReporterFilter::Conflict(near, impossible);
+    return result;
+}
+
 } // namespace
 
 int main()
@@ -288,6 +370,8 @@ int main()
     executeTestCase("comparesIdleTime", comparesIdleTime);
     executeTestCase("exportsAndImportsNamedSets", exportsAndImportsNamedSets);
     executeTestCase("hasUsableExamples", hasUsableExamples);
+    executeTestCase("findsConditionsThatCantBothMatch", findsConditionsThatCantBothMatch);
+    executeTestCase("findsConflictsBetweenFilters", findsConflictsBetweenFilters);
 
     return testResult();
 }
