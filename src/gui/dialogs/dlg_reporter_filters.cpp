@@ -180,6 +180,15 @@ ReporterFilterEditor::ReporterFilterEditor(wxWindow* parent, ReporterFilter::Nam
     saveButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { save_(true); });
     saveAsNewButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { save_(false); });
     Bind(wxEVT_CHAR_HOOK, &ReporterFilterEditor::onCharHook_, this);
+
+    // Cancel and Escape close it, rather than only hiding it as they would
+    // a dialog that isn't modal.
+    cancelButton->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { Close(); });
+    Bind(wxEVT_CLOSE_WINDOW, [this](wxCloseEvent&) {
+        if (callbacks_.closed) callbacks_.closed();
+        callbacks_ = Callbacks();
+        Destroy();
+    });
 }
 
 wxString ReporterFilterEditor::enteredName_() const
@@ -519,7 +528,7 @@ void ReporterFilterEditor::updateState_()
 void ReporterFilterEditor::save_(bool replace)
 {
     // (The state is kept up to date as things are typed.)
-    if (callbacks_.save && callbacks_.save(*this, replace)) EndModal(wxID_OK);
+    if (callbacks_.save && callbacks_.save(*this, replace)) Close();
 }
 
 QuickFilterValueDialog::QuickFilterValueDialog(wxWindow* parent, wxString const& prompt, wxString const& value,

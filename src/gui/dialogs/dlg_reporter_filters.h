@@ -36,7 +36,9 @@
 
 // A Saved Filter's name, description and table of conditions -- option,
 // condition, value -- that a station has to meet to be listed. Nothing
-// changes in the FreeDV Reporter window until it's saved.
+// changes in the FreeDV Reporter window until it's saved. It isn't modal, so
+// the rest of FreeDV (e.g. the Time-Out Timer's warning) can still be used
+// while it's open; it destroys itself when closed.
 class ReporterFilterEditor : public wxDialog
 {
 public:
@@ -55,6 +57,9 @@ public:
         // set (i.e. not for a new one, or Save as new). The editor stays
         // open if this returns false.
         std::function<bool(ReporterFilterEditor&, bool replace)> save;
+
+        // The editor has closed (and is about to be destroyed).
+        std::function<void()> closed;
     };
 
     // Edits a filter, or makes a new one if it has no name. The idle time is
@@ -64,6 +69,9 @@ public:
 
     // What's in the editor now.
     ReporterFilter::NamedSet getFilter() const;
+
+    // Stops it calling back, for when what it calls back is going away.
+    void detach() { callbacks_ = Callbacks(); }
 
 private:
     // A row as shown: the value is as typed, in the units shown.

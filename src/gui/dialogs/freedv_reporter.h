@@ -35,6 +35,7 @@
 #include <wx/tglbtn.h>
 
 class wxListBox;
+class ReporterFilterEditor;
 
 #include "../../main.h"
 #include "defines.h"
@@ -240,6 +241,9 @@ class FreeDVReporterDialog : public wxFrame
         wxMenuItem* noFiltersMenuItem_ = nullptr; // "(no saved filters)"
         wxMenuItem* clearQuickFilterMenuItem_ = nullptr;
         std::map<wxMenuItem*, wxString> filterMenuNames_; // the name each stands for
+        wxMenuItem* newFilterMenuItem_ = nullptr;
+        wxMenuItem* importFilterMenuItem_ = nullptr;
+        wxMenuItem* restoreExamplesMenuItem_ = nullptr;
         wxMenuItem* editFilterMenuItem_ = nullptr;
         wxMenuItem* deleteFilterMenuItem_ = nullptr;
         wxMenuItem* exportFilterMenuItem_ = nullptr;
@@ -603,6 +607,10 @@ class FreeDVReporterDialog : public wxFrame
 
         // Edits a Saved Filter, or makes a new one if it has no name.
         void editFilter_(ReporterFilter::NamedSet const& filter);
+
+        // The Saved Filter editor, while it's open (only one at a time).
+        ReporterFilterEditor* filterEditor_ = nullptr;
+        void closeFilterEditor_();
 };
 
 #endif // __FREEDV_REPORTER_DIALOG__

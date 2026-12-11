@@ -513,23 +513,23 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
 
     auto manageFiltersMenu = new wxMenu();
     menuBar_->Append(manageFiltersMenu, _("Manage Filters"));
-    auto newFilterItem = manageFiltersMenu->Append(wxID_ANY, _("New..."));
-    this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnNewFilter, this, newFilterItem->GetId());
+    newFilterMenuItem_ = manageFiltersMenu->Append(wxID_ANY, _("New..."));
+    this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnNewFilter, this, newFilterMenuItem_->GetId());
     editFilterMenuItem_ = manageFiltersMenu->Append(wxID_ANY, _("Edit..."));
     this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnEditFilter, this, editFilterMenuItem_->GetId());
     deleteFilterMenuItem_ = manageFiltersMenu->Append(wxID_ANY, _("Delete"));
     this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnDeleteFilter, this, deleteFilterMenuItem_->GetId());
     manageFiltersMenu->AppendSeparator();
-    auto importFilterItem = manageFiltersMenu->Append(wxID_ANY, _("Import..."));
-    this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnImportFilter, this, importFilterItem->GetId());
+    importFilterMenuItem_ = manageFiltersMenu->Append(wxID_ANY, _("Import..."));
+    this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnImportFilter, this, importFilterMenuItem_->GetId());
     exportFilterMenuItem_ = manageFiltersMenu->Append(wxID_ANY, _("Export..."));
     this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnExportFilter, this, exportFilterMenuItem_->GetId());
     manageFiltersMenu->AppendSeparator();
     showExamplesMenuItem_ = manageFiltersMenu->Append(wxID_ANY, _("Show example filters"), wxEmptyString, wxITEM_CHECK);
     showExamplesMenuItem_->Check(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterShowExampleFilters);
     this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnShowExampleFilters, this, showExamplesMenuItem_->GetId());
-    auto restoreExamplesItem = manageFiltersMenu->Append(wxID_ANY, _("Restore example filters"));
-    this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnRestoreExampleFilters, this, restoreExamplesItem->GetId());
+    restoreExamplesMenuItem_ = manageFiltersMenu->Append(wxID_ANY, _("Restore example filters"));
+    this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnRestoreExampleFilters, this, restoreExamplesMenuItem_->GetId());
 
     rebuildFilterMenu_();
     updateFilterToggle_();
@@ -757,6 +757,13 @@ void FreeDVReporterDialog::stopTrackingPosition()
 
 FreeDVReporterDialog::~FreeDVReporterDialog()
 {
+    if (filterEditor_ != nullptr)
+    {
+        filterEditor_->detach();
+        filterEditor_->Destroy();
+        filterEditor_ = nullptr;
+    }
+
     m_highlightClearTimer->Stop();
     delete m_highlightClearTimer;
     
@@ -1035,6 +1042,7 @@ void FreeDVReporterDialog::OnOK(wxCommandEvent&)
     wxGetApp().appConfiguration.reportingUserMsgColWidth = userMsgCol->GetWidth();
 
     wxGetApp().appConfiguration.reporterWindowVisible = false;
+    closeFilterEditor_();
     Hide();
 }
 
@@ -1094,6 +1102,7 @@ void FreeDVReporterDialog::OnClose(wxCloseEvent&)
     wxGetApp().appConfiguration.reportingUserMsgColWidth = userMsgCol->GetWidth();
     
     wxGetApp().appConfiguration.reporterWindowVisible = false;
+    closeFilterEditor_();
     Hide();
 }
 
@@ -1965,9 +1974,15 @@ void FreeDVReporterDialog::updateFilterMenus_()
     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
     clearQuickFilterMenuItem_->Enable(!model->getQuickFilterConditions().empty());
 
+    // While a filter's being edited, nothing else can change the filters'
+    // files under it.
     bool isChosen = !chosenFilter_.IsEmpty();
-    editFilterMenuItem_->Enable(isChosen);
-    deleteFilterMenuItem_->Enable(isChosen);
+    bool editing = filterEditor_ != nullptr;
+    newFilterMenuItem_->Enable(!editing);
+    importFilterMenuItem_->Enable(!editing);
+    restoreExamplesMenuItem_->Enable(!editing);
+    editFilterMenuItem_->Enable(isChosen && !editing);
+    deleteFilterMenuItem_->Enable(isChosen && !editing);
     exportFilterMenuItem_->Enable(isChosen);
 }
 
@@ -2073,6 +2088,12 @@ void FreeDVReporterDialog::OnEditFilter(wxCommandEvent&)
 
 void FreeDVReporterDialog::editFilter_(ReporterFilter::NamedSet const& filter)
 {
+    if (filterEditor_ != nullptr)
+    {
+        filterEditor_->Raise();
+        return;
+    }
+
     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
     auto& config = wxGetApp().appConfiguration.reportingConfiguration;
 
@@ -2128,9 +2149,22 @@ void FreeDVReporterDialog::editFilter_(ReporterFilter::NamedSet const& filter)
         return true;
     };
 
-    ReporterFilterEditor editor(this, filter, config.useMetricDistances, config.reportingFrequencyAsKhz,
-                                config.freedvReporterMaxIdleMinutes, callbacks);
-    editor.ShowModal();
+    callbacks.closed = [this]() {
+        filterEditor_ = nullptr;
+        updateFilterMenus_();
+    };
+
+    // Not modal, so that the rest of FreeDV can be used meanwhile: on air,
+    // the Time-Out Timer's warning has to be answerable.
+    filterEditor_ = new ReporterFilterEditor(this, filter, config.useMetricDistances, config.reportingFrequencyAsKhz,
+                                             config.freedvReporterMaxIdleMinutes, callbacks);
+    updateFilterMenus_();
+    filterEditor_->Show();
+}
+
+void FreeDVReporterDialog::closeFilterEditor_()
+{
+    if (filterEditor_ != nullptr) filterEditor_->Close();
 }
 
 void FreeDVReporterDialog::OnDeleteFilter(wxCommandEvent&)

@@ -2612,6 +2612,20 @@ def test_filter_editor():
             # that's filled in and there's a name that can be used.
             open_filter_editor(app, "New...")
             check_equal(editor_rows(app), [("Callsign", "is", "", "")], "Conditions in a new filter")
+
+            # It isn't modal, so the rest of FreeDV can still be used (on
+            # air, the Time-Out Timer's warning must be answerable). Meanwhile
+            # nothing else can change the filters' files, and there's only
+            # ever one.
+            check_equal(app.get("filterEditor")["modal"], False, "The editor modal")
+            shown = app.menu_checked("Show/Version", window="reporter")
+            app.menu("Show/Version", window="reporter")
+            app.wait_until(lambda: app.menu_checked("Show/Version", window="reporter") != shown, timeout=10,
+                           description="the Reporter to be usable with the editor open")
+            app.menu("Show/Version", window="reporter")
+            for item in ["New...", "Import...", "Restore example filters"]:
+                check_equal(app.menu_enabled("Manage Filters/" + item, window="reporter"), False,
+                            "%s enabled with the editor open" % item)
             check_equal(app.get("filterEditor.btnSaveAsNew")["shown"], False, "Save as new shown for a new filter")
             wait_for_editor_status(app, "Fill in the empty values.")
             check_equal(editor_buttons(app)[0], False, "Save enabled")
