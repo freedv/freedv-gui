@@ -797,6 +797,50 @@ bool radeBandwidthExpansionAddsHighFrequencies()
     return result;
 }
 
+// The UI writes the RX statistics block from handlers that can land after
+// another thread has stopped the modem (the Analog toggle clears the SNR
+// readout), so it has to outlive the session that filled it.
+bool rxStatsOutliveTheModem()
+{
+    FreeDVInterface dv;
+
+    bool result = true;
+    result &= checkTrue("no RX statistics before starting", dv.getCurrentRxModemStats() != nullptr);
+
+    dv.addRxMode(FREEDV_MODE_700D);
+    dv.start(FREEDV_MODE_700D, 100, true, false);
+    dv.getCurrentRxModemStats()->snr_est = 12.0f;
+    dv.stop();
+
+    // Written after the stop, as the UI can.
+    dv.getCurrentRxModemStats()->snr_est = 5.0f;
+    dv.getCurrentRxModemStats()->sync_metric = 0.75f;
+
+    // Same number of RX modes, so the block is kept; what the last session
+    // left in it mustn't carry over (1600 never writes sync_metric itself).
+    dv.addRxMode(FREEDV_MODE_700D);
+    dv.start(FREEDV_MODE_700D, 100, true, false);
+    result &= check("RX SNR carried into the new session",
+        dv.getCurrentRxModemStats()->snr_est, 0.0f);
+    result &= check("RX sync metric carried into the new session",
+        dv.getCurrentRxModemStats()->sync_metric, 0.0f);
+    // The spectrum the receive pipeline computes needs the FFT the block was
+    // opened with; stopping mustn't leave the next session with a closed one.
+    result &= checkTrue("RX spectrum's FFT closed by stopping",
+        dv.getCurrentRxModemStats()->fft_cfg != nullptr);
+    dv.stop();
+    return result;
+}
+
+// The vocoder restart comes from the UI, whose queue can land after the
+// transmit pipeline that owned the step has taken it away.
+bool restartingTheVocoderWithNoTransmitStepIsHarmless()
+{
+    FreeDVInterface dv;
+    dv.restartTxVocoder();
+    return true;
+}
+
 } // namespace
 
 int main()
@@ -819,6 +863,8 @@ int main()
     executeTestCase("radeReportsItsOwnNamesAndSizes", radeReportsItsOwnNamesAndSizes);
     executeTestCase("radeReceivesItsOwnTransmissionAndCallsign", radeReceivesItsOwnTransmissionAndCallsign);
     executeTestCase("radeBandwidthExpansionAddsHighFrequencies", radeBandwidthExpansionAddsHighFrequencies);
+    executeTestCase("rxStatsOutliveTheModem", rxStatsOutliveTheModem);
+    executeTestCase("restartingTheVocoderWithNoTransmitStepIsHarmless", restartingTheVocoderWithNoTransmitStepIsHarmless);
 
     return testResult();
 }

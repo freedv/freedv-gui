@@ -138,6 +138,7 @@ std::vector<AudioDeviceSpecification> PortAudioEngine::getAudioDeviceList(AudioD
             // For "whitelisted" devices, also assume channel counts
             if (IsDeviceWhitelisted_(deviceInfo->name))
             {
+                device.minChannels = 1;
                 device.maxChannels = 2;
             }
             else
