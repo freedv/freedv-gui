@@ -23,6 +23,7 @@
 
 #include "ReporterFilter.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <locale>
@@ -59,6 +60,7 @@ const FieldInfo FIELDS[ReporterFilter::NUM_FIELDS] = {
     {"last_rx_callsign", wxTRANSLATE("RX Call"), ReporterFilter::Kind::TEXT},
     {"snr", wxTRANSLATE("SNR"), ReporterFilter::Kind::NUMBER},
     {"last_update", wxTRANSLATE("Last Update"), ReporterFilter::Kind::TIME},
+    {"idle", wxTRANSLATE("Idle"), ReporterFilter::Kind::NUMBER},
 };
 
 struct OpInfo
@@ -66,27 +68,44 @@ struct OpInfo
     ReporterFilter::Op op;
     const char* key;
     const char* label;
+    const char* editorLabel;
 };
 
 // The numeric labels are the ones the column heading menu has always had.
 const OpInfo OPS[] = {
-    {ReporterFilter::Op::AT_LEAST, "at_least", wxTRANSLATE(">= (Greater or equal to)")},
-    {ReporterFilter::Op::MORE_THAN, "more_than", wxTRANSLATE(">  (Greater than)")},
-    {ReporterFilter::Op::EQUAL, "equal", wxTRANSLATE("=  (Equal to)")},
-    {ReporterFilter::Op::NOT_EQUAL, "not_equal", wxTRANSLATE("!= (Not equal to)")},
-    {ReporterFilter::Op::LESS_THAN, "less_than", wxTRANSLATE("<  (Less than)")},
-    {ReporterFilter::Op::AT_MOST, "at_most", wxTRANSLATE("<= (Less or equal to)")},
-    {ReporterFilter::Op::IS, "is", wxTRANSLATE("Is")},
-    {ReporterFilter::Op::IS_NOT, "is_not", wxTRANSLATE("Is not")},
-    {ReporterFilter::Op::CONTAINS, "contains", wxTRANSLATE("Contains")},
-    {ReporterFilter::Op::DOES_NOT_CONTAIN, "does_not_contain", wxTRANSLATE("Does not contain")},
-    {ReporterFilter::Op::STARTS_WITH, "starts_with", wxTRANSLATE("Starts with")},
-    {ReporterFilter::Op::DOES_NOT_START_WITH, "does_not_start_with", wxTRANSLATE("Does not start with")},
-    {ReporterFilter::Op::STARTS_WITH_NUMBER, "starts_with_number", wxTRANSLATE("Starts with a number")},
+    {ReporterFilter::Op::AT_LEAST, "at_least", wxTRANSLATE(">= (Greater or equal to)"),
+     wxTRANSLATE("at least")},
+    {ReporterFilter::Op::MORE_THAN, "more_than", wxTRANSLATE(">  (Greater than)"),
+     wxTRANSLATE("more than")},
+    {ReporterFilter::Op::EQUAL, "equal", wxTRANSLATE("=  (Equal to)"),
+     wxTRANSLATE("equal to")},
+    {ReporterFilter::Op::NOT_EQUAL, "not_equal", wxTRANSLATE("!= (Not equal to)"),
+     wxTRANSLATE("not equal to")},
+    {ReporterFilter::Op::LESS_THAN, "less_than", wxTRANSLATE("<  (Less than)"),
+     wxTRANSLATE("less than")},
+    {ReporterFilter::Op::AT_MOST, "at_most", wxTRANSLATE("<= (Less or equal to)"),
+     wxTRANSLATE("at most")},
+    {ReporterFilter::Op::IS, "is", wxTRANSLATE("Is"),
+     wxTRANSLATE("is")},
+    {ReporterFilter::Op::IS_NOT, "is_not", wxTRANSLATE("Is not"),
+     wxTRANSLATE("is not")},
+    {ReporterFilter::Op::CONTAINS, "contains", wxTRANSLATE("Contains"),
+     wxTRANSLATE("contains")},
+    {ReporterFilter::Op::DOES_NOT_CONTAIN, "does_not_contain", wxTRANSLATE("Does not contain"),
+     wxTRANSLATE("does not contain")},
+    {ReporterFilter::Op::STARTS_WITH, "starts_with", wxTRANSLATE("Starts with"),
+     wxTRANSLATE("starts with")},
+    {ReporterFilter::Op::DOES_NOT_START_WITH, "does_not_start_with", wxTRANSLATE("Does not start with"),
+     wxTRANSLATE("does not start with")},
+    {ReporterFilter::Op::STARTS_WITH_NUMBER, "starts_with_number", wxTRANSLATE("Starts with a number"),
+     wxTRANSLATE("starts with a number")},
     {ReporterFilter::Op::DOES_NOT_START_WITH_NUMBER, "does_not_start_with_number",
-     wxTRANSLATE("Does not start with a number")},
-    {ReporterFilter::Op::WITHIN_MINUTES, "within_minutes", wxTRANSLATE("Within the last (minutes)")},
-    {ReporterFilter::Op::MORE_THAN_MINUTES_AGO, "more_than_minutes_ago", wxTRANSLATE("More than (minutes) ago")},
+     wxTRANSLATE("Does not start with a number"),
+     wxTRANSLATE("does not start with a number")},
+    {ReporterFilter::Op::WITHIN_MINUTES, "within_minutes", wxTRANSLATE("Within the last (minutes)"),
+     wxTRANSLATE("within the last")},
+    {ReporterFilter::Op::MORE_THAN_MINUTES_AGO, "more_than_minutes_ago", wxTRANSLATE("More than (minutes) ago"),
+     wxTRANSLATE("longer ago than")},
 };
 
 const OpInfo* opInfo(ReporterFilter::Op op)
@@ -136,11 +155,13 @@ bool isTimeOp(ReporterFilter::Op op)
     return op == ReporterFilter::Op::WITHIN_MINUTES || op == ReporterFilter::Op::MORE_THAN_MINUTES_AGO;
 }
 
-// Whether an op can be used on a field at all: offered for it, or a
-// comparison left by an earlier version (which compared text in
-// alphabetical order).
+// Whether an op can be used on a field at all.
 bool opFitsField(ReporterFilter::Op op, ReporterFilter::Field field)
 {
+    if (field == ReporterFilter::Field::IDLE)
+    {
+        return op == ReporterFilter::Op::LESS_THAN || op == ReporterFilter::Op::MORE_THAN;
+    }
     switch (ReporterFilter::KindOf(field))
     {
         case ReporterFilter::Kind::NUMBER:
@@ -149,8 +170,14 @@ bool opFitsField(ReporterFilter::Op op, ReporterFilter::Field field)
             return isTimeOp(op);
         case ReporterFilter::Kind::TEXT:
         default:
-            return !isTimeOp(op);
+            return !isNumericOp(op) && !isTimeOp(op);
     }
+}
+
+// Whether a field's value is a number of minutes, so can't be negative.
+bool isMinutes(ReporterFilter::Field field)
+{
+    return field == ReporterFilter::Field::IDLE || ReporterFilter::KindOf(field) == ReporterFilter::Kind::TIME;
 }
 
 // Values in fixed units are saved with a '.' whatever the locale.
@@ -207,17 +234,7 @@ bool startsWithNumber(const wxString& text)
     return !trimmed.IsEmpty() && wxIsdigit(trimmed[0]);
 }
 
-// Escaping for SerializeList(): conditions are separated by ';'.
-wxString escapeItem(const wxString& text)
-{
-    wxString escaped = text;
-    escaped.Replace("\\", "\\\\");
-    escaped.Replace(";", "\\;");
-    escaped.Replace("\n", "\\n");
-    return escaped;
-}
-
-const char* EXPORT_HEADER = "FreeDV Reporter filter 1";
+const char* const EXPORT_HEADER = "FreeDV Reporter Saved Filter 1";
 
 } // namespace
 
@@ -229,6 +246,7 @@ ReporterFilter::Kind ReporterFilter::KindOf(Field field)
 
 std::vector<ReporterFilter::Op> ReporterFilter::OpsFor(Field field)
 {
+    if (field == Field::IDLE) return {Op::LESS_THAN, Op::MORE_THAN};
     switch (KindOf(field))
     {
         case Kind::NUMBER:
@@ -240,6 +258,18 @@ std::vector<ReporterFilter::Op> ReporterFilter::OpsFor(Field field)
             return {Op::IS, Op::IS_NOT, Op::CONTAINS, Op::DOES_NOT_CONTAIN, Op::STARTS_WITH,
                     Op::DOES_NOT_START_WITH, Op::STARTS_WITH_NUMBER, Op::DOES_NOT_START_WITH_NUMBER};
     }
+}
+
+std::vector<ReporterFilter::Op> ReporterFilter::EditorOpsFor(Field field)
+{
+    if (field != Field::IDLE && KindOf(field) == Kind::NUMBER) return {Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL};
+    if (field == Field::STATUS || field == Field::TX_MODE || field == Field::VERSION) return {Op::IS, Op::IS_NOT};
+    return OpsFor(field);
+}
+
+bool ReporterFilter::MayBeEmpty(Field field, Op op)
+{
+    return field == Field::MESSAGE && (op == Op::IS || op == Op::IS_NOT);
 }
 
 bool ReporterFilter::Fits(Field field, Op op)
@@ -269,6 +299,12 @@ const char* ReporterFilter::OpLabel(Op op)
     return info != nullptr ? info->label : "";
 }
 
+const char* ReporterFilter::EditorOpLabel(Op op)
+{
+    auto info = opInfo(op);
+    return info != nullptr ? info->editorLabel : "";
+}
+
 bool ReporterFilter::IsUsable(const Condition& condition)
 {
     if (!opFitsField(condition.op, condition.field)) return false;
@@ -279,7 +315,7 @@ bool ReporterFilter::IsUsable(const Condition& condition)
     {
         double number = 0;
         if (!parseFixed(condition.value, number)) return false;
-        return kind != Kind::TIME || number >= 0;
+        return !isMinutes(condition.field) || number >= 0;
     }
     return true;
 }
@@ -321,27 +357,54 @@ bool ReporterFilter::Matches(const Condition& condition, const Row& row, const w
 
     const wxString& text = row.text[index];
     wxString lowerText = text.Lower();
-    wxString lowerValue = condition.value.Lower();
-    switch (condition.op)
-    {
-        case Op::IS: return lowerText == lowerValue;
-        case Op::IS_NOT: return lowerText != lowerValue;
-        case Op::CONTAINS: return lowerText.Contains(lowerValue);
-        case Op::DOES_NOT_CONTAIN: return !lowerText.Contains(lowerValue);
-        case Op::STARTS_WITH: return lowerText.StartsWith(lowerValue);
-        case Op::DOES_NOT_START_WITH: return !lowerText.StartsWith(lowerValue);
-        case Op::STARTS_WITH_NUMBER: return startsWithNumber(text);
-        case Op::DOES_NOT_START_WITH_NUMBER: return !startsWithNumber(text);
+    auto matchesValue = [&](const wxString& value) {
+        wxString lowerValue = value.Lower();
+        switch (condition.op)
+        {
+            case Op::IS: return lowerText == lowerValue;
+            case Op::IS_NOT: return lowerText != lowerValue;
+            case Op::CONTAINS: return lowerText.Contains(lowerValue);
+            case Op::DOES_NOT_CONTAIN: return !lowerText.Contains(lowerValue);
+            case Op::STARTS_WITH: return lowerText.StartsWith(lowerValue);
+            case Op::DOES_NOT_START_WITH: return !lowerText.StartsWith(lowerValue);
+            case Op::STARTS_WITH_NUMBER: return startsWithNumber(text);
+            case Op::DOES_NOT_START_WITH_NUMBER: return !startsWithNumber(text);
+            default: return true;
+        }
+    };
 
-        // Left by earlier versions: alphabetical order, ignoring case.
-        case Op::AT_LEAST: return text.CmpNoCase(condition.value) >= 0;
-        case Op::MORE_THAN: return text.CmpNoCase(condition.value) > 0;
-        case Op::EQUAL: return text.CmpNoCase(condition.value) == 0;
-        case Op::NOT_EQUAL: return text.CmpNoCase(condition.value) != 0;
-        case Op::LESS_THAN: return text.CmpNoCase(condition.value) < 0;
-        case Op::AT_MOST: return text.CmpNoCase(condition.value) <= 0;
-        default: return true;
+    // Any of several values, or none of them for a "not".
+    auto values = ValuesOf(condition);
+    if (IsNegative(condition.op))
+    {
+        return std::all_of(values.begin(), values.end(), matchesValue);
     }
+    return std::any_of(values.begin(), values.end(), matchesValue);
+}
+
+bool ReporterFilter::AllowsSeveralValues(Field field)
+{
+    return field == Field::CALLSIGN || field == Field::GRID_SQUARE || field == Field::LAST_RX_CALLSIGN ||
+           field == Field::TX_MODE;
+}
+
+std::vector<wxString> ReporterFilter::ValuesOf(const Condition& condition)
+{
+    if (!AllowsSeveralValues(condition.field) || !NeedsValue(condition.op)) return {condition.value};
+
+    std::vector<wxString> values;
+    wxStringTokenizer tokens(condition.value, " ,\t", wxTOKEN_STRTOK);
+    while (tokens.HasMoreTokens())
+    {
+        values.push_back(tokens.GetNextToken());
+    }
+    if (values.empty()) values.push_back(wxEmptyString);
+    return values;
+}
+
+bool ReporterFilter::IsNegative(Op op)
+{
+    return op == Op::IS_NOT || op == Op::DOES_NOT_CONTAIN || op == Op::DOES_NOT_START_WITH;
 }
 
 bool ReporterFilter::MatchesAll(const Conditions& conditions, const Row& row, const wxDateTime& now)
@@ -351,6 +414,221 @@ bool ReporterFilter::MatchesAll(const Conditions& conditions, const Row& row, co
         if (!Matches(condition, row, now)) return false;
     }
     return true;
+}
+
+namespace
+{
+
+// The numbers a station's value could be, given some conditions: anything
+// from low to high, each perhaps not itself, but none of the excluded ones.
+// A time is how many minutes ago it was, with never as infinitely long ago.
+struct Range
+{
+    double low = -INFINITY;
+    bool lowIncluded = true;
+    double high = INFINITY;
+    bool highIncluded = true;
+    std::vector<double> excluded;
+
+    void raiseLow(double number, bool included)
+    {
+        if (number > low) { low = number; lowIncluded = included; }
+        else if (number == low) lowIncluded &= included;
+    }
+
+    void lowerHigh(double number, bool included)
+    {
+        if (number < high) { high = number; highIncluded = included; }
+        else if (number == high) highIncluded &= included;
+    }
+
+    bool isEmpty() const
+    {
+        if (low > high) return true;
+        if (low < high) return false;
+        if (!lowIncluded || !highIncluded) return true;
+        return std::find(excluded.begin(), excluded.end(), low) != excluded.end();
+    }
+};
+
+bool numbersCanMatch(const ReporterFilter::Conditions& conditions)
+{
+    Range range;
+    for (auto& condition : conditions)
+    {
+        double number = 0;
+        parseFixed(condition.value, number);
+        switch (condition.op)
+        {
+            case ReporterFilter::Op::AT_LEAST: range.raiseLow(number, true); break;
+            case ReporterFilter::Op::MORE_THAN: range.raiseLow(number, false); break;
+            case ReporterFilter::Op::AT_MOST: range.lowerHigh(number, true); break;
+            case ReporterFilter::Op::LESS_THAN: range.lowerHigh(number, false); break;
+            case ReporterFilter::Op::EQUAL:
+                range.raiseLow(number, true);
+                range.lowerHigh(number, true);
+                break;
+            case ReporterFilter::Op::NOT_EQUAL: range.excluded.push_back(number); break;
+
+            // Within the last N minutes, or more than N minutes ago (which
+            // never is).
+            case ReporterFilter::Op::WITHIN_MINUTES: range.lowerHigh(number, true); break;
+            case ReporterFilter::Op::MORE_THAN_MINUTES_AGO: range.raiseLow(number, false); break;
+            default: break;
+        }
+    }
+    return !range.isEmpty();
+}
+
+bool textCanMatch(ReporterFilter::Field field, const ReporterFilter::Conditions& conditions)
+{
+    // Exactly what it is, if a condition says so: then it's just whether that
+    // meets the rest.
+    wxString exactly;
+    bool isExact = false;
+    for (auto& condition : conditions)
+    {
+        if (condition.op != ReporterFilter::Op::IS) continue;
+        wxString value = condition.value.Lower();
+        if (isExact && value != exactly) return false;
+        exactly = value;
+        isExact = true;
+    }
+    if (isExact)
+    {
+        ReporterFilter::Row row;
+        row.text[static_cast<int>(field)] = exactly;
+        for (auto& condition : conditions)
+        {
+            if (!ReporterFilter::Matches(condition, row, wxDateTime::Now())) return false;
+        }
+        return true;
+    }
+
+    // Otherwise, how it must start: every "starts with" must fit the longest.
+    wxString start;
+    for (auto& condition : conditions)
+    {
+        if (condition.op != ReporterFilter::Op::STARTS_WITH) continue;
+        wxString value = condition.value.Lower();
+        if (value.Length() > start.Length()) std::swap(value, start);
+        if (!start.StartsWith(value)) return false;
+    }
+
+    // What it must contain, including how it starts.
+    std::vector<wxString> contains {start};
+    bool mustStartWithNumber = false;
+    bool mustNotStartWithNumber = false;
+    for (auto& condition : conditions)
+    {
+        if (condition.op == ReporterFilter::Op::CONTAINS) contains.push_back(condition.value.Lower());
+        mustStartWithNumber |= condition.op == ReporterFilter::Op::STARTS_WITH_NUMBER;
+        mustNotStartWithNumber |= condition.op == ReporterFilter::Op::DOES_NOT_START_WITH_NUMBER;
+    }
+    if (mustStartWithNumber && mustNotStartWithNumber) return false;
+
+    // (Leading spaces don't count when it comes to numbers, so a start that's
+    // only spaces could be followed by either.)
+    if (!wxString(start).Trim(false).IsEmpty())
+    {
+        if (mustStartWithNumber && !startsWithNumber(start)) return false;
+        if (mustNotStartWithNumber && startsWithNumber(start)) return false;
+    }
+
+    for (auto& condition : conditions)
+    {
+        wxString value = condition.value.Lower();
+        if (condition.op == ReporterFilter::Op::DOES_NOT_START_WITH && start.StartsWith(value)) return false;
+        if (condition.op == ReporterFilter::Op::DOES_NOT_CONTAIN)
+        {
+            for (auto& text : contains)
+            {
+                if (text.Contains(value)) return false;
+            }
+        }
+    }
+
+    // Anything else (such as "is not") leaves plenty that it could be.
+    return true;
+}
+
+// The most combinations of several values the conflict check tries: far
+// more than anyone would type, and quick to try.
+constexpr size_t MAX_COMBINATIONS_TRIED = 1000;
+
+// The same, where conditions may have several values: a "not" with several
+// is one for each, all of which must be met; any other is a choice of one,
+// so each choice is tried.
+bool textWithValuesCanMatch(ReporterFilter::Field field, const ReporterFilter::Conditions& conditions)
+{
+    ReporterFilter::Conditions fixed;
+    std::vector<ReporterFilter::Conditions> choices;
+    size_t combinations = 1;
+    for (auto& condition : conditions)
+    {
+        auto values = ReporterFilter::ValuesOf(condition);
+        if (values.size() == 1 || ReporterFilter::IsNegative(condition.op))
+        {
+            for (auto& value : values) fixed.push_back({condition.field, condition.op, value});
+            continue;
+        }
+        ReporterFilter::Conditions choice;
+        choice.reserve(values.size());
+        for (auto& value : values) choice.push_back({condition.field, condition.op, value});
+        choices.push_back(choice);
+        combinations *= choice.size();
+
+        // (Too many to try: say it could match, rather than wrongly that it
+        // can't.)
+        if (combinations > MAX_COMBINATIONS_TRIED) return true;
+    }
+
+    std::vector<size_t> chosen(choices.size(), 0);
+    while (true)
+    {
+        ReporterFilter::Conditions tried = fixed;
+        for (size_t index = 0; index < choices.size(); index++) tried.push_back(choices[index][chosen[index]]);
+        if (textCanMatch(field, tried)) return true;
+
+        // The next combination.
+        size_t index = 0;
+        while (index < choices.size() && ++chosen[index] == choices[index].size())
+        {
+            chosen[index++] = 0;
+        }
+        if (index == choices.size()) return false;
+    }
+}
+
+} // namespace
+
+bool ReporterFilter::CanMatch(const Conditions& conditions)
+{
+    for (int index = 0; index < NUM_FIELDS; index++)
+    {
+        auto field = static_cast<Field>(index);
+        Conditions forField;
+        for (auto& condition : conditions)
+        {
+            if (condition.field == field && IsUsable(condition)) forField.push_back(condition);
+        }
+        if (forField.empty()) continue;
+
+        bool canMatch = KindOf(field) == Kind::TEXT ? textWithValuesCanMatch(field, forField) :
+                                                       numbersCanMatch(forField);
+        if (!canMatch) return false;
+    }
+    return true;
+}
+
+bool ReporterFilter::Conflict(const Conditions& first, const Conditions& second)
+{
+    if (first.empty() || second.empty()) return false;
+    if (!CanMatch(first) || !CanMatch(second)) return false;
+
+    Conditions both = first;
+    both.insert(both.end(), second.begin(), second.end());
+    return !CanMatch(both);
 }
 
 wxString ReporterFilter::ToDisplayValue(Field field, const wxString& value, bool metricDistances, bool frequencyInKhz)
@@ -372,12 +650,24 @@ bool ReporterFilter::FromDisplayValue(Field field, const wxString& shown, bool m
     if (kind == Kind::TEXT)
     {
         value = shown;
+
+        // Several values are kept one space apart, however they were typed.
+        if (AllowsSeveralValues(field))
+        {
+            Condition condition {field, Op::IS, shown};
+            value.Clear();
+            for (auto& one : ValuesOf(condition))
+            {
+                if (!value.IsEmpty()) value += " ";
+                value += one;
+            }
+        }
         return true;
     }
 
     double number = 0;
     if (!parseShown(shown, number)) return false;
-    if (kind == Kind::TIME && number < 0) return false;
+    if (isMinutes(field) && number < 0) return false;
 
     value = formatFixed(number / displayScale(field, metricDistances, frequencyInKhz));
     return true;
@@ -392,39 +682,10 @@ wxString ReporterFilter::UnitLabel(Field field, bool metricDistances, bool frequ
         case Field::HEADING: return _("degrees");
         case Field::SNR: return _("dB");
         case Field::LAST_TX:
-        case Field::LAST_UPDATE: return _("minutes");
+        case Field::LAST_UPDATE:
+        case Field::IDLE: return _("minutes");
         default: return wxEmptyString;
     }
-}
-
-bool ReporterFilter::FromLegacy(int column, int legacyOp, const wxString& shownValue, bool metricDistances,
-                                bool frequencyInKhz, Condition& condition)
-{
-    static const Op LEGACY_OPS[] = {Op::AT_LEAST, Op::MORE_THAN, Op::EQUAL, Op::NOT_EQUAL, Op::LESS_THAN, Op::AT_MOST};
-    if (column < 0 || column >= NUM_FIELDS || legacyOp < 0 || legacyOp >= 6) return false;
-
-    condition.field = static_cast<Field>(column);
-    condition.op = LEGACY_OPS[legacyOp];
-    Kind kind = KindOf(condition.field);
-
-    if (kind == Kind::TIME)
-    {
-        // Earlier versions compared the time as text, which nobody could
-        // have used on purpose; drop it.
-        return false;
-    }
-    if (kind == Kind::TEXT)
-    {
-        // "Equal to" and "not equal to" are what "is" and "is not" mean;
-        // keep the others as the alphabetical comparisons they were.
-        if (condition.op == Op::EQUAL) condition.op = Op::IS;
-        else if (condition.op == Op::NOT_EQUAL) condition.op = Op::IS_NOT;
-        condition.value = shownValue;
-        return true;
-    }
-
-    // A value that wasn't a number was ignored then, so drop it now.
-    return FromDisplayValue(condition.field, shownValue, metricDistances, frequencyInKhz, condition.value);
 }
 
 wxString ReporterFilter::Serialize(const Condition& condition)
@@ -453,73 +714,35 @@ bool ReporterFilter::Parse(const wxString& text, Condition& condition)
     return true;
 }
 
-wxString ReporterFilter::SerializeList(const Conditions& conditions)
-{
-    wxString text;
-    for (auto& condition : conditions)
-    {
-        if (!text.IsEmpty()) text += ";";
-        text += escapeItem(Serialize(condition));
-    }
-    return text;
-}
-
-ReporterFilter::Conditions ReporterFilter::ParseList(const wxString& text)
-{
-    Conditions conditions;
-    wxString item;
-    bool escaped = false;
-    auto finish = [&]() {
-        Condition condition;
-        if (!item.IsEmpty() && Parse(item, condition)) conditions.push_back(condition);
-        item.Clear();
-    };
-
-    for (auto ch : text)
-    {
-        if (escaped)
-        {
-            item += (ch == 'n') ? wxUniChar('\n') : wxUniChar(ch);
-            escaped = false;
-        }
-        else if (ch == '\\')
-        {
-            escaped = true;
-        }
-        else if (ch == ';')
-        {
-            finish();
-        }
-        else
-        {
-            item += ch;
-        }
-    }
-    finish();
-    return conditions;
-}
-
 wxString ReporterFilter::Export(const NamedSet& set)
 {
-    wxString name = set.name;
-    name.Replace("\n", " ");
-    name.Replace("\r", " ");
+    auto oneLine = [](wxString text) {
+        text.Replace("\n", " ");
+        text.Replace("\r", " ");
+        return text;
+    };
 
-    wxString text = wxString(EXPORT_HEADER) + "\n" + "name=" + name + "\n";
+    wxString text = wxString(EXPORT_HEADER) + "\n" + "name=" + oneLine(set.name) + "\n";
+    text += "description=" + oneLine(set.description) + "\n";
+    if (set.example) text += "example=1\n";
     for (auto& condition : set.conditions)
     {
-        wxString line = Serialize(condition);
-        line.Replace("\n", " ");
-        line.Replace("\r", " ");
-        text += line + "\n";
+        text += oneLine(Serialize(condition)) + "\n";
     }
     return text;
+}
+
+static bool isHeader(wxString line)
+{
+    // (Some editors put a byte order mark in front.)
+    if (line.StartsWith(wxString(wxUniChar(0xFEFF)))) line = line.Mid(1);
+    return line.Strip(wxString::both) == EXPORT_HEADER;
 }
 
 bool ReporterFilter::Import(const wxString& text, NamedSet& set, wxString* unreadable)
 {
     wxStringTokenizer lines(text, "\r\n", wxTOKEN_STRTOK);
-    if (!lines.HasMoreTokens() || lines.GetNextToken().Strip(wxString::both) != EXPORT_HEADER) return false;
+    if (!lines.HasMoreTokens() || !isHeader(lines.GetNextToken())) return false;
 
     NamedSet imported;
     while (lines.HasMoreTokens())
@@ -528,6 +751,16 @@ bool ReporterFilter::Import(const wxString& text, NamedSet& set, wxString* unrea
         if (line.StartsWith("name="))
         {
             imported.name = line.Mid(5).Strip(wxString::both);
+            continue;
+        }
+        if (line.StartsWith("description="))
+        {
+            imported.description = line.Mid(12).Strip(wxString::both);
+            continue;
+        }
+        if (line.StartsWith("example="))
+        {
+            imported.example = line.Mid(8).Strip(wxString::both) == "1";
             continue;
         }
         if (line.Strip(wxString::both).IsEmpty()) continue;
@@ -546,19 +779,52 @@ bool ReporterFilter::Import(const wxString& text, NamedSet& set, wxString* unrea
     return true;
 }
 
-std::vector<ReporterFilter::NamedSet> ReporterFilter::StarterSets(bool metricDistances)
+// The Near example's description in each unit.
+static const char* const NEAR_IN_KM = wxTRANSLATE("Within 1000km");
+static const char* const NEAR_IN_MILES = wxTRANSLATE("Within 600 miles");
+
+std::vector<ReporterFilter::NamedSet> ReporterFilter::Examples(bool metricDistances)
 {
-    std::vector<NamedSet> sets;
-    sets.push_back({_("Hide RX only"), {{Field::STATUS, Op::IS_NOT, "RX Only"}}});
-    sets.push_back({_("Active in the last 30 minutes"), {{Field::LAST_TX, Op::WITHIN_MINUTES, "30"}}});
-    if (metricDistances)
+    // (The names are also the files' names, so aren't translated.)
+    NamedSet nearby {"Near", wxGetTranslation(NEAR_IN_KM), {{Field::DISTANCE, Op::LESS_THAN, "1000"}}, true};
+    if (!metricDistances)
     {
-        sets.push_back({_("Within 1000 km"), {{Field::DISTANCE, Op::AT_MOST, "1000"}}});
+        nearby.description = wxGetTranslation(NEAR_IN_MILES);
+        nearby.conditions[0].value = formatFixed(600 / MILES_PER_KM);
     }
-    else
+    return {
+        {"NoRX", _("Hide RX-only stations"), {{Field::STATUS, Op::IS_NOT, "RX Only"}}, true},
+        nearby,
+        {"TX30", _("Transmitted in the last 30 minutes"), {{Field::LAST_TX, Op::WITHIN_MINUTES, "30"}}, true},
+    };
+}
+
+bool ReporterFilter::UpdateExampleDescription(NamedSet& set, bool metricDistances)
+{
+    if (!set.example) return false;
+
+    // What FreeDV may have written, in either unit: in English, or in the
+    // language it's in now.
+    for (bool metric : {true, false})
     {
-        // 600 miles, in km.
-        sets.push_back({_("Within 600 miles"), {{Field::DISTANCE, Op::AT_MOST, formatFixed(600 / MILES_PER_KM)}}});
+        for (auto& example : Examples(metric))
+        {
+            if (example.name != set.name) continue;
+            bool written = set.description == example.description;
+            if (example.name == "Near")
+            {
+                written |= set.description == (metric ? NEAR_IN_KM : NEAR_IN_MILES);
+            }
+            if (!written) continue;
+
+            for (auto& wanted : Examples(metricDistances))
+            {
+                if (wanted.name != set.name || wanted.description == set.description) continue;
+                set.description = wanted.description;
+                return true;
+            }
+            return false;
+        }
     }
-    return sets;
+    return false;
 }

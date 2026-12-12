@@ -31,7 +31,7 @@
 #include <wx/string.h>
 
 // Each condition compares one of a station's details (a column of the
-// FreeDV Reporter window) with a value, and a station is listed only when it
+// FreeDV Reporter window, or how long it's been idle) with a value, and a station is listed only when it
 // meets every condition. This has nothing to do with the window itself, so
 // it can be tested on its own.
 //
@@ -42,7 +42,8 @@
 class ReporterFilter
 {
 public:
-    // In the same order as the window's columns.
+    // The window's columns, in the same order, then what isn't a column (so
+    // can only be used in a Saved Filter, not from a column's heading).
     enum class Field
     {
         CALLSIGN = 0,
@@ -58,15 +59,19 @@ public:
         LAST_RX_CALLSIGN,
         SNR,
         LAST_UPDATE,
+
+        // Minutes since a station last transmitted or, if it hasn't, since
+        // it connected.
+        IDLE,
     };
-    static constexpr int NUM_FIELDS = 13;
+    static constexpr int NUM_COLUMNS = 13;
+    static constexpr int NUM_FIELDS = 14;
 
     enum class Kind { TEXT, NUMBER, TIME };
 
     enum class Op
     {
-        // Numbers (and, from filters made by earlier versions, text in
-        // alphabetical order).
+        // Numbers.
         AT_LEAST,
         MORE_THAN,
         EQUAL,
@@ -103,16 +108,21 @@ public:
     };
     using Conditions = std::vector<Condition>;
 
+    // A Saved Filter.
     struct NamedSet
     {
         wxString name;
+        wxString description;
         Conditions conditions;
+
+        // One that FreeDV came with, rather than one of the user's own.
+        bool example = false;
     };
 
     // A station's details, as a condition sees them: each column's text as
     // shown, its number (distance in km, frequency in Hz, heading in
-    // degrees, SNR in dB) and its time (last TX, last update), whichever
-    // apply.
+    // degrees, SNR in dB, minutes idle) and its time (last TX, last update),
+    // whichever apply.
     struct Row
     {
         std::array<wxString, NUM_FIELDS> text;
@@ -121,30 +131,62 @@ public:
     };
 
     // What can be done with a field: the operators that make sense for it,
-    // in the order they're offered. Ops a filter from an earlier version may
-    // still have aren't included.
+    // in the order they're offered by a column's heading, and the shorter
+    // list offered by the Saved Filter editor.
     static Kind KindOf(Field field);
     static std::vector<Op> OpsFor(Field field);
+    static std::vector<Op> EditorOpsFor(Field field);
     static bool NeedsValue(Op op);
 
     // Whether a field holds callsigns (shown and typed in upper case;
     // matching ignores case either way).
     static bool IsCallsign(Field field);
 
-    // Whether a field can have an op at all: one OpsFor() offers, or one
-    // left by an earlier version (which compared text alphabetically).
+    // Whether a field's value can be several, separated by spaces (or
+    // commas): callsigns, locators and modes, which never have spaces in
+    // them. A condition with several matches if any of them does, or, for
+    // "is not", "does not contain" and "does not start with", if none does.
+    static bool AllowsSeveralValues(Field field);
+
+    // A condition's values: several, if its field allows them, else just
+    // the one.
+    static std::vector<wxString> ValuesOf(const Condition& condition);
+
+    // Whether an op is one of the "not" ones, which a station meets only if
+    // it meets it for every value.
+    static bool IsNegative(Op op);
+
+    // Whether a field can have an op at all: one OpsFor() offers.
     static bool Fits(Field field, Op op);
 
     // Labels, untranslated (pass through wxGetTranslation()).
     static const char* FieldLabel(Field field);
     static const char* OpLabel(Op op);
 
+    // The same in plain words, for the editor (which shows units separately).
+    static const char* EditorOpLabel(Op op);
+
+    // Whether a condition can do without a value that its op normally needs:
+    // only a message can usefully be, or not be, empty.
+    static bool MayBeEmpty(Field field, Op op);
+
     // Whether a station meets one condition, or all of them, at the given
     // time. A condition whose value can't be understood (e.g. "abc" for a
-    // distance) is ignored, as filters were by earlier versions.
+    // distance) is ignored.
     static bool Matches(const Condition& condition, const Row& row, const wxDateTime& now);
     static bool MatchesAll(const Conditions& conditions, const Row& row, const wxDateTime& now);
     static bool IsUsable(const Condition& condition);
+
+    // Whether any station at all could meet every condition: false only when
+    // they contradict each other, e.g. a distance less than 1000 and more
+    // than 2000. (A list that's merely empty now doesn't count: no station
+    // may happen to have a callsign that's searched for.) Conditions that
+    // can't be used are ignored, as by Matches().
+    static bool CanMatch(const Conditions& conditions);
+
+    // Whether two lots of conditions, each of which could match on its own,
+    // can't both match: a Saved Filter and a Quick Filter, say.
+    static bool Conflict(const Conditions& first, const Conditions& second);
 
     // What the window shows for a value in fixed units, and back: the
     // distance in km or miles, the frequency in kHz or MHz. Anything else is
@@ -155,28 +197,25 @@ public:
                                  wxString& value);
     static wxString UnitLabel(Field field, bool metricDistances, bool frequencyInKhz);
 
-    // A filter made by an earlier version, which had at most one comparison
-    // per column (0 to 5 being AT_LEAST to AT_MOST), with values in the
-    // units the window showed then.
-    static bool FromLegacy(int column, int legacyOp, const wxString& shownValue, bool metricDistances,
-                           bool frequencyInKhz, Condition& condition);
-
-    // Saving: one condition as "field|op|value", and a list of them as one
-    // string. Parsing skips what it doesn't understand.
+    // Saving: one condition as "field|op|value".
     static wxString Serialize(const Condition& condition);
     static bool Parse(const wxString& text, Condition& condition);
-    static wxString SerializeList(const Conditions& conditions);
-    static Conditions ParseList(const wxString& text);
 
-    // A named set as a file that can be passed to someone else, and back.
+    // A Saved Filter as the text of its file, and back.
     // Import() returns false if the text isn't one, or if it has a condition
     // this version can't read (one from a later version, say), which is put
     // in unreadable: a filter is taken whole or not at all.
     static wxString Export(const NamedSet& set);
     static bool Import(const wxString& text, NamedSet& set, wxString* unreadable = nullptr);
 
-    // The sets a new installation starts with, named in the units used.
-    static std::vector<NamedSet> StarterSets(bool metricDistances);
+    // The examples a new installation starts with, in the units used.
+    static std::vector<NamedSet> Examples(bool metricDistances);
+
+    // An example's description may give a distance, in the units used when
+    // it was added. While it's still the one FreeDV wrote, this puts it in
+    // the units used now; true if that changed it. One that's been changed,
+    // or isn't an example, is left alone.
+    static bool UpdateExampleDescription(NamedSet& set, bool metricDistances);
 
 private:
     ReporterFilter() = delete;

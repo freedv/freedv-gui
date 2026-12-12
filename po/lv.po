@@ -6,8 +6,8 @@
 msgid ""
 msgstr ""
 "Project-Id-Version: freedv 3.0.0-dev1\n"
-"Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-12-06 22:35-0800\n"
+"Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+"POT-Creation-Date: 2026-12-11 21:10+0000\n"
 "PO-Revision-Date: 2026-11-07 20:35+0200\n"
 "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
 "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
@@ -16,7 +16,8 @@ msgstr ""
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "X-Bugs: Report translation errors to the Language-Team address.\n"
-"Plural-Forms: nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 0 : n%10==1 && n%100!=11 ? 1 : 2);\n"
+"Plural-Forms: nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 0 : "
+"n%10==1 && n%100!=11 ? 1 : 2);\n"
 "X-Generator: Poedit 3.10\n"
 
 #: src/gui/controls/MsgListPopup.cpp
@@ -76,8 +77,12 @@ msgid "AGC"
 msgstr "AGC"
 
 #: src/gui/dialogs/dlg_filter.cpp
-msgid "Automatic level control for microphone. Peak limiting stays on when this is off."
-msgstr "Automātiska mikrofona līmeņa regulēšana. Maksimālā līmeņa ierobežošana paliek aktīva arī tad, ja šī funkcija ir izslēgta."
+msgid ""
+"Automatic level control for microphone. Peak limiting stays on when this is "
+"off."
+msgstr ""
+"Automātiska mikrofona līmeņa regulēšana. Maksimālā līmeņa ierobežošana "
+"paliek aktīva arī tad, ja šī funkcija ir izslēgta."
 
 #: src/gui/dialogs/dlg_filter.cpp
 msgid "Speaker Audio Post-Processing"
@@ -88,8 +93,12 @@ msgid "BW Expander"
 msgstr "BW paplašinātājs"
 
 #: src/gui/dialogs/dlg_filter.cpp
-msgid "Expands RADE RX audio to 24kHz. Requires speaker or headset capable of >16kHz sample rate."
-msgstr "Paplašina RADE RX audio līdz 24 kHz. Nepieciešami skaļruņi vai austiņas ar >16 kHz iztveršanas frekvences atbalstu."
+msgid ""
+"Expands RADE RX audio to 24kHz. Requires speaker or headset capable of "
+">16kHz sample rate."
+msgstr ""
+"Paplašina RADE RX audio līdz 24 kHz. Nepieciešami skaļruņi vai austiņas ar "
+">16 kHz iztveršanas frekvences atbalstu."
 
 #: src/gui/dialogs/dlg_filter.cpp
 msgid "Enable"
@@ -164,7 +173,7 @@ msgstr "Escape"
 msgid "Backspace"
 msgstr "Atpakaļatkāpe"
 
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_reporter_filters.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/freedv_reporter.cpp
 msgid "Delete"
 msgstr "Del"
 
@@ -255,7 +264,9 @@ msgid "Left Channel Vox Tone"
 msgstr "Kreisā kanāla VOX tonis"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "FreeDV is running: CAT and PTT port changes reconnect to the radio when applied."
+msgid ""
+"FreeDV is running: CAT and PTT port changes reconnect to the radio when "
+"applied."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
@@ -299,16 +310,22 @@ msgid "CAT via Data port"
 msgstr "CAT caur datu portu"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Always assert RTS on the Hamlib serial port (e.g. to power a radio interface)"
-msgstr "Vienmēr aktivizēt RTS Hamlib seriālajā portā (piemēram, lai darbinātu radio saskarni)"
+msgid ""
+"Always assert RTS on the Hamlib serial port (e.g. to power a radio interface)"
+msgstr ""
+"Vienmēr aktivizēt RTS Hamlib seriālajā portā (piemēram, lai darbinātu radio "
+"saskarni)"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Force RTS"
 msgstr "Piespiest RTS"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Always assert DTR on the Hamlib serial port (e.g. to power a radio interface)"
-msgstr "Vienmēr aktivizēt DTR Hamlib seriālajā portā (piemēram, lai darbinātu radio saskarni)"
+msgid ""
+"Always assert DTR on the Hamlib serial port (e.g. to power a radio interface)"
+msgstr ""
+"Vienmēr aktivizēt DTR Hamlib seriālajā portā (piemēram, lai darbinātu radio "
+"saskarni)"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Force DTR"
@@ -423,8 +440,12 @@ msgid "Enable QSO Logging"
 msgstr "Iespējot QSO reģistrēšanu"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Enables QSO logging using the WSJT-X support in your preferred logging program."
-msgstr "Iespējo QSO reģistrēšanu, izmantojot WSJT-X atbalstu jūsu izvēlētajā žurnāla programmā."
+msgid ""
+"Enables QSO logging using the WSJT-X support in your preferred logging "
+"program."
+msgstr ""
+"Iespējo QSO reģistrēšanu, izmantojot WSJT-X atbalstu jūsu izvēlētajā žurnāla "
+"programmā."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "IP Address:"
@@ -439,8 +460,12 @@ msgid "Enable UDP Broadcast"
 msgstr "Iespējot UDP apraidi"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Broadcasts received callsign/frequency data as JSON UDP datagrams (e.g. to a multicast group or a local listener)."
-msgstr "Pārraida uztvertos izsaukuma signāla un frekvences datus kā JSON UDP datagrammas (piemēram, multiraides grupai vai vietējam klausītājam)."
+msgid ""
+"Broadcasts received callsign/frequency data as JSON UDP datagrams (e.g. to a "
+"multicast group or a local listener)."
+msgstr ""
+"Pārraida uztvertos izsaukuma signāla un frekvences datus kā JSON UDP "
+"datagrammas (piemēram, multiraides grupai vai vietējam klausītājam)."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Stations Heard Log File:"
@@ -476,6 +501,15 @@ msgid "Force RX Only reporting"
 msgstr "Piespiest tikai RX ziņošanu"
 
 #: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Saved Filters Folder:"
+msgstr "Filtrs"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Changing this doesn't move existing filters."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Callsign List"
 msgstr "Izsaukuma signālu saraksts"
 
@@ -504,28 +538,44 @@ msgid "Momentary PTT (hold key to transmit)"
 msgstr "Īslaicīgs PTT (turēt taustiņu, lai raidītu)"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "When enabled, you must hold the PTT button or key to keep transmitting. Releasing it returns to receive."
-msgstr "Ja iespējots, jātur PTT poga vai taustiņš, lai turpinātu raidīt. To atlaižot, atgriežas uztveršanas režīmā."
+msgid ""
+"When enabled, you must hold the PTT button or key to keep transmitting. "
+"Releasing it returns to receive."
+msgstr ""
+"Ja iespējots, jātur PTT poga vai taustiņš, lai turpinātu raidīt. To "
+"atlaižot, atgriežas uztveršanas režīmā."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "TX/RX Delay (milliseconds): "
 msgstr "TX/RX aizkave (milisekundēs): "
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "The amount of time to wait between toggling PTT and stopping/starting TX audio in milliseconds."
-msgstr "Laiks milisekundēs, ko nogaidīt starp PTT pārslēgšanu un TX audio apturēšanu/sākšanu."
+msgid ""
+"The amount of time to wait between toggling PTT and stopping/starting TX "
+"audio in milliseconds."
+msgstr ""
+"Laiks milisekundēs, ko nogaidīt starp PTT pārslēgšanu un TX audio apturēšanu/"
+"sākšanu."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Enable Time-Out Timer (TOT):"
 msgstr "Iespējot noildzes taimeri (TOT):"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "When enabled, FreeDV will automatically stop transmitting after the configured time period has elapsed."
-msgstr "Ja iespējots, FreeDV automātiski pārtrauks raidīšanu pēc iestatītā laika perioda beigām."
+msgid ""
+"When enabled, FreeDV will automatically stop transmitting after the "
+"configured time period has elapsed."
+msgstr ""
+"Ja iespējots, FreeDV automātiski pārtrauks raidīšanu pēc iestatītā laika "
+"perioda beigām."
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "The number of seconds FreeDV will transmit before automatically dropping back to receive."
-msgstr "Sekunžu skaits, cik ilgi FreeDV raidīs, pirms automātiski pārslēgsies atpakaļ uz uztveršanu."
+msgid ""
+"The number of seconds FreeDV will transmit before automatically dropping "
+"back to receive."
+msgstr ""
+"Sekunžu skaits, cik ilgi FreeDV raidīs, pirms automātiski pārslēgsies "
+"atpakaļ uz uztveršanu."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "seconds"
@@ -556,15 +606,25 @@ msgid "Save and restore the frequency on start and stop"
 msgstr "Saglabāt un atjaunot frekvenci startējot un apturot"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "When checked, Start sets the radio to the frequency FreeDV last used, and Stop returns the radio to the frequency and mode it had before Start. When unchecked, FreeDV shows the radio's current frequency on Start and leaves the radio where it is on Stop."
-msgstr "Ja atzīmēts, Start iestata radio uz frekvenci, ko FreeDV izmantoja pēdējoreiz, un Stop atgriež radio uz frekvenci un režīmu, kāds bija pirms Start. Ja nav atzīmēts, FreeDV startējot parāda radio pašreizējo frekvenci un apturot atstāj radio esošajā stāvoklī."
+msgid ""
+"When checked, Start sets the radio to the frequency FreeDV last used, and "
+"Stop returns the radio to the frequency and mode it had before Start. When "
+"unchecked, FreeDV shows the radio's current frequency on Start and leaves "
+"the radio where it is on Stop."
+msgstr ""
+"Ja atzīmēts, Start iestata radio uz frekvenci, ko FreeDV izmantoja "
+"pēdējoreiz, un Stop atgriež radio uz frekvenci un režīmu, kāds bija pirms "
+"Start. Ja nav atzīmēts, FreeDV startējot parāda radio pašreizējo frekvenci "
+"un apturot atstāj radio esošajā stāvoklī."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Frequency entry in kHz"
 msgstr "Frekvences ievade kHz"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "FreeDV is running: frequency/mode control changes reconnect to the radio when applied."
+msgid ""
+"FreeDV is running: frequency/mode control changes reconnect to the radio "
+"when applied."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
@@ -575,7 +635,7 @@ msgstr "Iepriekšdefinētās frekvences"
 msgid "Add"
 msgstr "Pievienot"
 
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_reporter_filters.cpp
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Remove"
 msgstr "Noņemt"
 
@@ -640,7 +700,9 @@ msgid "sample(s)"
 msgstr "paraugu(-iem)"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "FreeDV is running: changes on this page briefly restart the audio when applied."
+msgid ""
+"FreeDV is running: changes on this page briefly restart the audio when "
+"applied."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
@@ -704,16 +766,24 @@ msgid "Location to save raw recordings: "
 msgstr "Neapstrādāto ierakstu saglabāšanas vieta: "
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Location which to save raw recordings started via the Record button in the main window."
-msgstr "Vieta, kurā saglabāt neapstrādātos ierakstus, kas sākti, izmantojot galvenā loga pogu \"Ierakstīt\"."
+msgid ""
+"Location which to save raw recordings started via the Record button in the "
+"main window."
+msgstr ""
+"Vieta, kurā saglabāt neapstrādātos ierakstus, kas sākti, izmantojot galvenā "
+"loga pogu \"Ierakstīt\"."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Location to save decoded recordings: "
 msgstr "Dekodēto ierakstu saglabāšanas vieta: "
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Location which to save decoded recordings started via the Record button in the main window."
-msgstr "Vieta, kurā saglabāt dekodētos ierakstus, kas sākti, izmantojot galvenā loga pogu \"Ierakstīt\"."
+msgid ""
+"Location which to save decoded recordings started via the Record button in "
+"the main window."
+msgstr ""
+"Vieta, kurā saglabāt dekodētos ierakstus, kas sākti, izmantojot galvenā loga "
+"pogu \"Ierakstīt\"."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Modem Options"
@@ -776,7 +846,9 @@ msgid "Enable Experimental Features"
 msgstr "Iespējot eksperimentālās funkcijas"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "FreeDV is running: FIFO size and Verbose changes briefly restart the audio when applied."
+msgid ""
+"FreeDV is running: FIFO size and Verbose changes briefly restart the audio "
+"when applied."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
@@ -796,7 +868,10 @@ msgid "Amplitude (pk): "
 msgstr "Amplitūda (pk): "
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Reporting needs a callsign FreeDV Reporter accepts (an amateur radio callsign, e.g. W1AW, 2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. FN31 or FN31pr). Enter them, or turn off reporting, and try again."
+msgid ""
+"Reporting needs a callsign FreeDV Reporter accepts (an amateur radio "
+"callsign, e.g. W1AW, 2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. "
+"FN31 or FN31pr). Enter them, or turn off reporting, and try again."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
@@ -825,17 +900,25 @@ msgid "CSV files (*.csv)"
 msgstr "CSV faili (*.csv)"
 
 #: src/gui/dialogs/dlg_options.cpp
+msgid "Choose Saved Filters folder"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Press any key..."
 msgstr "Nospiediet jebkuru taustiņu..."
 
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-#: src/main.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_reporter_filters.cpp
+#: src/gui/dialogs/dlg_setup_wizard.cpp src/main.cpp
 msgid "Cancel"
 msgstr "Atcelt"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Testing of tone based PTT not supported; try PTT after pressing Start on main window"
-msgstr "Uz toni balstīta PTT testēšana netiek atbalstīta; izmēģiniet PTT pēc pogas \"Sākt\" nospiešanas galvenajā logā"
+msgid ""
+"Testing of tone based PTT not supported; try PTT after pressing Start on "
+"main window"
+msgstr ""
+"Uz toni balstīta PTT testēšana netiek atbalstīta; izmēģiniet PTT pēc pogas "
+"\"Sākt\" nospiešanas galvenajā logā"
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp src/main.cpp
 #: src/ongui.cpp src/util.cpp
@@ -845,20 +928,33 @@ msgstr "Kļūda"
 #. TRANSLATORS: %s is the error message returned by Hamlib.
 #: src/gui/dialogs/dlg_options.cpp
 #, c-format
-msgid "Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial Device, Rate, and Params match your radio"
-msgstr "Neizdevās izveidot savienojumu ar radio, izmantojot Hamlib (%s). Pārliecinieties, vai Hamlib seriālā ierīce, ātrums un parametri atbilst jūsu radio"
+msgid ""
+"Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial "
+"Device, Rate, and Params match your radio"
+msgstr ""
+"Neizdevās izveidot savienojumu ar radio, izmantojot Hamlib (%s). "
+"Pārliecinieties, vai Hamlib seriālā ierīce, ātrums un parametri atbilst jūsu "
+"radio"
 
 #. TRANSLATORS: The first %s is the serial port and the second is the error message returned by the operating system.
 #: src/gui/dialogs/dlg_options.cpp
 #, c-format
-msgid "Couldn't open serial port %s (%s). This is likely due to not having permission to access the chosen port."
-msgstr "Neizdevās atvērt seriālo portu %s (%s). Visticamāk, nav tiesību piekļūt izvēlētajam portam."
+msgid ""
+"Couldn't open serial port %s (%s). This is likely due to not having "
+"permission to access the chosen port."
+msgstr ""
+"Neizdevās atvērt seriālo portu %s (%s). Visticamāk, nav tiesību piekļūt "
+"izvēlētajam portam."
 
 #. TRANSLATORS: %s is the error message returned by OmniRig.
 #: src/gui/dialogs/dlg_options.cpp
 #, c-format
-msgid "Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and OmniRig configuration is correct."
-msgstr "Neizdevās izveidot savienojumu ar radio, izmantojot OmniRig (%s). Pārliecinieties, vai radio ID un OmniRig konfigurācija ir pareiza."
+msgid ""
+"Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and "
+"OmniRig configuration is correct."
+msgstr ""
+"Neizdevās izveidot savienojumu ar radio, izmantojot OmniRig (%s). "
+"Pārliecinieties, vai radio ID un OmniRig konfigurācija ir pareiza."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Device"
@@ -898,28 +994,52 @@ msgid "Recording"
 msgstr "Ieraksta"
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"
+#, fuzzy
+msgid "Edit Saved Filter"
+msgstr "Filtrs"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy
+msgid "New Saved Filter"
+msgstr "Filtrs"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp src/gui/dialogs/log_entry.cpp
+msgid "Name:"
+msgstr "Vārds:"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Description:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Shown with the name in the Filter menu (optional)."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Show only stations that match ALL of these:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Select a row and press Delete to remove it."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 #, fuzzy
-msgid "FreeDV Reporter Filters"
-msgstr "FreeDV Reporter krāsas"
+msgid "Add condition"
+msgstr "%d sekunžu atlicis"
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Saved filter:"
-msgstr ""
+#, fuzzy
+msgid "Remove condition"
+msgstr "%d sekunžu atlicis"
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Choosing a saved filter puts its conditions below."
-msgstr ""
+#, fuzzy
+msgid "Removes the selected row."
+msgstr "Noņemt atlasīto no saraksta"
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "New"
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Starts a new filter: clears the conditions below. Add some, then Save to name it."
+msgid "Save as new"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
@@ -927,99 +1047,63 @@ msgid "Save"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Saves the conditions below as the chosen saved filter, or asks for a name if none is chosen."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Save As..."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, fuzzy
-msgid "Import..."
-msgstr "Importēt"
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Adds a saved filter from a file, e.g. one another station exported."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Export..."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Writes the chosen saved filter, with the conditions below, to a file to pass on."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "List only the stations that meet all of these conditions:"
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Add Condition"
+msgid ""
+"Time since the station last transmitted or, if it hasn't yet, since it "
+"connected. (Last TX treats a station that hasn't transmitted as longer ago "
+"than any time.)"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "This needs to be a number (0 or more for minutes)."
 msgstr ""
 
+#: src/gui/dialogs/dlg_reporter_filters.cpp src/gui/dialogs/freedv_reporter.cpp
+msgid "Separate several values with spaces."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "There's already a filter with this name."
+msgstr ""
+
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "Correct the values shown in red."
 msgstr ""
 
-#. TRANSLATORS: e.g. "12 of 40 stations listed".
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, c-format
-msgid "%d of %d stations listed"
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Name for this filter:"
-msgstr ""
-
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 #, fuzzy
-msgid "Save Filter"
+msgid "Add a condition."
+msgstr "%d sekunžu atlicis"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Fill in the empty values."
+msgstr ""
+
+#. TRANSLATORS: e.g. "Matches 12 of 40 stations".
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid "Matches %d of %d stations"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Change the name to save as a new filter."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Keeps the original, and saves this as another filter."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Saves the filter and turns it on."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Saves the filter under its new name and turns it on."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Quick Filter"
 msgstr "Filtrs"
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, fuzzy
-msgid "Import Filter"
-msgstr "Importēšanas kļūda"
-
-#. TRANSLATORS: e.g. "net.fdvfilter can't be imported: this version of FreeDV can't use its
-#. condition "antenna|is|yagi"."
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, c-format
-msgid "%s can't be imported: this version of FreeDV can't use its condition \"%s\"."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, fuzzy, c-format
-msgid "%s isn't a FreeDV Reporter filter."
-msgstr "Aizver FreeDV Reporter logu."
-
-#. TRANSLATORS: e.g. "net.fdvfilter can't be imported: its Distance condition has "far",
-#. which isn't a number it can use."
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, c-format
-msgid "%s can't be imported: its %s condition has \"%s\", which isn't a number it can use."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, c-format
-msgid "%s can't be imported: it has no conditions."
-msgstr ""
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, fuzzy
-msgid "Export Filter"
-msgstr "Filtrs"
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, fuzzy, c-format
-msgid "Couldn't write %s."
-msgstr "Neizdevās atvērt: %s"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "FreeDV Setup Wizard"
@@ -1367,8 +1451,11 @@ msgid "Track:"
 msgstr "Sekot:"
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Filters FreeDV Reporter list based on radio's current frequency or band."
-msgstr "Filtrē FreeDV Reporter sarakstu, pamatojoties uz radio pašreizējo frekvenci vai joslu."
+msgid ""
+"Filters FreeDV Reporter list based on radio's current frequency or band."
+msgstr ""
+"Filtrē FreeDV Reporter sarakstu, pamatojoties uz radio pašreizējo frekvenci "
+"vai joslu."
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "band"
@@ -1377,15 +1464,6 @@ msgstr "josla"
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "freq."
 msgstr "frekv."
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "Idle Off"
-msgstr "Dīkstāve izslēgta"
-
-#: src/gui/dialogs/freedv_reporter.cpp
-#, fuzzy
-msgid "Filter Off"
-msgstr "Filtrs"
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Message:"
@@ -1397,15 +1475,20 @@ msgstr "Sūtīt"
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Sends message to FreeDV Reporter. Right-click for additional options."
-msgstr "Nosūta ziņojumu uz FreeDV Reporter. Noklikšķiniet ar peles labo pogu, lai skatītu papildu opcijas."
+msgstr ""
+"Nosūta ziņojumu uz FreeDV Reporter. Noklikšķiniet ar peles labo pogu, lai "
+"skatītu papildu opcijas."
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Clear"
 msgstr "Notīrīt"
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Clears message from FreeDV Reporter. Right-click for additional options."
-msgstr "Notīra ziņojumu no FreeDV Reporter. Noklikšķiniet ar peles labo pogu, lai skatītu papildu opcijas."
+msgid ""
+"Clears message from FreeDV Reporter. Right-click for additional options."
+msgstr ""
+"Notīra ziņojumu no FreeDV Reporter. Noklikšķiniet ar peles labo pogu, lai "
+"skatītu papildu opcijas."
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Show"
@@ -1441,26 +1524,42 @@ msgid "Last RX Callsign"
 msgstr "Pēdējais RX izsaukuma signāls"
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Idle more than (minutes)..."
-msgstr "Dīkstāvē ilgāk par (minūtēm)..."
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "Disabled"
-msgstr "Atspējots"
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "Custom..."
-msgstr "Pielāgots..."
+#, fuzzy
+msgid "Clear Quick Filter"
+msgstr "Notīrīt kolonnas filtru"
 
 #: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy
-msgid "Use Filter"
+msgid "Manage Filters"
 msgstr "Filtrs"
 
 #: src/gui/dialogs/freedv_reporter.cpp
+msgid "New..."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy
-msgid "Edit Filters..."
+msgid "Edit..."
 msgstr "&Rediģēt iestatījumus..."
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Import..."
+msgstr "Importēt"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Export..."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Show example filters"
+msgstr "Zema iztveršanas frekvence"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Restore example filters"
+msgstr "Atjaunot noklusējuma iestatījumus"
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Send and save message"
@@ -1515,70 +1614,159 @@ msgstr "Jūdzes"
 msgid "Dir"
 msgstr "Virz."
 
-#. TRANSLATORS: %d is a number of minutes.
-#: src/gui/dialogs/freedv_reporter.cpp
-#, c-format
-msgid "Idle %d"
-msgstr "Dīkstāve %d"
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "Enter number of minutes: "
-msgstr "Ievadiet minūšu skaitu: "
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "Max Idle Time"
-msgstr "Maksimālais dīkstāves laiks"
-
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
 msgid "QSY request sent to %s"
 msgstr "QSY pieprasījums nosūtīts uz %s"
 
-#. TRANSLATORS: the number of conditions in the filter.
 #: src/gui/dialogs/freedv_reporter.cpp
-#, fuzzy, c-format
-msgid "%d condition"
-msgid_plural "%d conditions"
-msgstr[0] "%d sekunžu atlicis"
-msgstr[1] "%d sekunde atlikusi"
-msgstr[2] "%d sekundes atlikušas"
+#, fuzzy
+msgid "Saved Filter"
+msgstr "Filtrs"
 
-#. TRANSLATORS: %s is the filter's name, or e.g. "2 conditions".
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Your Quick Filter conflicts and has been cleared."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "(no saved filters)"
+msgstr "Filtrs"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Click: filter on/off (amber = on)"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Choose a filter from the Filter menu"
+msgstr ""
+
+#. TRANSLATORS: %s is the columns it's made from, e.g. "Distance, Message".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Quick Filter: %s (right-click a heading to change)"
+msgstr ""
+
 #: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy, c-format
-msgid "Filter: %s"
+msgid "Couldn't save the filter in %s."
+msgstr "Neizdevās atvērt: %s"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Save Filter"
 msgstr "Filtrs"
 
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
-msgid "Only stations meeting the filter (%s) are listed. Click to list them all."
+msgid "\"%s\" has been saved, but it conflicts with your Quick Filter."
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Turns the filter (Filter->Edit Filters...) off and on. Right-click a column's heading to filter by it."
+msgid "Keep Quick Filter"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Enter value for column filter:"
+#, fuzzy
+msgid "Use Saved Filter"
+msgstr "Filtrs"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Delete Filter"
+msgstr "Filtrs"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Delete the filter \"%s\"?"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy, c-format
+msgid "Couldn't delete the filter from %s."
+msgstr "Neizdevās atvērt: %s"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Import Filter"
+msgstr "Importēšanas kļūda"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid ""
+"There's already a filter called \"%s\". Overwrite it, or give this one "
+"another name?"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Overwrite"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Rename..."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Another name for this filter:"
+msgstr "Ievadiet kolonnas filtra vērtību:"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Export Filter"
+msgstr "Filtrs"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy, c-format
+msgid "Couldn't write %s."
+msgstr "Neizdevās atvērt: %s"
+
+#. TRANSLATORS: %s is what a column's filtered by, e.g. "less than 1000km".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy, c-format
+msgid "Quick Filter: %s"
+msgstr "Filtrs"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Enter value for Quick Filter:"
 msgstr "Ievadiet kolonnas filtra vērtību:"
 
 #. TRANSLATORS: %s is a unit, e.g. "km" or "minutes".
 #: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy, c-format
-msgid "Enter value for column filter (%s):"
+msgid "Enter value for Quick Filter (%s):"
 msgstr "Ievadiet kolonnas filtra vērtību:"
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Set Column Filter"
-msgstr "Iestatīt kolonnas filtru"
+#, c-format
+msgid "Temporarily combined with Saved Filter \"%s\""
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "This column's filter needs a number (0 or more for minutes)."
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Clear Column Filter"
-msgstr "Notīrīt kolonnas filtru"
+msgid "Your Quick Filter conflicts and can't be applied."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Back"
+msgstr "Atpakaļatkāpe"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "OK"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Remove this column from Quick Filter"
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Edit Message"
@@ -1637,10 +1825,6 @@ msgid "RX Report:"
 msgstr "RX ziņojums:"
 
 #: src/gui/dialogs/log_entry.cpp
-msgid "Name:"
-msgstr "Vārds:"
-
-#: src/gui/dialogs/log_entry.cpp
 msgid "Comments:"
 msgstr "Komentāri:"
 
@@ -1693,7 +1877,10 @@ msgstr[1] "%d sekunde atlikusi"
 msgstr[2] "%d sekundes atlikušas"
 
 #: src/gui/util/CallsignEntry.h
-msgid "Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur radio callsign has a digit after its first one to three characters and ends in a letter (e.g. W1AW, 2E0ABC or 3DA0RU)."
+msgid ""
+"Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur "
+"radio callsign has a digit after its first one to three characters and ends "
+"in a letter (e.g. W1AW, 2E0ABC or 3DA0RU)."
 msgstr ""
 
 #: src/gui/util/GridSquare.cpp
@@ -1761,7 +1948,10 @@ msgid "WNW"
 msgstr "RZR"
 
 #: src/gui/util/GridSquareEntry.h
-msgid "Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."
+msgid ""
+"Not a valid grid square/locator, so it will not be saved. A locator is two "
+"letters A-R, optionally followed by two digits, two letters A-X and two more "
+"digits (e.g. FN31 or FN31pr)."
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1770,15 +1960,33 @@ msgid "Message"
 msgstr "Ziņojums:"
 
 #: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "Idle"
+msgstr "Dīkstāve %d"
+
+#: src/gui/util/ReporterFilter.cpp
 msgid ">= (Greater or equal to)"
 msgstr ">= (Lielāks vai vienāds ar)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "at least"
+msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
 msgid ">  (Greater than)"
 msgstr ">  (Lielāks par)"
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "more than"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "=  (Equal to)"
+msgstr "=  (Vienāds ar)"
+
+#: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "equal to"
 msgstr "=  (Vienāds ar)"
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1786,7 +1994,17 @@ msgid "!= (Not equal to)"
 msgstr "!= (Nav vienāds ar)"
 
 #: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "not equal to"
+msgstr "!= (Nav vienāds ar)"
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "<  (Less than)"
+msgstr "<  (Mazāks par)"
+
+#: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "less than"
 msgstr "<  (Mazāks par)"
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1794,7 +2012,15 @@ msgid "<= (Less or equal to)"
 msgstr "<= (Mazāks vai vienāds ar)"
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "at most"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "Is"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "is"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1802,11 +2028,23 @@ msgid "Is not"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "is not"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "Contains"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "contains"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "Does not contain"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "does not contain"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1815,15 +2053,34 @@ msgid "Starts with"
 msgstr "Sākt"
 
 #: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "starts with"
+msgstr "Sākt"
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "Does not start with"
 msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "does not start with"
+msgstr "Sākt"
 
 #: src/gui/util/ReporterFilter.cpp
 msgid "Starts with a number"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "starts with a number"
+msgstr "Sākt"
+
+#: src/gui/util/ReporterFilter.cpp
 msgid "Does not start with a number"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "does not start with a number"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
@@ -1831,9 +2088,17 @@ msgid "Within the last (minutes)"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
+msgid "within the last"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
 #, fuzzy
 msgid "More than (minutes) ago"
 msgstr "Dīkstāvē ilgāk par (minūtēm)..."
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "longer ago than"
+msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
 #, fuzzy
@@ -1861,19 +2126,73 @@ msgid "minutes"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
-msgid "Hide RX only"
-msgstr ""
-
-#: src/gui/util/ReporterFilter.cpp
-msgid "Active in the last 30 minutes"
-msgstr ""
-
-#: src/gui/util/ReporterFilter.cpp
-msgid "Within 1000 km"
+msgid "Within 1000km"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
 msgid "Within 600 miles"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "Hide RX-only stations"
+msgstr "Uztverošās stacijas:"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Transmitted in the last 30 minutes"
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+msgid "The filter needs a name."
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+#, c-format
+msgid "The name can have up to %d characters."
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+msgid "The name can't have any of these: \\ / : * ? \" < > |"
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+msgid "The name can't start or end with a dot."
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+msgid "Windows can't have a file with this name."
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+#, fuzzy, c-format
+msgid "%s isn't a FreeDV Reporter filter."
+msgstr "Aizver FreeDV Reporter logu."
+
+#: src/gui/util/ReporterFilterStore.cpp
+#, fuzzy, c-format
+msgid "Couldn't read %s."
+msgstr "Neizdevās atvērt: %s"
+
+#. TRANSLATORS: e.g. "net.fdvfilter can't be used: this version of FreeDV can't use its
+#. condition "antenna|is|yagi"."
+#: src/gui/util/ReporterFilterStore.cpp
+#, c-format
+msgid ""
+"%s can't be used: this version of FreeDV can't use its condition \"%s\"."
+msgstr ""
+
+#: src/gui/util/ReporterFilterStore.cpp
+#, c-format
+msgid "%s can't be used: it has no conditions."
+msgstr ""
+
+#. TRANSLATORS: e.g. "net.fdvfilter can't be used: its Distance condition has "far", which
+#. isn't a number it can use."
+#: src/gui/util/ReporterFilterStore.cpp
+#, c-format
+msgid ""
+"%s can't be used: its %s condition has \"%s\", which isn't a number it can "
+"use."
 msgstr ""
 
 #: src/main.cpp
@@ -1885,8 +2204,12 @@ msgid "Application Expired"
 msgstr "Lietojumprogrammas derīguma termiņš beidzies"
 
 #: src/main.cpp
-msgid "This version of FreeDV has expired. Please download a new version from freedv.org."
-msgstr "Šīs FreeDV versijas derīguma termiņš ir beidzies. Lūdzu, lejupielādējiet jaunu versiju no freedv.org."
+msgid ""
+"This version of FreeDV has expired. Please download a new version from "
+"freedv.org."
+msgstr ""
+"Šīs FreeDV versijas derīguma termiņš ir beidzies. Lūdzu, lejupielādējiet "
+"jaunu versiju no freedv.org."
 
 #: src/main.cpp src/ongui.cpp
 msgid "Radio Freq. (kHz)"
@@ -1907,7 +2230,9 @@ msgstr "Izslēgt"
 #: src/main.cpp src/voicekeyer.cpp
 #, c-format
 msgid "Toggle Voice Keyer using file %s. Right-click for additional options."
-msgstr "Pārslēgt balss manipulatoru, izmantojot failu %s. Noklikšķiniet ar peles labo pogu, lai skatītu papildu opcijas."
+msgstr ""
+"Pārslēgt balss manipulatoru, izmantojot failu %s. Noklikšķiniet ar peles "
+"labo pogu, lai skatītu papildu opcijas."
 
 #. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV1, 700D).
 #: src/main.cpp src/topFrame.cpp
@@ -2042,12 +2367,17 @@ msgid "Adjust Monitor Volume..."
 msgstr "Noregulēt monitora skaļumu..."
 
 #: src/main.cpp
-msgid "Microphone permissions must be granted to FreeDV for it to function properly."
+msgid ""
+"Microphone permissions must be granted to FreeDV for it to function properly."
 msgstr "FreeDV ir jāpiešķir mikrofona atļaujas, lai tas darbotos pareizi."
 
 #: src/main.cpp
-msgid "Reporting requires a valid callsign and grid square in Tools->Settings. Reporting will be disabled."
-msgstr "Ziņošanai nepieciešams derīgs izsaukuma signāls un režģa kvadrāts sadaļā Rīki->Iestatījumi. Ziņošana tiks atspējota."
+msgid ""
+"Reporting requires a valid callsign and grid square in Tools->Settings. "
+"Reporting will be disabled."
+msgstr ""
+"Ziņošanai nepieciešams derīgs izsaukuma signāls un režģa kvadrāts sadaļā "
+"Rīki->Iestatījumi. Ziņošana tiks atspējota."
 
 #: src/main.cpp src/topFrame.cpp
 msgid "&Start Modem"
@@ -2059,27 +2389,45 @@ msgstr "A&pturēt modemu"
 
 #: src/main.cpp
 msgid "No Sound Cards configured, use Tools->Settings to configure"
-msgstr "Nav konfigurētas skaņas kartes, izmantojiet Rīki->Iestatījumi, lai konfigurētu"
+msgstr ""
+"Nav konfigurētas skaņas kartes, izmantojiet Rīki->Iestatījumi, lai "
+"konfigurētu"
 
 #: src/main.cpp
 #, c-format
-msgid "Could not find RX input sound device '%s'. Please check settings and try again."
-msgstr "Neizdevās atrast RX ievades skaņas ierīci '%s'. Lūdzu, pārbaudiet iestatījumus un mēģiniet vēlreiz."
+msgid ""
+"Could not find RX input sound device '%s'. Please check settings and try "
+"again."
+msgstr ""
+"Neizdevās atrast RX ievades skaņas ierīci '%s'. Lūdzu, pārbaudiet "
+"iestatījumus un mēģiniet vēlreiz."
 
 #: src/main.cpp
 #, c-format
-msgid "Could not find RX output sound device '%s'. Please check settings and try again."
-msgstr "Neizdevās atrast RX izvades skaņas ierīci '%s'. Lūdzu, pārbaudiet iestatījumus un mēģiniet vēlreiz."
+msgid ""
+"Could not find RX output sound device '%s'. Please check settings and try "
+"again."
+msgstr ""
+"Neizdevās atrast RX izvades skaņas ierīci '%s'. Lūdzu, pārbaudiet "
+"iestatījumus un mēģiniet vēlreiz."
 
 #: src/main.cpp
 #, c-format
-msgid "Could not find TX input sound device '%s'. Please check settings and try again."
-msgstr "Neizdevās atrast TX ievades skaņas ierīci '%s'. Lūdzu, pārbaudiet iestatījumus un mēģiniet vēlreiz."
+msgid ""
+"Could not find TX input sound device '%s'. Please check settings and try "
+"again."
+msgstr ""
+"Neizdevās atrast TX ievades skaņas ierīci '%s'. Lūdzu, pārbaudiet "
+"iestatījumus un mēģiniet vēlreiz."
 
 #: src/main.cpp
 #, c-format
-msgid "Could not find TX output sound device '%s'. Please check settings and try again."
-msgstr "Neizdevās atrast TX izvades skaņas ierīci '%s'. Lūdzu, pārbaudiet iestatījumus un mēģiniet vēlreiz."
+msgid ""
+"Could not find TX output sound device '%s'. Please check settings and try "
+"again."
+msgstr ""
+"Neizdevās atrast TX izvades skaņas ierīci '%s'. Lūdzu, pārbaudiet "
+"iestatījumus un mēģiniet vēlreiz."
 
 #: src/main.cpp
 #, c-format
@@ -2088,8 +2436,15 @@ msgstr "Inicializējot audio dzinēju, radās kļūda: %s."
 
 #: src/main.cpp
 #, c-format
-msgid "Your %s device cannot be found and may have been removed from your system. Please reattach this device, close this message box and retry. If this fails, go to Tools->Settings to check your settings."
-msgstr "Jūsu %s ierīce nav atrasta un, iespējams, ir atvienota no sistēmas. Lūdzu, pievienojiet šo ierīci no jauna, aizveriet šo paziņojumu un mēģiniet vēlreiz. Ja tas neizdodas, dodieties uz Rīki->Iestatījumi, lai pārbaudītu iestatījumus."
+msgid ""
+"Your %s device cannot be found and may have been removed from your system. "
+"Please reattach this device, close this message box and retry. If this "
+"fails, go to Tools->Settings to check your settings."
+msgstr ""
+"Jūsu %s ierīce nav atrasta un, iespējams, ir atvienota no sistēmas. Lūdzu, "
+"pievienojiet šo ierīci no jauna, aizveriet šo paziņojumu un mēģiniet "
+"vēlreiz. Ja tas neizdodas, dodieties uz Rīki->Iestatījumi, lai pārbaudītu "
+"iestatījumus."
 
 #: src/main.cpp
 msgid "Sound Device Not Found"
@@ -2097,8 +2452,13 @@ msgstr "Skaņas ierīce nav atrasta"
 
 #: src/main.cpp
 #, c-format
-msgid "Your %s device is set to use a sample rate of %d, which is less than the minimum of %d. Please go to Tools->Settings to check your settings."
-msgstr "Jūsu %s ierīcei ir iestatīta iztveršanas frekvence %d, kas ir mazāka par minimālo %d. Lūdzu, dodieties uz Rīki->Iestatījumi, lai pārbaudītu iestatījumus."
+msgid ""
+"Your %s device is set to use a sample rate of %d, which is less than the "
+"minimum of %d. Please go to Tools->Settings to check your settings."
+msgstr ""
+"Jūsu %s ierīcei ir iestatīta iztveršanas frekvence %d, kas ir mazāka par "
+"minimālo %d. Lūdzu, dodieties uz Rīki->Iestatījumi, lai pārbaudītu "
+"iestatījumus."
 
 #: src/main.cpp src/voicekeyer.cpp
 msgid "Sample Rate Too Low"
@@ -2107,15 +2467,21 @@ msgstr "Pārāk zema iztveršanas frekvence"
 #: src/main.cpp
 #, c-format
 msgid ""
-"The following microphone/speaker devices are set to a sample rate below the recommended minimum of %d Hz:\n"
+"The following microphone/speaker devices are set to a sample rate below the "
+"recommended minimum of %d Hz:\n"
 "%s\n"
 "\n"
-"FreeDV will still work, but speech will sound muffled to you or to other stations, depending on which device it is. If your device supports a sample rate higher than 16 kHz, consider enabling it."
+"FreeDV will still work, but speech will sound muffled to you or to other "
+"stations, depending on which device it is. If your device supports a sample "
+"rate higher than 16 kHz, consider enabling it."
 msgstr ""
-"Šīm mikrofona/skaļruņa ierīcēm ir iestatīta iztveršanas frekvence, kas ir zemāka par ieteicamo minimālo %d Hz:\n"
+"Šīm mikrofona/skaļruņa ierīcēm ir iestatīta iztveršanas frekvence, kas ir "
+"zemāka par ieteicamo minimālo %d Hz:\n"
 "%s\n"
 "\n"
-"FreeDV joprojām darbosies, bet runa jums vai citām stacijām skanēs neskaidri atkarībā no tā, kura ierīce tā ir. Ja jūsu ierīce atbalsta iztveršanas frekvenci, kas ir lielāka par 16 kHz, apsveriet iespēju to iespējot."
+"FreeDV joprojām darbosies, bet runa jums vai citām stacijām skanēs neskaidri "
+"atkarībā no tā, kura ierīce tā ir. Ja jūsu ierīce atbalsta iztveršanas "
+"frekvenci, kas ir lielāka par 16 kHz, apsveriet iespēju to iespējot."
 
 #: src/main.cpp
 msgid "Low Sample Rate"
@@ -2124,9 +2490,11 @@ msgstr "Zema iztveršanas frekvence"
 #: src/main.cpp
 #, c-format
 msgid ""
-"FreeDV Reporter refused to let \"%s\" report, so your station won't be reported. The other stations are still shown.\n"
+"FreeDV Reporter refused to let \"%s\" report, so your station won't be "
+"reported. The other stations are still shown.\n"
 "\n"
-"FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or 3DA0RU). Correct the callsign in Settings->Edit Settings."
+"FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or "
+"3DA0RU). Correct the callsign in Settings->Edit Settings."
 msgstr ""
 
 #: src/main.cpp
@@ -2187,7 +2555,8 @@ msgid ""
 "\n"
 "GNU Public License V2.1\n"
 "\n"
-"Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
+"Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently "
+"maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
 "\n"
 "freedv-gui version: %s\n"
 "freedv-gui git hash: %s\n"
@@ -2199,7 +2568,8 @@ msgstr ""
 "\n"
 "GNU Public License V2.1\n"
 "\n"
-"Izveidojuši David Witten KD0EAG un David Rowe VK5DGR (2012).  Pašlaik uztur Mooneer Salem K6AQ un David Rowe VK5DGR.\n"
+"Izveidojuši David Witten KD0EAG un David Rowe VK5DGR (2012).  Pašlaik uztur "
+"Mooneer Salem K6AQ un David Rowe VK5DGR.\n"
 "\n"
 "freedv-gui versija: %s\n"
 "freedv-gui git hash: %s\n"
@@ -2215,8 +2585,14 @@ msgid "unk"
 msgstr "nezināms"
 
 #: src/ongui.cpp
-msgid "The radio's model is empty. This is likely due to changes in Hamlib between FreeDV releases. Please click Stop Modem, double-check your CAT settings and push Start Modem again."
-msgstr "Radio modelis nav norādīts. Tas, visticamāk, ir saistīts ar izmaiņām Hamlib starp FreeDV laidieniem. Lūdzu, noklikšķiniet uz \"Apturēt modemu\", vēlreiz pārbaudiet CAT iestatījumus un vēlreiz nospiediet \"Palaist modemu\"."
+msgid ""
+"The radio's model is empty. This is likely due to changes in Hamlib between "
+"FreeDV releases. Please click Stop Modem, double-check your CAT settings and "
+"push Start Modem again."
+msgstr ""
+"Radio modelis nav norādīts. Tas, visticamāk, ir saistīts ar izmaiņām Hamlib "
+"starp FreeDV laidieniem. Lūdzu, noklikšķiniet uz \"Apturēt modemu\", vēlreiz "
+"pārbaudiet CAT iestatījumus un vēlreiz nospiediet \"Palaist modemu\"."
 
 #. TRANSLATORS: %s is the error message returned by Hamlib.
 #: src/ongui.cpp
@@ -2569,8 +2945,13 @@ msgid "Level"
 msgstr "Līmenis"
 
 #: src/topFrame.cpp
-msgid "RX: Peak level of radio's audio output, TX: Peak level of microphone audio from the sound card (before noise reduction/AGC/level settings)."
-msgstr "RX: radio audio izvades maksimālais līmenis, TX: mikrofona audio maksimālais līmenis no skaņas kartes (pirms trokšņu mazināšanas/AGC/līmeņa iestatījumiem)."
+msgid ""
+"RX: Peak level of radio's audio output, TX: Peak level of microphone audio "
+"from the sound card (before noise reduction/AGC/level settings)."
+msgstr ""
+"RX: radio audio izvades maksimālais līmenis, TX: mikrofona audio maksimālais "
+"līmenis no skaņas kartes (pirms trokšņu mazināšanas/AGC/līmeņa "
+"iestatījumiem)."
 
 #: src/topFrame.cpp
 msgid "Sync"
@@ -2609,8 +2990,12 @@ msgid "FDV Reporting"
 msgstr "FDV ziņošana"
 
 #: src/topFrame.cpp
-msgid "Quick ON/OFF for FreeDV Reporting, when enabled in Tools->Settings->Reporting."
-msgstr "Ātra FreeDV ziņošanas ieslēgšana/izslēgšana, ja tā iespējota sadaļā Rīki->Iestatījumi->Ziņošana."
+msgid ""
+"Quick ON/OFF for FreeDV Reporting, when enabled in Tools->Settings-"
+">Reporting."
+msgstr ""
+"Ātra FreeDV ziņošanas ieslēgšana/izslēgšana, ja tā iespējota sadaļā Rīki-"
+">Iestatījumi->Ziņošana."
 
 #: src/topFrame.cpp
 msgid "Stats"
@@ -2690,11 +3075,16 @@ msgstr "Sākt balss &manipulatoru"
 
 #: src/topFrame.cpp
 msgid "Toggle Voice Keyer. Right-click for additional options."
-msgstr "Pārslēgt balss manipulatoru. Noklikšķiniet ar peles labo pogu, lai skatītu papildu opcijas."
+msgstr ""
+"Pārslēgt balss manipulatoru. Noklikšķiniet ar peles labo pogu, lai skatītu "
+"papildu opcijas."
 
 #: src/topFrame.cpp
-msgid "Switch between Receive and Transmit. Right-click for additional options."
-msgstr "Pārslēgt starp uztveršanu un raidīšanu. Noklikšķiniet ar peles labo pogu, lai skatītu papildu opcijas."
+msgid ""
+"Switch between Receive and Transmit. Right-click for additional options."
+msgstr ""
+"Pārslēgt starp uztveršanu un raidīšanu. Noklikšķiniet ar peles labo pogu, "
+"lai skatītu papildu opcijas."
 
 #: src/topFrame.h
 msgid "FreeDV "
@@ -2710,8 +3100,15 @@ msgid "Please ensure that no other applications are accessing the port."
 msgstr "Lūdzu, pārliecinieties, vai neviena cita lietotne neizmanto šo portu."
 
 #: src/util.cpp
-msgid "Please ensure that you have permission to access the port. Adding yourself to the 'dialout' group (and logging out/back in) along with reattaching your radio to your PC will typically ensure this."
-msgstr "Lūdzu, pārliecinieties, vai jums ir tiesības piekļūt šim portam. To parasti var nodrošināt, pievienojot savu kontu grupai 'dialout' (un izrakstoties no sistēmas un piesakoties no jauna), kā arī atkārtoti pievienojot radio datoram."
+msgid ""
+"Please ensure that you have permission to access the port. Adding yourself "
+"to the 'dialout' group (and logging out/back in) along with reattaching your "
+"radio to your PC will typically ensure this."
+msgstr ""
+"Lūdzu, pārliecinieties, vai jums ir tiesības piekļūt šim portam. To parasti "
+"var nodrošināt, pievienojot savu kontu grupai 'dialout' (un izrakstoties no "
+"sistēmas un piesakoties no jauna), kā arī atkārtoti pievienojot radio "
+"datoram."
 
 #: src/util.cpp
 msgid "Please ensure that you have permission to access the port."
@@ -2760,12 +3157,22 @@ msgid "Couldn't open: %s"
 msgstr "Neizdevās atvērt: %s"
 
 #: src/voicekeyer.cpp
-msgid "The selected voice keyer file does not have a high enough sample rate to guarantee acceptable audio quality. Please ensure that your file's sample rate is 16 kHz or greater."
-msgstr "Atlasītajam balss manipulatora failam nav pietiekami augsta iztveršanas frekvence, lai garantētu pieņemamu audio kvalitāti. Lūdzu, pārliecinieties, ka faila iztveršanas frekvence ir vismaz 16 kHz."
+msgid ""
+"The selected voice keyer file does not have a high enough sample rate to "
+"guarantee acceptable audio quality. Please ensure that your file's sample "
+"rate is 16 kHz or greater."
+msgstr ""
+"Atlasītajam balss manipulatora failam nav pietiekami augsta iztveršanas "
+"frekvence, lai garantētu pieņemamu audio kvalitāti. Lūdzu, pārliecinieties, "
+"ka faila iztveršanas frekvence ir vismaz 16 kHz."
 
 #: src/voicekeyer.cpp
-msgid "The selected voice keyer file must only contain a single channel. Please use an audio editor to convert the file to a mono file."
-msgstr "Atlasītajā balss manipulatora failā drīkst būt tikai viens kanāls. Lūdzu, izmantojiet audio redaktoru, lai pārveidotu failu par mono failu."
+msgid ""
+"The selected voice keyer file must only contain a single channel. Please use "
+"an audio editor to convert the file to a mono file."
+msgstr ""
+"Atlasītajā balss manipulatora failā drīkst būt tikai viens kanāls. Lūdzu, "
+"izmantojiet audio redaktoru, lai pārveidotu failu par mono failu."
 
 #: src/voicekeyer.cpp
 msgid "Too Many Channels"
@@ -2775,3 +3182,36 @@ msgstr "Pārāk daudz kanālu"
 #, c-format
 msgid "Voice Keyer: Playing file %s to mic input"
 msgstr "Balss manipulators: atskaņo failu %s mikrofona ievadē"
+
+#, fuzzy
+#~ msgid "FreeDV Reporter Filters"
+#~ msgstr "FreeDV Reporter krāsas"
+
+#~ msgid "Idle Off"
+#~ msgstr "Dīkstāve izslēgta"
+
+#, fuzzy
+#~ msgid "Filter Off"
+#~ msgstr "Filtrs"
+
+#~ msgid "Idle more than (minutes)..."
+#~ msgstr "Dīkstāvē ilgāk par (minūtēm)..."
+
+#~ msgid "Disabled"
+#~ msgstr "Atspējots"
+
+#~ msgid "Custom..."
+#~ msgstr "Pielāgots..."
+
+#~ msgid "Enter number of minutes: "
+#~ msgstr "Ievadiet minūšu skaitu: "
+
+#~ msgid "Max Idle Time"
+#~ msgstr "Maksimālais dīkstāves laiks"
+
+#, fuzzy, c-format
+#~ msgid "Filter: %s"
+#~ msgstr "Filtrs"
+
+#~ msgid "Set Column Filter"
+#~ msgstr "Iestatīt kolonnas filtru"
