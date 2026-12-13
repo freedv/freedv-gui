@@ -1373,6 +1373,9 @@ back any that are no longer on a display. (PR #1650)</li>
 that isn’t one, keeping the value the box was given; a device listing no
 sample rates uses its own default, and the audio Test buttons use the
 rate of the device being tested. (PR #1657)</li>
+<li>Audio Config: fix a crash when the GUI is slow to draw a Test
+button’s plot. (PR #1680) - thanks <span class="citation"
+data-cites="sq9fk">@sq9fk</span>!</li>
 <li>Settings: don’t list a frequency too small to show. (PR #1660)</li>
 <li>Rig control: bounds-check the Hamlib model list, and make a second
 serial connect a no-op. (PR #1661)</li>
@@ -1394,6 +1397,8 @@ sharing a hub. (PR #1652)</li>
 <li>Build system:
 <ul>
 <li>Build the macOS DMG as ULFO. (PR #1639)</li>
+<li>Match log message formats to their arguments, so that FreeDV builds
+when freedv-backend checks them. (PR #1682)</li>
 </ul></li>
 </ol>
 <h2 data-number="19.2" id="v2.4.1-october-2026"><span
