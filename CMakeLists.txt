@@ -988,7 +988,7 @@ foreach(scenario control frequency_only save_restore_frequency mode_display anal
 endforeach(scenario)
 
 # These use a TCI server of the test's own (test/gui/freedvtest/tci.py) as the radio.
-foreach(scenario control frequency_only unreachable lost ptt_test settings_while_running)
+foreach(scenario control frequency_only unreachable lost ptt_test ptt_test_refused settings_while_running)
     add_test(NAME gui_tci_${scenario}
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_tci.py ${scenario})
     set_tests_properties(gui_tci_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)

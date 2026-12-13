@@ -268,6 +268,51 @@ def test_ptt_test():
             quit_and_check_log(app, expected=["TCI: Could not connect"])
 
 
+def test_ptt_test_refused():
+    """Test PTT with a TCI server that won't key the radio: it answers PTT on
+    by saying PTT is still off. The test gives up with a message instead of
+    waiting for ever, and Settings, which is shown again rather than made
+    anew, isn't left greyed out. Closing Settings ends a test still waiting."""
+    with TciServer() as radio:
+        radio.refuse_ptt = True
+        with freedvtest.start(settings=tci_settings(radio.port)) as app:
+            app.wait_for_window("main")
+            app.menu("Settings/Edit Settings...")
+            app.wait_for_window("settings")
+            app.set_value("settings.notebook", "Radio")
+
+            app.click("settings.buttonTestPTT")
+            check_equal(app.get("settings.buttonTestPTT")["enabled"], False, "Test PTT enabled during the test")
+            app.wait_until(lambda: app.get("settings.buttonTestPTT")["enabled"], timeout=30,
+                           description="Test PTT to give up and be usable again")
+            check_equal([box["message"] for box in app.message_boxes(clear=True)],
+                        ["The TCI server didn't key the radio. FreeDV's log shows what it answered."],
+                        "Messages displayed")
+            check_equal(radio.transmitting(), False, "The radio after Test PTT")
+            wait_for(lambda: radio.connected() == 0, "Test PTT left FreeDV connected to the TCI server")
+
+            # Settings closed while the test waits for the radio.
+            asked = len(radio.received("trx"))
+            app.click("settings.buttonTestPTT")
+            wait_for(lambda: len(radio.received("trx")) > asked, "Test PTT didn't ask the server to key the radio")
+            app.close("settings")
+            app.wait_for_window_closed("settings")
+            wait_for(lambda: radio.connected() == 0, "Closing Settings left FreeDV connected to the TCI server")
+
+            app.menu("Settings/Edit Settings...")
+            app.wait_for_window("settings")
+            app.wait_until(lambda: app.get("settings.buttonTestPTT")["enabled"], timeout=5,
+                           description="Test PTT to be usable again once Settings is opened again")
+            check_equal(app.get("settings.sdbSizer5OK")["enabled"], True, "OK enabled")
+            # (Nor does the abandoned test say anything later.)
+            time.sleep(16)
+            check_equal(app.message_boxes(), [], "Messages displayed")
+
+            app.click("settings.sdbSizer5Cancel")
+            app.wait_for_window_closed("settings")
+            quit_and_check_log(app)
+
+
 def test_settings_while_running():
     """Moving to another TCI server while FreeDV is running takes effect
     without stopping it."""
@@ -310,6 +355,7 @@ SCENARIOS = {
     "unreachable": test_unreachable,
     "lost": test_lost,
     "ptt_test": test_ptt_test,
+    "ptt_test_refused": test_ptt_test_refused,
     "settings_while_running": test_settings_while_running,
 }
 

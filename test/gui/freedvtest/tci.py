@@ -146,6 +146,9 @@ class TciServer:
         self._transmitting = False
         self.commands = []
         self.connections = 0
+        # Set to have it answer PTT on by saying PTT is still off, as a
+        # server that won't key the radio might.
+        self.refuse_ptt = False
 
     def __enter__(self):
         self.start()
@@ -233,6 +236,9 @@ class TciServer:
                 self._mode = args[1].upper()
             self._broadcast("modulation:0,%s;" % args[1])
         elif name == "trx" and len(args) >= 2 and args[0] == "0":
+            if self.refuse_ptt and args[1].lower() == "true":
+                self._broadcast("trx:0,false;")
+                return
             with self._lock:
                 self._transmitting = args[1].lower() == "true"
             self._broadcast("trx:0,%s;" % args[1].lower())

@@ -56,6 +56,9 @@ class OptionsDlg : public wxDialog
         void DisplayFifoPACounters();
         
         void setSessionActive(bool active);
+
+        // Ends a TCI Test PTT still running before the dialog's hidden.
+        void EndModal(int retCode) override;
         
     protected:
 
@@ -363,6 +366,11 @@ class OptionsDlg : public wxDialog
          std::shared_ptr<bool> m_testPttFinished;
          std::thread m_testPttThread;
          void endTestPtt_();
+
+         // Whether the Test PTT running (or last run) is a TCI one, which
+         // closing Settings ends: see EndModal().
+         bool m_testPttIsTci = false;
+         void endTciTestPtt_();
 
          // What a Test PTT's handlers, and the thread that finally lets go of
          // its controller, do to this dialog goes through here, and it's

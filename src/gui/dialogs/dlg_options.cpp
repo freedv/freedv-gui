@@ -38,6 +38,7 @@
 #include <algorithm>
 #include <climits>
 #include <chrono>
+#include <atomic>
 
 #include "rig_control/HamlibRigController.h"
 #include "rig_control/SerialPortOutRigController.h"
@@ -1513,6 +1514,30 @@ void OptionsDlg::endTestPtt_()
     m_testPttFinished = nullptr;
 }
 
+// Settings is hidden rather than destroyed when it's closed, and shown again
+// next time. A Test PTT still waiting for the radio would leave everything
+// greyed out until FreeDV was restarted, so a TCI one is ended here.
+void OptionsDlg::EndModal(int retCode)
+{
+    endTciTestPtt_();
+    wxDialog::EndModal(retCode);
+}
+
+// Tells a TCI Test PTT it's over without waiting for it: its thread lets go
+// of the radio, unkeying it if need be, and makes Test PTT usable again. Not
+// done for the others: those keep the radio keyed until their own handlers
+// unkey it, and their controller can be gone before that.
+void OptionsDlg::endTciTestPtt_()
+{
+    if (!m_testPttIsTci || m_testPttFinished == nullptr) return;
+
+    {
+        std::lock_guard<std::mutex> lk(*m_testPttMtx);
+        *m_testPttFinished = true;
+    }
+    m_testPttCv->notify_all();
+}
+
 
 //-------------------------------------------------------------------------
 // ExchangeData()
@@ -2968,6 +2993,8 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
         }).detach();
     };
 
+    m_testPttIsTci = false;
+
     if (m_ckLeftChannelVoxTone->GetValue()) {
         wxMessageBox(_("Testing of tone based PTT not supported; try PTT after pressing Start on main window"),
                      _("Error"), wxOK | wxICON_ERROR, this);
@@ -3142,33 +3169,83 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
                 (const char*)host.ToUTF8(), (int)port,
                 m_cbTciTrx->GetCurrentSelection() >= 0 ? m_cbTciTrx->GetCurrentSelection() : 0);
 
+        m_testPttIsTci = true;
+
+        // How far the test got, for saying where it stopped if the server
+        // never answers. A server can also answer PTT on by saying it's
+        // still off (or PTT off by saying it's still on): nothing then
+        // changes, so nothing else would end the test.
+        enum { CONNECTING, KEYING, UNKEYING };
+        auto stage = std::make_shared<std::atomic<int>>(CONNECTING);
+
         tciRig->onRigError += [=, this](IRigController*, std::string const& error) {
-            gate->run([&]() {
-                CallAfter([=, this]() {
-                    // TRANSLATORS: %s is the error message from TCI rig control.
-                    wxMessageBox(wxString::Format(_("Couldn't control the radio via TCI (%s)"), wxString::FromUTF8(error.c_str())),
-                        _("Error"), wxOK | wxICON_ERROR, this);
+            // Not once the test has been given up on (or Settings closed):
+            // e.g. a connection that's only now failed.
+            bool over;
+            {
+                std::lock_guard<std::mutex> lk(*mtx);
+                over = *finished;
+            }
+            if (!over) {
+                gate->run([&]() {
+                    CallAfter([=, this]() {
+                        // TRANSLATORS: %s is the error message from TCI rig control.
+                        wxMessageBox(wxString::Format(_("Couldn't control the radio via TCI (%s)"), wxString::FromUTF8(error.c_str())),
+                            _("Error"), wxOK | wxICON_ERROR, this);
+                    });
                 });
-            });
+            }
             finish();
         };
         // (As above: the handlers the controller holds mustn't hold it back.)
         std::weak_ptr<TciRigController> weakTciRig = tciRig;
         tciRig->onRigConnected += [=](IRigController*) {
+            *stage = KEYING;
             if (auto rig = weakTciRig.lock()) rig->ptt(true);
         };
         tciRig->onPttChange += [=](IRigController*, bool state) {
-            if (state) { std::this_thread::sleep_for(1s); if (auto rig = weakTciRig.lock()) rig->ptt(false); }
-            else        { finish(); }
+            if (state) {
+                *stage = UNKEYING;
+                std::this_thread::sleep_for(1s);
+                if (auto rig = weakTciRig.lock()) rig->ptt(false);
+            }
+            else { finish(); }
         };
 
-        m_testPttThread = std::thread([=]() mutable {
+        m_testPttThread = std::thread([=, this]() mutable {
             tciRig->connect();
+            bool timedOut = false;
             {
+                // Longer than connecting (TciSession gives the handshake 5 s
+                // and READY 2 s) and keying the radio for a second, with a
+                // second to confirm each change, take.
                 std::unique_lock<std::mutex> lk(*mtx);
-                cv->wait(lk, [finished]() { return *finished; });
+                if (!cv->wait_for(lk, 15s, [finished]() { return *finished; })) {
+                    timedOut = true;
+                    *finished = true;
+                }
             }
-            // (As above: let go of the radio.)
+            if (timedOut) {
+                int where = stage->load();
+                log_warn("TCI: Test PTT got no answer from the server (%s)",
+                    where == CONNECTING ? "connecting" : where == KEYING ? "turning PTT on" : "turning PTT off");
+                gate->run([&]() {
+                    CallAfter([=, this]() {
+                        wxString message;
+                        if (where == CONNECTING) {
+                            // TRANSLATORS: %s is the TCI server's host name and %d its port.
+                            message = wxString::Format(_("The TCI server at %s port %d didn't answer. Make sure the radio's software is running and its TCI server is enabled."), host, (int)port);
+                        } else if (where == KEYING) {
+                            message = _("The TCI server didn't key the radio. FreeDV's log shows what it answered.");
+                        } else {
+                            message = _("The TCI server didn't confirm that the radio stopped transmitting. FreeDV has asked it again; make sure the radio isn't still transmitting.");
+                        }
+                        wxMessageBox(message, _("Error"), wxOK | wxICON_ERROR, this);
+                    });
+                });
+            }
+            // (As above: let go of the radio. Disconnecting turns PTT off if
+            // it was turned on.)
             tciRig->disconnect();
             releaseController(std::move(tciRig));
         });
