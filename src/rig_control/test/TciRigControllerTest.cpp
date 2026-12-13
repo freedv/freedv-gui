@@ -783,6 +783,67 @@ bool reportsRefusedPtt()
     return f.events.reportedError() && f.events.pttChangesAre({});
 }
 
+bool waitsThroughOldPttState()
+{
+    // Some servers say PTT is still off before saying it's on (and the
+    // other way round), which isn't an answer to the request.
+    Fixture f;
+    if (!f.connect()) return false;
+
+    f.controller.ptt(true);
+    if (!f.server.expectCommand("trx:0,true;") || !f.server.sendText("trx:0,false;")) return false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    if (!f.server.sendText("trx:0,true;") || !f.events.pttChangesAre({ true })) return false;
+
+    f.controller.ptt(false);
+    if (!f.server.expectCommand("trx:0,false;") || !f.server.sendText("trx:0,true;")) return false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    if (!f.server.sendText("trx:0,false;") || !f.events.pttChangesAre({ true, false })) return false;
+
+    // Nothing's reported once the time it would have waited is up.
+    std::this_thread::sleep_for(std::chrono::milliseconds(1500));
+    return f.events.noErrors() && f.events.pttChangesAre({ true, false });
+}
+
+bool reportsPttLeftOff()
+{
+    // A server that says PTT is still off, and nothing more, didn't key the
+    // radio. That's reported soon, rather than taken as done.
+    Fixture f;
+    if (!f.connect()) return false;
+
+    f.controller.ptt(true);
+    if (!f.server.expectCommand("trx:0,true;") || !f.server.sendText("trx:0,false;")) return false;
+    auto start = std::chrono::steady_clock::now();
+    if (!f.events.reportedError()) return false;
+    auto elapsed = std::chrono::steady_clock::now() - start;
+    if (elapsed < std::chrono::milliseconds(500) || elapsed > std::chrono::milliseconds(2000))
+    {
+        std::cout << "[reported after " << std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count() << " ms] ";
+        return false;
+    }
+    return f.events.pttChangesAre({});
+}
+
+bool keepsWaitingForPttLeftOn()
+{
+    // PTT left on when asked to turn it off isn't an error as such (the
+    // radio may still be finishing), and the off is passed on once it comes.
+    Fixture f;
+    if (!f.connect()) return false;
+
+    f.controller.ptt(true);
+    if (!f.server.expectCommand("trx:0,true;") || !f.server.sendText("trx:0,true;")) return false;
+    if (!f.events.pttChangesAre({ true })) return false;
+
+    f.controller.ptt(false);
+    if (!f.server.expectCommand("trx:0,false;") || !f.server.sendText("trx:0,true;")) return false;
+    std::this_thread::sleep_for(std::chrono::milliseconds(2500));
+    if (!f.events.noErrors() || !f.events.pttChangesAre({ true })) return false;
+
+    return f.server.sendText("trx:0,false;") && f.events.pttChangesAre({ true, false });
+}
+
 //-------------------------------------------------------------------------
 // Disconnecting
 //-------------------------------------------------------------------------
@@ -979,6 +1040,9 @@ int main()
     executeTestCase("rekeysAtOnceWithoutConfirmation", rekeysAtOnceWithoutConfirmation);
     executeTestCase("pttIgnoredWhenNotConnected", pttIgnoredWhenNotConnected);
     executeTestCase("reportsRefusedPtt", reportsRefusedPtt);
+    executeTestCase("waitsThroughOldPttState", waitsThroughOldPttState);
+    executeTestCase("reportsPttLeftOff", reportsPttLeftOff);
+    executeTestCase("keepsWaitingForPttLeftOn", keepsWaitingForPttLeftOn);
     executeTestCase("disconnects", disconnects);
     executeTestCase("disconnectsWithoutCloseReply", disconnectsWithoutCloseReply);
     executeTestCase("unkeysAndRestoresOnDisconnect", unkeysAndRestoresOnDisconnect);

@@ -105,6 +105,7 @@ private:
     bool pttAckPending_; // waiting for the server to say it's done
     bool pttEchoed_;     // the server's answered a PTT change before
     bool pttOnDeferred_; // PTT on held back until the server's finished turning it off
+    bool pttContrary_;   // the server's reported the other PTT state while waiting
     std::chrono::steady_clock::time_point pttRequestedAt_;
     std::atomic<int> rigResponseTime_;
     std::atomic<bool> destroying_;

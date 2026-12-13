@@ -149,6 +149,9 @@ class TciServer:
         # Set to have it answer PTT on by saying PTT is still off, as a
         # server that won't key the radio might.
         self.refuse_ptt = False
+        # Set to have it say PTT is still as it was before saying it has
+        # changed, as some servers do while getting ready to transmit.
+        self.report_old_state_first = False
 
     def __enter__(self):
         self.start()
@@ -240,7 +243,11 @@ class TciServer:
                 self._broadcast("trx:0,false;")
                 return
             with self._lock:
+                was_transmitting = self._transmitting
                 self._transmitting = args[1].lower() == "true"
+            if self.report_old_state_first:
+                self._broadcast("trx:0,%s;" % ("true" if was_transmitting else "false"))
+                time.sleep(0.3)
             self._broadcast("trx:0,%s;" % args[1].lower())
 
     # -----------------------------------------------------------------------

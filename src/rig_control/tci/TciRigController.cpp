@@ -80,6 +80,7 @@ TciRigController::TciRigController(std::string host, int port, int trx, bool res
     , pttAckPending_(false)
     , pttEchoed_(false)
     , pttOnDeferred_(false)
+    , pttContrary_(false)
     , rigResponseTime_(0)
     , destroying_(false)
     , pttAckTimer_(TCI_PTT_ACK_TIMEOUT_MS, [this](ThreadedTimer&) {
@@ -290,6 +291,7 @@ void TciRigController::pttImpl_(bool state)
     pttSet_ = state;
     pttAckPending_ = true;
     pttOnDeferred_ = false;
+    pttContrary_ = false;
     pttRequestedAt_ = std::chrono::steady_clock::now();
     pttAckTimer_.restart();
 
@@ -427,6 +429,25 @@ void TciRigController::onPttAckTimeout_()
         return;
     }
 
+    if (pttContrary_)
+    {
+        // The server's said it's still in the old state, and hasn't changed
+        // its mind since.
+        pttAckPending_ = false;
+        pttContrary_ = false;
+        if (pttSet_)
+        {
+            log_warn("TCI: server left PTT off when asked to turn it on");
+            onRigError(this, "The TCI server didn't key the radio.");
+        }
+        else
+        {
+            // Not an error as such: it may yet finish turning PTT off.
+            log_warn("TCI: server left PTT on when asked to turn it off");
+        }
+        return;
+    }
+
     // Some servers may not echo the change back. Go ahead as if they had,
     // so that e.g. receive resumes after transmitting.
     log_warn("TCI: server didn't confirm PTT %s, assuming it's done", pttSet_ ? "on" : "off");
@@ -493,6 +514,7 @@ void TciRigController::handleCommand_(Command const& cmd)
         if (isOurTrx_(cmd) && cmd.args.size() >= 2)
         {
             bool state = ToLower_(cmd.args[1]) == "true";
+            log_info("TCI: server reports PTT %s", state ? "on" : "off");
             if (pttOnDeferred_)
             {
                 // Only the server finishing the earlier PTT off ends the
@@ -506,14 +528,19 @@ void TciRigController::handleCommand_(Command const& cmd)
             }
             else if (pttAckPending_)
             {
+                pttEchoed_ = true;
                 if (state == pttSet_)
                 {
-                    pttEchoed_ = true;
+                    pttContrary_ = false;
+                    notePttAnswered_();
                 }
-                notePttAnswered_();
-                if (state != pttSet_)
+                else if (!pttContrary_)
                 {
-                    log_warn("TCI: server left PTT %s when asked to turn it %s", state ? "on" : "off", pttSet_ ? "on" : "off");
+                    // Not necessarily the answer: some servers report the
+                    // old state first (e.g. while getting ready to
+                    // transmit). Give the change a little longer to come.
+                    pttContrary_ = true;
+                    pttAckTimer_.restart();
                 }
             }
             if (state_.load() == State::Connected)
@@ -620,6 +647,7 @@ void TciRigController::dropConnection_()
 
     pttAckPending_ = false;
     pttOnDeferred_ = false;
+    pttContrary_ = false;
     state_ = State::Disconnected;
 }
 
