@@ -687,12 +687,13 @@ def test_column_filters():
                 app.column_context_menu(LIST, CALLSIGN, choose=REMOVE_COLUMN)
                 wait_for_callsigns(app, everyone)
 
-                # Columns of numbers and of times offer their own comparisons.
+                # Columns of numbers and of times offer their own comparisons,
+                # then the Quick Filter's two removal items.
                 for column in [DISTANCE, HEADING, FREQUENCY, SNR]:
-                    check_equal([entry["label"] for entry in app.column_context_menu(LIST, column)][:-1],
+                    check_equal([entry["label"] for entry in app.column_context_menu(LIST, column)][:-2],
                                 NUMBER_COMPARISONS, "Comparisons for column %d" % column)
                 for column in [LAST_TX, LAST_UPDATE]:
-                    check_equal([entry["label"] for entry in app.column_context_menu(LIST, column)][:-1],
+                    check_equal([entry["label"] for entry in app.column_context_menu(LIST, column)][:-2],
                                 TIME_COMPARISONS, "Comparisons for column %d" % column)
 
                 # A hidden column is skipped when filter markers update.
