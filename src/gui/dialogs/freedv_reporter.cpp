@@ -2581,7 +2581,7 @@ void FreeDVReporterDialog::OnColumnHeaderRightClick(wxDataViewEvent& event)
         setQuickFilter_(newConditions);
     }, clearItem->GetId());
 
-    auto clearAllItem = menu.Append(wxID_ANY, _("Clear Quick Filter"));
+    auto clearAllItem = menu.Append(wxID_ANY, _("Clear all columns from Quick Filter"));
     clearAllItem->Enable(!conditions.empty());
     menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) { setQuickFilter_({}); }, clearAllItem->GetId());
 

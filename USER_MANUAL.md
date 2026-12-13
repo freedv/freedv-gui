@@ -531,7 +531,7 @@ it's too tight or mistyped. While there's a Quick Filter:
   is on. Off, every station shows again but the Quick Filter is kept, and its headings' funnels turn grey, so you
   can briefly see what it's hiding. Changing it from a heading turns it back on.
 * **Remove this column from Quick Filter**, in a heading's menu, removes just that column.
-* **Clear Quick Filter**, in any heading's menu, removes all of it.
+* **Clear all columns from Quick Filter**, in any heading's menu, removes all of it.
 
 ### When the two conflict
 

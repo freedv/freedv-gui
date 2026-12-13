@@ -51,7 +51,7 @@ TEXT_COMPARISONS = ["Is", "Is not", "Contains", "Does not contain", "Starts with
 NUMBER_COMPARISONS = [">= (Greater or equal to)", ">  (Greater than)", "=  (Equal to)", "!= (Not equal to)",
                       "<  (Less than)", "<= (Less or equal to)"]
 REMOVE_COLUMN = "Remove this column from Quick Filter"
-CLEAR_QUICK_FILTER = "Clear Quick Filter"
+CLEAR_QUICK_FILTER = "Clear all columns from Quick Filter"
 TIME_COMPARISONS = ["Within the last (minutes)", "More than (minutes) ago"]
 
 # Default colors of rows that have something going on.
