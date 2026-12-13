@@ -536,6 +536,8 @@ it's too tight or mistyped. While there's a Quick Filter:
 * **Remove this column from Quick Filter**, in a heading's menu, removes just that column.
 * **Clear all columns from Quick Filter**, in any heading's menu, removes all of it.
 
+With no Quick Filter, the funnel button's funnel is grey and the button can't be clicked.
+
 ### When the two conflict
 
 A Quick Filter and a Saved Filter conflict when no station could ever match both, e.g. "Distance less than 1000km"

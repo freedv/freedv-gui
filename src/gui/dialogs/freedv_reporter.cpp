@@ -449,7 +449,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
 
     // The Quick Filter's on/off: the same funnel as its columns' headings.
     m_quickFilterToggle = new wxToggleButton(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
-    m_quickFilterToggle->SetBitmap(filterIcon(true));
+    m_quickFilterToggle->SetBitmap(filterIcon(false));
     bandFilterSizer->Add(m_quickFilterToggle, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
     m_quickFilterToggle->Bind(wxEVT_TOGGLEBUTTON, &FreeDVReporterDialog::OnQuickFilterToggle, this);
     
@@ -2043,9 +2043,15 @@ void FreeDVReporterDialog::updateFilterToggle_()
     if (m_quickFilterToggle == nullptr) return;
 
     // Amber when on, as the Filter button is. Off, its funnel stays amber
-    // while there's a Quick Filter to turn back on.
+    // while there's a Quick Filter to turn back on; with none, it's grey.
     bool quickOn = !quickFilter.empty() && model->isQuickFilterOn();
     m_quickFilterToggle->Enable(!quickFilter.empty());
+    if (quickFilterIconAmber_ != !quickFilter.empty())
+    {
+        // (Set only when it changes: on GTK, setting it redraws the button.)
+        quickFilterIconAmber_ = !quickFilter.empty();
+        m_quickFilterToggle->SetBitmap(filterIcon(quickFilterIconAmber_));
+    }
     m_quickFilterToggle->SetValue(quickOn);
     m_quickFilterToggle->SetBackgroundColour(quickOn ? AMBER : wxNullColour);
 
@@ -2326,7 +2332,7 @@ namespace
 
 // A funnel, in the Filter button's amber, for the headings of the columns in
 // the Quick Filter and its on/off button; grey on the headings while it's
-// off. It's drawn rather than loaded so that it's sharp at any scale; the
+// off, and on the button while there's no Quick Filter. It's drawn rather than loaded so that it's sharp at any scale; the
 // dark outline keeps it clear on a light background.
 wxBitmap drawFilterIcon(int size, bool on)
 {
