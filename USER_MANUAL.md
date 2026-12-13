@@ -935,7 +935,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: let a frequency too small to show, saved by an earlier version, be removed from the list. (PR #1660)
     * Settings and Setup Wizard: with reporting on, require a callsign FreeDV Reporter accepts, and show one it won't in red. The Setup Wizard says when a callsign imported from another program isn't one, instead of importing it. (PR #1670, #1672)
 3. Build system:
-    * Update wxWidgets to 3.3.4. (PR #1560, #1556)
+    * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
     * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)
 4. Other:
     * Remove legacy FreeDV modes (700D/700E/1600). (PR #1407, #1411, #1415)
