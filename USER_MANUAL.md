@@ -527,11 +527,11 @@ it's too tight or mistyped. While there's a Quick Filter:
 
 * The headings of its columns show an amber funnel. On Linux, hovering over such a heading shows what it's filtered
   by.
-* **Turning it off and on:** click the funnel button next to the Filter button (or Filter->Quick Filter on). It's
-  amber while the Quick Filter is on. Off, every station shows again but the Quick Filter is kept, and its headings'
-  funnels turn grey, so you can briefly see what it's hiding. Changing it from a heading turns it back on.
+* **Turning it off and on:** click the funnel button next to the Filter button. It's amber while the Quick Filter
+  is on. Off, every station shows again but the Quick Filter is kept, and its headings' funnels turn grey, so you
+  can briefly see what it's hiding. Changing it from a heading turns it back on.
 * **Remove this column from Quick Filter**, in a heading's menu, removes just that column.
-* **Filter->Clear Quick Filter** removes all of it.
+* **Clear Quick Filter**, in any heading's menu, removes all of it.
 
 ### When the two conflict
 

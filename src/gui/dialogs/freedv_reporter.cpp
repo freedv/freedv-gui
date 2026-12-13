@@ -511,15 +511,10 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
         this->Connect(wxID_HIGHEST + 100 + item.first, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(FreeDVReporterDialog::OnShowColumn));
     }
 
-    // The Saved Filters to choose from go at the top (see
-    // rebuildFilterMenu_()).
+    // The Saved Filters to choose from (see rebuildFilterMenu_()). The Quick
+    // Filter is in the headings' menus and its own button.
     filterMenu_ = new wxMenu();
     menuBar_->Append(filterMenu_, _("Filter"));
-    filterMenu_->AppendSeparator();
-    quickFilterOnMenuItem_ = filterMenu_->AppendCheckItem(wxID_ANY, _("Quick Filter on"));
-    this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnQuickFilterOnMenu, this, quickFilterOnMenuItem_->GetId());
-    clearQuickFilterMenuItem_ = filterMenu_->Append(wxID_ANY, _("Clear Quick Filter"));
-    this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnClearQuickFilter, this, clearQuickFilterMenuItem_->GetId());
 
     auto manageFiltersMenu = new wxMenu();
     menuBar_->Append(manageFiltersMenu, _("Manage Filters"));
@@ -2005,10 +2000,6 @@ void FreeDVReporterDialog::updateFilterMenus_()
     }
 
     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
-    bool hasQuickFilter = !model->getQuickFilterConditions().empty();
-    quickFilterOnMenuItem_->Enable(hasQuickFilter);
-    quickFilterOnMenuItem_->Check(hasQuickFilter && model->isQuickFilterOn());
-    clearQuickFilterMenuItem_->Enable(hasQuickFilter);
 
     // While a filter's being edited, nothing else can change the filters'
     // files under it.
@@ -2109,19 +2100,9 @@ void FreeDVReporterDialog::OnFilterToggle(wxCommandEvent&)
     }
 }
 
-void FreeDVReporterDialog::OnClearQuickFilter(wxCommandEvent&)
-{
-    setQuickFilter_({});
-}
-
 void FreeDVReporterDialog::OnQuickFilterToggle(wxCommandEvent&)
 {
     setQuickFilterOn_(m_quickFilterToggle->GetValue());
-}
-
-void FreeDVReporterDialog::OnQuickFilterOnMenu(wxCommandEvent& event)
-{
-    setQuickFilterOn_(event.IsChecked());
 }
 
 void FreeDVReporterDialog::OnNewFilter(wxCommandEvent&)
@@ -2599,6 +2580,10 @@ void FreeDVReporterDialog::OnColumnHeaderRightClick(wxDataViewEvent& event)
                             newConditions.end());
         setQuickFilter_(newConditions);
     }, clearItem->GetId());
+
+    auto clearAllItem = menu.Append(wxID_ANY, _("Clear Quick Filter"));
+    clearAllItem->Enable(!conditions.empty());
+    menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) { setQuickFilter_({}); }, clearAllItem->GetId());
 
     ShowPopupMenu(m_listSpots, &menu);
     event.Skip();

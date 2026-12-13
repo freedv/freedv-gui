@@ -169,9 +169,7 @@ class FreeDVReporterDialog : public wxFrame
         void OnColumnHeaderRightClick(wxDataViewEvent& event);
         void OnFilterToggle(wxCommandEvent& event);
         void OnFilterChosen(wxCommandEvent& event);
-        void OnClearQuickFilter(wxCommandEvent& event);
         void OnQuickFilterToggle(wxCommandEvent& event);
-        void OnQuickFilterOnMenu(wxCommandEvent& event);
         void OnNewFilter(wxCommandEvent& event);
         void OnEditFilter(wxCommandEvent& event);
         void OnDeleteFilter(wxCommandEvent& event);
@@ -242,8 +240,6 @@ class FreeDVReporterDialog : public wxFrame
         wxMenu* showMenu_;
         wxMenu* filterMenu_ = nullptr;
         wxMenuItem* noFiltersMenuItem_ = nullptr; // "(no saved filters)"
-        wxMenuItem* quickFilterOnMenuItem_ = nullptr;
-        wxMenuItem* clearQuickFilterMenuItem_ = nullptr;
         std::map<int, int> columnFilterIcon_; // model column -> which funnel its heading shows
         std::map<wxMenuItem*, wxString> filterMenuNames_; // the name each stands for
         wxMenuItem* newFilterMenuItem_ = nullptr;
