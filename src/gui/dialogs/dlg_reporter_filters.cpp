@@ -545,9 +545,9 @@ QuickFilterValueDialog::QuickFilterValueDialog(wxWindow* parent, wxString const&
 
     value_ = new wxTextCtrl(this, wxID_ANY, upperCase ? value.Upper() : value);
     value_->SetName("quickFilter.value");
-#if wxCHECK_VERSION(3,1,0)
-    if (upperCase) value_->ForceUpper();
-#endif // wxCHECK_VERSION(3,1,0)
+    // (A callsign isn't put in upper case as it's typed: ForceUpper() on GTK
+    // leaves the cursor before each character, so "GM" came out as "MG". It's
+    // upper case when it's used, and in the count below.)
     // (Wide enough for several callsigns.)
     value_->SetMinSize(wxSize(FromDIP(300), -1));
     sizer->Add(value_, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(10));
