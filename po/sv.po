@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv-3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-11 21:10+0000\n"
+"POT-Creation-Date: 2026-12-13 12:39+0000\n"
 "PO-Revision-Date: 2026-11-03 18:10+0100\n"
 "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
 "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
@@ -1525,11 +1525,6 @@ msgstr "Senaste RX-anropssignal"
 
 #: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy
-msgid "Clear Quick Filter"
-msgstr "Rensa kolumnfilter"
-
-#: src/gui/dialogs/freedv_reporter.cpp
-#, fuzzy
 msgid "Manage Filters"
 msgstr "Filter"
 
@@ -1634,6 +1629,10 @@ msgid "(no saved filters)"
 msgstr "Filter"
 
 #: src/gui/dialogs/freedv_reporter.cpp
+msgid "Your Quick Filter conflicts and can't be applied."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
 msgid "Click: filter on/off (amber = on)"
 msgstr ""
 
@@ -1641,10 +1640,18 @@ msgstr ""
 msgid "Choose a filter from the Filter menu"
 msgstr ""
 
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Quick Filter: none (right-click a column heading to set one)"
+msgstr ""
+
 #. TRANSLATORS: %s is the columns it's made from, e.g. "Distance, Message".
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
 msgid "Quick Filter: %s (right-click a heading to change)"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Click: Quick Filter on/off (amber = on)"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1732,6 +1739,11 @@ msgid "Quick Filter: %s"
 msgstr "Filter"
 
 #: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy, c-format
+msgid "Quick Filter (off): %s"
+msgstr "Filter"
+
+#: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy
 msgid "Enter value for Quick Filter:"
 msgstr "Ange värde för kolumnfiltret:"
@@ -1752,10 +1764,6 @@ msgid "This column's filter needs a number (0 or more for minutes)."
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Your Quick Filter conflicts and can't be applied."
-msgstr ""
-
-#: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy
 msgid "Back"
 msgstr "Backsteg"
@@ -1767,6 +1775,11 @@ msgstr ""
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Remove this column from Quick Filter"
 msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Clear all columns from Quick Filter"
+msgstr "Ange värde för kolumnfiltret:"
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Edit Message"
@@ -3174,6 +3187,10 @@ msgstr "För många kanaler"
 #, c-format
 msgid "Voice Keyer: Playing file %s to mic input"
 msgstr "Röstnycklare: spelar upp filen %s till mikrofoningången"
+
+#, fuzzy
+#~ msgid "Clear Quick Filter"
+#~ msgstr "Rensa kolumnfilter"
 
 #, fuzzy
 #~ msgid "FreeDV Reporter Filters"

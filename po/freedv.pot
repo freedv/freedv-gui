@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.0.0\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-11 21:10+0000\n"
+"POT-Creation-Date: 2026-12-13 12:39+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1462,10 +1462,6 @@ msgid "Last RX Callsign"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Clear Quick Filter"
-msgstr ""
-
-#: src/gui/dialogs/freedv_reporter.cpp
 msgid "Manage Filters"
 msgstr ""
 
@@ -1564,6 +1560,10 @@ msgid "(no saved filters)"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
+msgid "Your Quick Filter conflicts and can't be applied."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
 msgid "Click: filter on/off (amber = on)"
 msgstr ""
 
@@ -1571,10 +1571,18 @@ msgstr ""
 msgid "Choose a filter from the Filter menu"
 msgstr ""
 
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Quick Filter: none (right-click a column heading to set one)"
+msgstr ""
+
 #. TRANSLATORS: %s is the columns it's made from, e.g. "Distance, Message".
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
 msgid "Quick Filter: %s (right-click a heading to change)"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Click: Quick Filter on/off (amber = on)"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1656,6 +1664,11 @@ msgid "Quick Filter: %s"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Quick Filter (off): %s"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
 msgid "Enter value for Quick Filter:"
 msgstr ""
 
@@ -1675,10 +1688,6 @@ msgid "This column's filter needs a number (0 or more for minutes)."
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Your Quick Filter conflicts and can't be applied."
-msgstr ""
-
-#: src/gui/dialogs/freedv_reporter.cpp
 msgid "Back"
 msgstr ""
 
@@ -1688,6 +1697,10 @@ msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Remove this column from Quick Filter"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Clear all columns from Quick Filter"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
