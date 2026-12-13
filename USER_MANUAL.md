@@ -488,9 +488,10 @@ of receipt (i.e. the most recently received callsign will appear at the top of t
 As well as by band (the drop-down list at the bottom of the window), the FreeDV Reporter window can list only the
 stations that match a filter. There are two kinds, which can be used on their own or together:
 
-* A **Saved Filter** has a name, and is kept until you delete it. One can be in use at a time.
-* A **Quick Filter** is for one-off use, such as finding a callsign. It never changes a Saved Filter, and is gone
-  when FreeDV closes.
+* A **Saved Filter** is permanent: it has a name, and is kept between runs of FreeDV until you delete it. One can
+  be in use at a time; FreeDV remembers which, and whether it was on, for next time.
+* A **Quick Filter** lasts only for the current session. It's for one-off use, such as finding a callsign, never
+  changes a Saved Filter, and is gone when FreeDV closes.
 
 ### Saved Filters
 
@@ -519,6 +520,8 @@ Each Saved Filter is a small file. The folder they're in can be changed in Setti
 doesn't move existing ones).
 
 ### Quick Filters
+
+A Quick Filter lasts until FreeDV closes; it isn't kept for next time. To keep a filter, make it a Saved Filter.
 
 Right-click a column's heading and choose a comparison. Repeat this on the same column or others to narrow the list
 further, e.g. to a range of distances. Several values can be given here too, separated by spaces, as in Saved
