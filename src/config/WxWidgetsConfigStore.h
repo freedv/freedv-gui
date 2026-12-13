@@ -28,29 +28,6 @@
 #include <wx/string.h>
 #include "ConfigurationDataElement.h"
 
-// wxWidgets by default expands anything that looks like an environment variable
-// (e.g. $HOME) when reading strings. Settings should instead come back exactly as
-// they were saved, so this turns that off while a string is being read.
-class DisableEnvVarExpansion
-{
-public:
-    explicit DisableEnvVarExpansion(wxConfigBase* config)
-        : config_(config)
-        , wasExpanding_(config->IsExpandingEnvVars())
-    {
-        config_->SetExpandEnvVars(false);
-    }
-
-    ~DisableEnvVarExpansion()
-    {
-        config_->SetExpandEnvVars(wasExpanding_);
-    }
-
-private:
-    wxConfigBase* config_;
-    bool wasExpanding_;
-};
-
 class WxWidgetsConfigStore
 {
 public:
@@ -76,6 +53,29 @@ public:
     void copyFrom(WxWidgetsConfigStore& other);
     
 protected:
+    // wxWidgets by default expands anything that looks like an environment variable
+    // (e.g. $HOME) when reading strings. Settings should instead come back exactly as
+    // they were saved, so this turns that off while a string is being read.
+    class DisableEnvVarExpansion
+    {
+    public:
+        explicit DisableEnvVarExpansion(wxConfigBase* config)
+            : config_(config)
+            , wasExpanding_(config->IsExpandingEnvVars())
+        {
+            config_->SetExpandEnvVars(false);
+        }
+
+        ~DisableEnvVarExpansion()
+        {
+            config_->SetExpandEnvVars(wasExpanding_);
+        }
+
+    private:
+        wxConfigBase* config_;
+        bool wasExpanding_;
+    };
+
     template<typename UnderlyingDataType>
     void load_(wxConfigBase* config, ConfigurationDataElement<UnderlyingDataType>& configElement);
     

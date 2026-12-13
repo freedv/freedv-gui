@@ -393,8 +393,8 @@ bool frequencyListSurvivesRestart()
 }
 
 // What an older version's list becomes: every frequency below 10 MHz, other
-// than 60 m, was read off an LSB dial and moves down 3 kHz. The frequencies 
-// the user added -- 1.997, 3.950 and 7.200 here -- move with the defaults, 
+// than 60 m, was read off an LSB dial and moves down 3 kHz. The frequencies
+// the user added -- 1.997, 3.950 and 7.200 here -- move with the defaults,
 // as they were chosen the same way; everything else stays as it is.
 static const char* LEGACY_LIST =
     "1.870000,1.997000,3.803000,3.950000,5.403500,7.177000,7.200000,14.236000,10489.640000,0.001000,abc";
@@ -471,6 +471,19 @@ bool legacyPskReporterSettingsAreNotEnvExpanded()
     bool const ok = check("callsign", reporting.reportingCallsign.get(), wxString("$FREEDVTEST_PSK_VAR")) &&
                     check("grid square", reporting.reportingGridSquare.get(), wxString("$FREEDVTEST_PSK_VAR"));
     wxUnsetEnv("FREEDVTEST_PSK_VAR");
+    return ok;
+}
+
+// And the reporting frequency: one that names an environment variable isn't
+// whatever that variable holds.
+bool reportingFrequencyIsNotEnvExpanded()
+{
+    wxSetEnv("FREEDVTEST_FREQ_VAR", "14236000");
+    auto config = makeTestConfig("[Reporting]\nFrequency=$FREEDVTEST_FREQ_VAR\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    bool const ok = check("frequency", reporting.reportingFrequency.get(), (uint64_t)0);
+    wxUnsetEnv("FREEDVTEST_FREQ_VAR");
     return ok;
 }
 
@@ -750,6 +763,7 @@ int main()
     executeTestCase("emptyLegacyFrequencyListStaysEmpty", emptyLegacyFrequencyListStaysEmpty);
     executeTestCase("legacyFrequencyListIsNotEnvExpanded", legacyFrequencyListIsNotEnvExpanded);
     executeTestCase("legacyPskReporterSettingsAreNotEnvExpanded", legacyPskReporterSettingsAreNotEnvExpanded);
+    executeTestCase("reportingFrequencyIsNotEnvExpanded", reportingFrequencyIsNotEnvExpanded);
     executeTestCase("frequencyListShiftIgnoresLocale", frequencyListShiftIgnoresLocale);
     executeTestCase("reportingFrequencyShiftsWithListOnce", reportingFrequencyShiftsWithListOnce);
     executeTestCase("hamlibPttPortDefaultsToSerialPort", hamlibPttPortDefaultsToSerialPort);

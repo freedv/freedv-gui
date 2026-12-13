@@ -263,8 +263,8 @@ void ReportingConfiguration::load(wxConfigBase* config)
             {
                 uint64_t const newHz = ShiftedFrequency(hz);
                 // The list keeps one entry per frequency: everything moves by
-                // the same amount, and a frequency the old list already had 
-		// twice is listed once too.
+                // the same amount, and a frequency the old list already had
+                // twice is listed once too.
                 if (std::find(shiftedHz.begin(), shiftedHz.end(), newHz) != shiftedHz.end())
                 {
                     continue;
@@ -324,8 +324,13 @@ void ReportingConfiguration::load(wxConfigBase* config)
         csvLogFilePath.setWithoutProcessing(defaultPath + wxFILE_SEP_PATH + logFileName);
     }
 
-    // Special load handling for reporting below.
-    wxString freqStr = config->Read(reportingFrequency.getElementName(), oldFreqStr);
+    // Special load handling for reporting below. (Read as saved, like the
+    // other strings here.)
+    wxString freqStr;
+    {
+        DisableEnvVarExpansion disableExpansion(config);
+        freqStr = config->Read(reportingFrequency.getElementName(), oldFreqStr);
+    }
     uint64_t freq = atoll(freqStr.ToUTF8());
     if (firstLoadSinceShift)
     {
@@ -436,7 +441,7 @@ uint64_t ReportingConfiguration::ShiftedFrequency(uint64_t hz)
     // Below 10 MHz, other than 60 m, what an older version had was an LSB dial
     // frequency and the same passband on USB is 3 kHz lower (as the analog
     // switch in ongui.cpp does). The 60 m limits are the ones
-    // GetModeForFrequency() uses. 
+    // GetModeForFrequency() uses.
     constexpr uint64_t SHIFT_HZ = 3000;
     if (hz > SHIFT_HZ && hz < 10000000 && (hz < 5250000 || hz > 5450000))
     {
