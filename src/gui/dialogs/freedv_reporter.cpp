@@ -1999,8 +1999,6 @@ void FreeDVReporterDialog::updateFilterMenus_()
         entry.first->Check(entry.second == chosenFilter_);
     }
 
-    FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
-
     // While a filter's being edited, nothing else can change the filters'
     // files under it.
     bool isChosen = !chosenFilter_.IsEmpty();
