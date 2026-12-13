@@ -525,8 +525,11 @@ further, e.g. to a range of distances. Several values can be given here too, sep
 Filters. The box where you type the value shows how many stations it would leave, so a 0 shows straight away that
 it's too tight or mistyped. While there's a Quick Filter:
 
-* The headings of its columns show an amber funnel, and the Filter button shows a "+". On Linux, hovering over such
-  a heading shows what it's filtered by.
+* The headings of its columns show an amber funnel. On Linux, hovering over such a heading shows what it's filtered
+  by.
+* **Turning it off and on:** click the funnel button next to the Filter button (or Filter->Quick Filter on). It's
+  amber while the Quick Filter is on. Off, every station shows again but the Quick Filter is kept, and its headings'
+  funnels turn grey, so you can briefly see what it's hiding. Changing it from a heading turns it back on.
 * **Remove this column from Quick Filter**, in a heading's menu, removes just that column.
 * **Filter->Clear Quick Filter** removes all of it.
 
@@ -539,7 +542,7 @@ on, isn't a conflict.) Rather than leaving the list empty with no explanation:
 * **Setting a Quick Filter** that conflicts with the Saved Filter that's on: it isn't applied. **Back** returns to
   the value to change it; **OK** leaves the Quick Filter as it was.
 * **Turning a Saved Filter on**, from the Filter menu or the Filter button: the Saved Filter wins, and the whole Quick
-  Filter is cleared.
+  Filter is cleared, even while it's off.
 * **Saving a Saved Filter** that conflicts with the Quick Filter: it's always saved, then you're asked which to keep.
   **Keep Quick Filter** leaves the saved one off; **Use Saved Filter** turns it on and clears the Quick Filter.
 

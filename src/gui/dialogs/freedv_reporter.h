@@ -170,6 +170,8 @@ class FreeDVReporterDialog : public wxFrame
         void OnFilterToggle(wxCommandEvent& event);
         void OnFilterChosen(wxCommandEvent& event);
         void OnClearQuickFilter(wxCommandEvent& event);
+        void OnQuickFilterToggle(wxCommandEvent& event);
+        void OnQuickFilterOnMenu(wxCommandEvent& event);
         void OnNewFilter(wxCommandEvent& event);
         void OnEditFilter(wxCommandEvent& event);
         void OnDeleteFilter(wxCommandEvent& event);
@@ -201,6 +203,7 @@ class FreeDVReporterDialog : public wxFrame
         // Turns the chosen Saved Filter off and on, and shows whether
         // there's a Quick Filter.
         wxToggleButton* m_filterToggle = nullptr;
+        wxToggleButton* m_quickFilterToggle = nullptr; // a funnel
         wxComboBox* m_bandFilter;
         wxCheckBox* m_trackFrequency;
         wxRadioButton* m_trackFreqBand;
@@ -239,7 +242,9 @@ class FreeDVReporterDialog : public wxFrame
         wxMenu* showMenu_;
         wxMenu* filterMenu_ = nullptr;
         wxMenuItem* noFiltersMenuItem_ = nullptr; // "(no saved filters)"
+        wxMenuItem* quickFilterOnMenuItem_ = nullptr;
         wxMenuItem* clearQuickFilterMenuItem_ = nullptr;
+        std::map<int, int> columnFilterIcon_; // model column -> which funnel its heading shows
         std::map<wxMenuItem*, wxString> filterMenuNames_; // the name each stands for
         wxMenuItem* newFilterMenuItem_ = nullptr;
         wxMenuItem* importFilterMenuItem_ = nullptr;
@@ -364,6 +369,9 @@ class FreeDVReporterDialog : public wxFrame
              void setSavedFilterConditions(ReporterFilter::Conditions const& conditions);
              void setQuickFilterConditions(ReporterFilter::Conditions const& conditions);
              ReporterFilter::Conditions const& getQuickFilterConditions() const { return quickFilterConditions_; }
+             // Off keeps its conditions, so that it can be turned back on.
+             void setQuickFilterOn(bool on);
+             bool isQuickFilterOn() const { return quickFilterOn_; }
 
              // How many stations the given conditions would leave listed, of
              // how many there are, with the band filter as it is.
@@ -497,6 +505,7 @@ class FreeDVReporterDialog : public wxFrame
 
             ReporterFilter::Conditions savedFilterConditions_;
             ReporterFilter::Conditions quickFilterConditions_;
+            bool quickFilterOn_ = true;
 
             bool isFiltered_(ReporterData* data);
             bool isHiddenByBand_(ReporterData* data);
@@ -589,6 +598,7 @@ class FreeDVReporterDialog : public wxFrame
         // it on or off, and updates everything that shows it.
         void useFilter_(wxString const& name, bool on);
         void setQuickFilter_(ReporterFilter::Conditions const& conditions);
+        void setQuickFilterOn_(bool on);
 
         // Turns a Saved Filter on from the Filter menu or the footer button,
         // clearing a Quick Filter that conflicts with it.
