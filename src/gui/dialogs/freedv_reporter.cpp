@@ -43,6 +43,9 @@
 #include <wx/uilocale.h>
 #endif // wxCHECK_VERSION(3,2,0)
 
+#include <wx/settings.h>
+#include <wx/time.h>
+
 #if defined(WIN32)
 #include <wx/headerctrl.h>
 #endif // defined(WIN32)
@@ -670,6 +673,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     m_listSpots->Connect(wxEVT_DATAVIEW_SELECTION_CHANGED, wxDataViewEventHandler(FreeDVReporterDialog::OnItemSelectionChanged), NULL, this);
     m_listSpots->Connect(wxEVT_DATAVIEW_ITEM_ACTIVATED, wxDataViewEventHandler(FreeDVReporterDialog::OnItemDoubleClick), NULL, this);
     m_listSpots->Connect(wxEVT_MOTION, wxMouseEventHandler(FreeDVReporterDialog::AdjustToolTip), NULL, this);
+    listRowsWindow_()->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnListLeftDown), NULL, this);
     m_listSpots->Connect(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, wxDataViewEventHandler(FreeDVReporterDialog::OnItemRightClick), NULL, this);
     m_listSpots->Connect(wxEVT_DATAVIEW_COLUMN_HEADER_CLICK, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnClick), NULL, this);
     m_listSpots->Connect(wxEVT_DATAVIEW_COLUMN_HEADER_RIGHT_CLICK, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnHeaderRightClick), NULL, this);
@@ -770,6 +774,7 @@ FreeDVReporterDialog::~FreeDVReporterDialog()
     m_listSpots->Disconnect(wxEVT_DATAVIEW_SELECTION_CHANGED, wxDataViewEventHandler(FreeDVReporterDialog::OnItemSelectionChanged), NULL, this);
     m_listSpots->Disconnect(wxEVT_DATAVIEW_ITEM_ACTIVATED, wxDataViewEventHandler(FreeDVReporterDialog::OnItemDoubleClick), NULL, this);
     m_listSpots->Disconnect(wxEVT_MOTION, wxMouseEventHandler(FreeDVReporterDialog::AdjustToolTip), NULL, this);
+    listRowsWindow_()->Disconnect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnListLeftDown), NULL, this);
     m_listSpots->Disconnect(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, wxDataViewEventHandler(FreeDVReporterDialog::OnItemRightClick), NULL, this);
     m_listSpots->Disconnect(wxEVT_DATAVIEW_COLUMN_HEADER_CLICK, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnClick), NULL, this);
     m_listSpots->Disconnect(wxEVT_DATAVIEW_COLUMN_HEADER_RIGHT_CLICK, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnHeaderRightClick), NULL, this);
@@ -1725,11 +1730,32 @@ void FreeDVReporterDialog::OnFilterTrackingEnable(wxCommandEvent&)
 
 void FreeDVReporterDialog::OnItemDoubleClick(wxDataViewEvent& event)
 {
-    if (event.GetItem().IsOk())
+    qsyToStation_(event.GetItem());
+}
+
+void FreeDVReporterDialog::qsyToStation_(wxDataViewItem const& item)
+{
+    if (item.IsOk())
     {
+        // Once per double-click, which may be seen both by the list and by
+        // isSecondFrequencyClick_().
+        int doubleClickMs = doubleClickMs_();
+        wxLongLong now = wxGetLocalTimeMillis();
+        if (item == qsyItem_ && (now - qsyTime_) <= doubleClickMs)
+        {
+            // (Still leaving nothing selected: on macOS the list's own
+            // double-click selects the row again before it's seen.)
+            DeselectItem();
+            return;
+        }
+        qsyItem_ = item;
+        qsyTime_ = now;
+        freqClickItem_ = wxDataViewItem();
+
         FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
-        auto frequency = model->getFrequency(event.GetItem());
-        auto sideband = model->getSideband(event.GetItem());
+        wxDataViewItem stationItem = item;
+        auto frequency = model->getFrequency(stationItem);
+        auto sideband = model->getSideband(stationItem);
         auto rigController = snapshotRigFrequencyController();
         if (rigController && 
             (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges || 
@@ -1756,7 +1782,7 @@ void FreeDVReporterDialog::OnItemDoubleClick(wxDataViewEvent& event)
     }
 }
 
-void FreeDVReporterDialog::showTipWindow_(wxString const& text, wxRect rect)
+bool FreeDVReporterDialog::showTipWindow_(wxString const& text, wxRect rect)
 {
 #if wxCHECK_VERSION(3,3,2)
     if (!IsActive() || tipWindow_)
@@ -1764,12 +1790,30 @@ void FreeDVReporterDialog::showTipWindow_(wxString const& text, wxRect rect)
     if (!IsActive() || tipWindow_ != nullptr)
 #endif  // wxCHECK_VERSION(3,3,2)
     {
-        return;
+        return false;
     }
 
-    // Use screen coordinates to determine bounds.
-    auto pos = rect.GetPosition();
-    rect.SetPosition(ClientToScreen(pos));
+#if defined(__WXOSX__)
+    // On macOS a tip window that's closed (a click, or the pointer leaving
+    // it) is only hidden, wxWidgets expecting it to lose the focus and be
+    // destroyed then, which it doesn't; so earlier ones go now.
+    std::vector<wxWindow*> closedTips;
+    for (auto child : m_listSpots->GetChildren())
+    {
+        if (wxDynamicCast(child, wxPopupTransientWindow) != nullptr && !child->IsShown() && !child->IsBeingDeleted())
+        {
+            closedTips.push_back(child);
+        }
+    }
+    for (auto tip : closedTips)
+    {
+        tip->Destroy();
+    }
+#endif // defined(__WXOSX__)
+
+    // Use screen coordinates to determine bounds. (The cell's are the
+    // list's, as with HitTest().)
+    rect.Offset(m_listSpots->GetScreenPosition());
 
 #if wxCHECK_VERSION(3,3,2)
     tipWindow_ = wxTipWindow::New(m_listSpots, text, 1000, &rect);
@@ -1781,6 +1825,7 @@ void FreeDVReporterDialog::showTipWindow_(wxString const& text, wxRect rect)
     tipWindow_->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
     tipWindow_->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
     tipWindow_->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
+    tipWindow_->Bind(wxEVT_SHOW, &FreeDVReporterDialog::OnTipShow, this);
     
     // Make sure we actually override behavior of needed events inside the tooltip.
     for (auto& child : tipWindow_->GetChildren())
@@ -1789,28 +1834,58 @@ void FreeDVReporterDialog::showTipWindow_(wxString const& text, wxRect rect)
         child->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
         child->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
         child->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
+        child->Bind(wxEVT_MOTION, &FreeDVReporterDialog::OnTipMotion, this);
+    }
+    tipBounds_ = rect;
+    tipGeneration_++;
+    return true;
+}
+
+void FreeDVReporterDialog::OnTipMotion(wxMouseEvent&)
+{
+    // The tip goes once the pointer's off the cell. Not left to wxTipWindow
+    // (so the event isn't skipped): while it has the mouse on Linux, the
+    // motion it's given is in the list's coordinates, not its own, which it
+    // takes for the pointer having left, closing at the first movement.
+    if (!tipBounds_.Contains(wxGetMousePosition()))
+    {
+        // (Not while it's handling its own event.)
+        int generation = tipGeneration_;
+        CallAfter([this, generation]() {
+            if (generation == tipGeneration_)
+            {
+                closeTooltip();
+                freqTipItem_ = wxDataViewItem();
+            }
+        });
     }
 }
 
-wxWindow* FreeDVReporterDialog::listToolTipWindow_()
+wxWindow* FreeDVReporterDialog::listRowsWindow_()
 {
 #if defined(wxHAS_GENERIC_DATAVIEWCTRL)
-    // The rows are drawn in a child window, which needs the tooltip itself.
+    // The rows are drawn in a child window, which gets their mouse events.
     return m_listSpots->GetMainWindow();
 #else
     return m_listSpots;
 #endif // defined(wxHAS_GENERIC_DATAVIEWCTRL)
 }
 
-void FreeDVReporterDialog::refreshFrequencyTip_(wxDataViewItem const& item)
+bool FreeDVReporterDialog::isFrequencyTipShown_(wxDataViewItem const& item)
 {
-    if (item.IsOk() && item == freqTipItem_)
-    {
-        setFrequencyTip_(item);
-    }
+#if defined(FREQUENCY_TIP_IS_TOOLTIP)
+    // (The tip window's only ever the message's.)
+    wxUnusedVar(item);
+    return false;
+#else
+    // (On macOS a closed tip window is only hidden until it's destroyed.)
+    return tipWindow_ && tipWindow_->IsShown() && freqTipItem_.IsOk() &&
+        (!item.IsOk() || item == freqTipItem_);
+#endif // defined(FREQUENCY_TIP_IS_TOOLTIP)
 }
 
-void FreeDVReporterDialog::setFrequencyTip_(wxDataViewItem const& item)
+#if defined(FREQUENCY_TIP_IS_TOOLTIP)
+void FreeDVReporterDialog::setFrequencyTooltip_(wxDataViewItem const& item)
 {
     freqTipItem_ = item;
 
@@ -1832,12 +1907,151 @@ void FreeDVReporterDialog::setFrequencyTip_(wxDataViewItem const& item)
 
     if (text != wxT(""))
     {
-        listToolTipWindow_()->SetToolTip(text);
+        m_listSpots->SetToolTip(text);
     }
     else
     {
-        listToolTipWindow_()->UnsetToolTip();
+        m_listSpots->UnsetToolTip();
     }
+}
+#endif // defined(FREQUENCY_TIP_IS_TOOLTIP)
+
+void FreeDVReporterDialog::forgetFrequencyTip_(wxDataViewItem const& item)
+{
+#if defined(FREQUENCY_TIP_IS_TOOLTIP)
+    if (item.IsOk() && item == freqTipItem_)
+    {
+        setFrequencyTooltip_(wxDataViewItem());
+    }
+#else
+    if (isFrequencyTipShown_(item))
+    {
+        closeTooltip();
+        freqTipItem_ = wxDataViewItem();
+    }
+#endif // defined(FREQUENCY_TIP_IS_TOOLTIP)
+}
+
+void FreeDVReporterDialog::showFrequencyTip_(wxDataViewItem const& item, wxDataViewColumn* col)
+{
+    // Not back straight after a click closed one (selecting the row brings
+    // it back): the second click of a double-click would go to it.
+    if (wxGetLocalTimeMillis() - tipClosedTime_ <= doubleClickMs_())
+    {
+        return;
+    }
+
+    FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
+    wxDataViewItem tipItem = item;
+    wxString text = model->getDialFrequencyTip(tipItem);
+    if (text == wxT(""))
+    {
+        return;
+    }
+
+    wxRect rect = m_listSpots->GetItemRect(item, col);
+    if (!showTipWindow_(text, rect))
+    {
+        return;
+    }
+    freqTipItem_ = item;
+    freqTipColumn_ = col;
+    freqTipText_ = text;
+    freqTipRect_ = rect;
+    freqTipRect_.Offset(m_listSpots->GetScreenPosition());
+
+    // For the GUI tests, which can't read what a tip window draws.
+    tipWindow_->SetName(wxT("reporter.frequencyTip"));
+    tipWindow_->SetLabel(text);
+}
+
+void FreeDVReporterDialog::refreshFrequencyTip_(wxDataViewItem const& item)
+{
+#if defined(FREQUENCY_TIP_IS_TOOLTIP)
+    if (item.IsOk() && item == freqTipItem_)
+    {
+        setFrequencyTooltip_(item);
+    }
+#else
+    if (!item.IsOk() || !isFrequencyTipShown_(item))
+    {
+        return;
+    }
+
+    FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
+    wxDataViewItem tipItem = item;
+    if (model->getDialFrequencyTip(tipItem) == freqTipText_)
+    {
+        return;
+    }
+
+    // A new tip in its place (or none, if there's nothing to say now).
+    wxDataViewColumn* col = freqTipColumn_;
+    closeTooltip();
+    freqTipItem_ = wxDataViewItem();
+    showFrequencyTip_(item, col);
+#endif // defined(FREQUENCY_TIP_IS_TOOLTIP)
+}
+
+int FreeDVReporterDialog::doubleClickMs_()
+{
+    int doubleClickMs = wxSystemSettings::GetMetric(wxSYS_DCLICK_MSEC, this);
+    return (doubleClickMs > 0) ? doubleClickMs : 500;
+}
+
+bool FreeDVReporterDialog::isSecondFrequencyClick_(wxDataViewItem const& item)
+{
+    if (!item.IsOk() || item != freqClickItem_)
+    {
+        return false;
+    }
+
+    int doubleClickMs = doubleClickMs_();
+    bool isSecond = (wxGetLocalTimeMillis() - freqClickTime_) <= doubleClickMs;
+    freqClickItem_ = wxDataViewItem();
+    return isSecond;
+}
+
+void FreeDVReporterDialog::OnListLeftDown(wxMouseEvent& event)
+{
+    event.Skip();
+
+    const wxPoint pt = wxGetMousePosition();
+    wxDataViewItem item;
+    wxDataViewColumn* col = nullptr;
+    m_listSpots->HitTest(pt - m_listSpots->GetScreenPosition(), item, col);
+    bool onFrequency = item.IsOk() && col != nullptr && col->GetModelColumn() == FREQUENCY_COL;
+
+    if (onFrequency && isSecondFrequencyClick_(item))
+    {
+        qsyToStation_(item);
+        return;
+    }
+
+    // On macOS and Linux a click with a tip up goes to the tip, which
+    // closes, and wxWidgets then passes it on to the list as this event,
+    // which the list itself never sees: so the row's selected here, and
+    // if it's a Frequency cell, a second click is looked out for.
+    if (wxGetLocalTimeMillis() - tipClosedTime_ <= TIP_CLOSING_CLICK_MS)
+    {
+        selectRowUnderPointerLater_();
+        if (onFrequency)
+        {
+            freqClickItem_ = item;
+            freqClickTime_ = wxGetLocalTimeMillis();
+        }
+    }
+}
+
+void FreeDVReporterDialog::OnTipShow(wxShowEvent& event)
+{
+    // (A click, as it's the tip closing itself: when the pointer leaves the
+    // cell, it's closed with closeTooltip(), which clears this again.)
+    if (!event.IsShown())
+    {
+        tipClosedTime_ = wxGetLocalTimeMillis();
+    }
+    event.Skip();
 }
 
 void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
@@ -1851,17 +2065,22 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
     wxDataViewColumn* col = nullptr;
     m_listSpots->HitTest(wxPoint(mouseX, mouseY), item, col);
 
-    // The Frequency cell's tip is an ordinary tooltip, so it's set even while
-    // this window isn't active: hovering over the list from the main window
-    // still shows it.
-    if (item.IsOk() && col != nullptr && col->GetModelColumn() == FREQUENCY_COL)
+#if defined(FREQUENCY_TIP_IS_TOOLTIP)
+    // The Frequency cell's tip is an ordinary tooltip, so it's set even
+    // while this window isn't active: hovering over the list from the main
+    // window still shows it.
+    bool onFrequency = item.IsOk() && col != nullptr && col->GetModelColumn() == FREQUENCY_COL;
+    setFrequencyTooltip_(onFrequency ? item : wxDataViewItem());
+#else
+    // A frequency tip goes once the pointer's off its cell. (wxTipWindow
+    // only sees the pointer leave while it has the mouse, which on Windows
+    // it hasn't.)
+    if (isFrequencyTipShown_() && !freqTipRect_.Contains(pt))
     {
-        setFrequencyTip_(item);
+        closeTooltip();
+        freqTipItem_ = wxDataViewItem();
     }
-    else
-    {
-        setFrequencyTip_(wxDataViewItem());
-    }
+#endif // defined(FREQUENCY_TIP_IS_TOOLTIP)
 
     if (item.IsOk() && IsActive())
     {
@@ -1881,11 +2100,19 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
         {
             tempUserMessage_ = model->getUserMessage(item);
             rect = m_listSpots->GetItemRect(item, col);
-            if (tempUserMessage_ != wxT(""))
+            if (tempUserMessage_ != wxT("") && showTipWindow_(tempUserMessage_, rect))
             {
-                showTipWindow_(tempUserMessage_, rect);
+#if !defined(FREQUENCY_TIP_IS_TOOLTIP)
+                freqTipItem_ = wxDataViewItem();
+#endif // !defined(FREQUENCY_TIP_IS_TOOLTIP)
             }
         }
+#if !defined(FREQUENCY_TIP_IS_TOOLTIP)
+        else if (modelCol == FREQUENCY_COL)
+        {
+            showFrequencyTip_(item, col);
+        }
+#endif // !defined(FREQUENCY_TIP_IS_TOOLTIP)
         else if (modelCol == CALLSIGN_COL)
         {
             tempCallsign_ = model->getCallsign(item);
@@ -1968,9 +2195,8 @@ void FreeDVReporterDialog::OnMouseWheelTooltip(wxMouseEvent& event)
     event.Skip();
 }
 
-void FreeDVReporterDialog::OnLeftClickTooltip(wxMouseEvent& event)
+void FreeDVReporterDialog::selectRowUnderPointerLater_()
 {
-    // Ensure that item is selected after tooltip closes
     CallAfter([this]() {
         const wxPoint pt = wxGetMousePosition();
         int mouseX = pt.x - m_listSpots->GetScreenPosition().x;
@@ -1984,6 +2210,30 @@ void FreeDVReporterDialog::OnLeftClickTooltip(wxMouseEvent& event)
             m_listSpots->Select(item);
         }
     });
+}
+
+void FreeDVReporterDialog::OnLeftClickTooltip(wxMouseEvent& event)
+{
+    // A click while the pointer's over a station's Frequency cell, which
+    // the tip has taken: the first of a double-click, perhaps, or the
+    // second if the tip came back in between.
+    if (isFrequencyTipShown_())
+    {
+        wxDataViewItem item = freqTipItem_;
+        if (isSecondFrequencyClick_(item))
+        {
+            CallAfter([this, item]() { qsyToStation_(item); });
+        }
+        else
+        {
+            freqClickItem_ = item;
+            freqClickTime_ = wxGetLocalTimeMillis();
+        }
+        freqTipItem_ = wxDataViewItem();
+    }
+
+    // Ensure that item is selected after tooltip closes
+    selectRowUnderPointerLater_();
     
     // Allow tip window to handle event
     event.Skip();
@@ -3869,11 +4119,8 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onUserDisconnectFn_(std::str
                     parent_->CallAfter([this]() { parent_->DeselectItem(); });
                 }
             }
-            if (parent_->freqTipItem_ == wxDataViewItem(item))
-            {
-                // Its row's no longer under the pointer.
-                parent_->setFrequencyTip_(wxDataViewItem());
-            }
+            // Its row's no longer under the pointer.
+            parent_->forgetFrequencyTip_(wxDataViewItem(item));
             item->isPendingDelete = true;
             item->deleteTime = wxDateTime::Now();
         }

@@ -2883,9 +2883,10 @@ def test_centre_frequency_column():
     frequencies as: Center"), the Frequency column shows each station's
     centre, dial + 1.5kHz, with no sideband, titled "Ctr MHz"; filters take
     centre frequencies and sorting is unchanged. With Dial it's as before.
-    Hovering over a station's frequency shows a tooltip, even while the
-    FreeDV Reporter window isn't the active one: with Center, its dial
-    frequency and sideband; with Dial, just the sideband."""
+    Hovering over a station's frequency brings up a tip over it: with
+    Center, its dial frequency and sideband; with Dial, just the sideband.
+    On Linux, where it's a tooltip, that's even while the FreeDV Reporter
+    window isn't the active one."""
     def frequency_title(app):
         return [column for column in app.columns(LIST) if column["id"] == FREQUENCY][0]["title"].strip()
 
@@ -2898,7 +2899,7 @@ def test_centre_frequency_column():
         app.activate("reporter")
 
     def list_tooltip():
-        return app.get(LIST).get("tooltip")
+        return frequency_tip_text(app)
 
     with ReporterServer() as server:
         k1abc = server.station("K1ABC", "FN42")
@@ -2914,22 +2915,17 @@ def test_centre_frequency_column():
             wait_for_cell(app, "W6XYZ", FREQUENCY, "7.1755")
 
             # Hovering over a Frequency cell gives the station's dial
-            # frequency, and its sideband where it's reported, as the list's
-            # tooltip (a tooltip rather than a tip window over the cell, so
-            # that a double-click there still reaches the list). (On Windows
-            # the tooltip is on the list's inner window, which isn't checked.)
+            # frequency, and its sideband where it's reported, in a tip over
+            # the cell.
             app.activate("reporter")
             app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
-            if sys.platform.startswith("linux"):
-                app.wait_until(lambda: list_tooltip() in ("14.2360MHz USB dial", "14.2360MHz dial"), 5,
-                               "K1ABC's dial frequency as the list's tooltip")
+            app.wait_until(lambda: list_tooltip() in ("14.2360MHz USB dial", "14.2360MHz dial"), 5,
+                           "K1ABC's dial frequency in the frequency tip")
             app.hover_row(LIST, (CALLSIGN, "W6XYZ"), FREQUENCY)
-            if sys.platform.startswith("linux"):
-                app.wait_until(lambda: list_tooltip() == "7.1740MHz dial", 5,
-                               "W6XYZ's dial frequency as the list's tooltip")
+            app.wait_until(lambda: list_tooltip() == "7.1740MHz dial", 5,
+                           "W6XYZ's dial frequency in the frequency tip")
             app.hover_row(LIST, (CALLSIGN, "W6XYZ"), CALLSIGN)
-            if sys.platform.startswith("linux"):
-                app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
+            app.wait_until(lambda: list_tooltip() is None, 5, "no frequency tip off the Frequency column")
             check_equal([row[CALLSIGN] for row in app.rows(LIST) if row["selected"]], [],
                         "Selected stations after hovering frequencies")
 
@@ -2973,20 +2969,35 @@ def test_centre_frequency_column():
             # The sideband tip.
             app.activate("reporter")
             app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
-            if sys.platform.startswith("linux"):
-                app.wait_until(lambda: list_tooltip() == dial_tip, 5,
-                               "K1ABC's sideband as the list's tooltip")
+            app.wait_until(lambda: list_tooltip() == dial_tip, 5,
+                           "K1ABC's sideband in the frequency tip")
             app.hover_row(LIST, (CALLSIGN, "K1ABC"), CALLSIGN)
-            if sys.platform.startswith("linux"):
-                app.wait_until(lambda: list_tooltip() is None, 5, "no tooltip off the Frequency column")
+            app.wait_until(lambda: list_tooltip() is None, 5, "no frequency tip off the Frequency column")
 
-            # And while the main window is the active one.
+            # While the main window is the active one, there's the tooltip
+            # on Linux; elsewhere no tip window (as with the message's: it
+            # would take the click that brings FreeDV Reporter to the front).
             app.activate("main")
             app.hover_row(LIST, (CALLSIGN, "K1ABC"), FREQUENCY)
             if sys.platform.startswith("linux"):
                 app.wait_until(lambda: list_tooltip() == dial_tip, 5,
                                "K1ABC's sideband as the list's tooltip with the main window active")
+            else:
+                time.sleep(1)
+                check_equal(list_tooltip(), None, "Frequency tip with the main window active")
             quit_and_check_log(app)
+
+def frequency_tip_text(app):
+    """What the tip over a Frequency cell says, or None if there's none up:
+    on Linux the list's tooltip, elsewhere a tip window over the cell (see
+    showFrequencyTip_() in freedv_reporter.h)."""
+    if sys.platform.startswith("linux"):
+        return app.get(LIST).get("tooltip")
+    # (Closed ones can stay around, hidden, for a while.)
+    for widget in app.widgets("reporter", named_only=False):
+        if widget.get("name") == "reporter.frequencyTip" and widget.get("shown"):
+            return widget.get("label")
+    return None
 
 def require_sidebands(viewer, callsign):
     """Skips the scenario if the server doesn't pass on the sideband of a
@@ -3018,16 +3029,18 @@ def radio_settings(server, radio):
 
 def test_sideband():
     """The sideband each station's radio is on (USB or LSB), where it says:
-    shown in the tooltip over its frequency (not in the cell, which is just
+    shown in the tip over its frequency (not in the cell, which is just
     the frequency), and FreeDV's own reported from its radio's mode,
     following the radio."""
     def frequency_tip(app, callsign, expected, description):
-        """Hovers over a station's frequency until its tooltip is as
-        expected. (Linux only: elsewhere the tooltip is on a window that
-        isn't checked.)"""
-        app.hover_row(LIST, (CALLSIGN, callsign), FREQUENCY)
-        if sys.platform.startswith("linux"):
-            app.wait_until(lambda: app.get(LIST).get("tooltip") == expected, 30, description)
+        """Hovers over a station's frequency until the tip over it is as
+        expected."""
+        def check():
+            # Hovering again: a tip that's gone (the pointer having moved
+            # off and back, say) comes back.
+            app.hover_row(LIST, (CALLSIGN, callsign), FREQUENCY)
+            return frequency_tip_text(app) == expected
+        app.wait_until(check, 30, description)
 
     with ReporterServer() as server:
         probe = server.station("K1ABC", "FN42")
