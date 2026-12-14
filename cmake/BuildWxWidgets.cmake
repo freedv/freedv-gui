@@ -1,4 +1,4 @@
-set(WXWIDGETS_VERSION "3.3.4")
+set(WXWIDGETS_VERSION "3.4.0")
 
 # Ensure that the wxWidgets library is staticly built.
 set(wxBUILD_SHARED OFF CACHE BOOL "Build wx libraries as shared libs" FORCE)
@@ -60,7 +60,7 @@ include(FetchContent)
 # the enclosing repository (e.g. when building in freedv-gui/build) and
 # silently skip every hunk.
 set(WXWIDGETS_URL "https://github.com/wxWidgets/wxWidgets/releases/download/v${WXWIDGETS_VERSION}/wxWidgets-${WXWIDGETS_VERSION}.tar.bz2")
-set(WXWIDGETS_SHA256 "815c16cafa4fcbfcf25c5c0a3418309c62257b8a3b6f91d85a1367a134f98c98")
+set(WXWIDGETS_SHA256 "e23668b201f7be4379db70006e307414657a1739300c3720f5915947533031f9")
 
 if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.28.0")
     FetchContent_Declare(

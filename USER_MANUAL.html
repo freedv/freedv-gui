@@ -1274,7 +1274,7 @@ importing it. (PR #1670, #1672)</li>
 </ul></li>
 <li>Build system:
 <ul>
-<li>Update wxWidgets to 3.3.4. (PR #1560, #1556)</li>
+<li>Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)</li>
 <li>CI: only build with PGO, run the tests and report coverage on
 merges; other pushes get unsigned packages to try out. (PR #1563,
 #1585)</li>
@@ -1372,6 +1372,9 @@ back any that are no longer on a display. (PR #1650)</li>
 that isn’t one, keeping the value the box was given; a device listing no
 sample rates uses its own default, and the audio Test buttons use the
 rate of the device being tested. (PR #1657)</li>
+<li>Audio Config: fix a crash when the GUI is slow to draw a Test
+button’s plot. (PR #1680) - thanks <span class="citation"
+data-cites="sq9fk">@sq9fk</span>!</li>
 <li>Settings: don’t list a frequency too small to show. (PR #1660)</li>
 <li>Rig control: bounds-check the Hamlib model list, and make a second
 serial connect a no-op. (PR #1661)</li>
@@ -1381,6 +1384,12 @@ outlive their objects. (PR #1668)</li>
 when its server refuses the one FreeDV has, say so and show the other
 stations instead of an empty list. Received callsigns are only reported
 when the whole text is one. (PR #1670)</li>
+<li>OmniRig: don’t sometimes ignore the radio’s first frequency report
+after connecting. (PR #1683) - thanks <span class="citation"
+data-cites="sq9fk">@sq9fk</span>!</li>
+<li>Play the end of the EOO instead of discarding it when it doesn’t
+fill a whole sound card buffer. (PR #1686) - thanks <span
+class="citation" data-cites="sq9fk">@sq9fk</span>!</li>
 </ul></li>
 <li>Documentation:
 <ul>
@@ -1393,6 +1402,8 @@ sharing a hub. (PR #1652)</li>
 <li>Build system:
 <ul>
 <li>Build the macOS DMG as ULFO. (PR #1639)</li>
+<li>Match log message formats to their arguments, so that FreeDV builds
+when freedv-backend checks them. (PR #1682)</li>
 </ul></li>
 </ol>
 <h2 data-number="19.3" id="v2.4.1-october-2026"><span

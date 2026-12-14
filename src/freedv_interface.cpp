@@ -30,7 +30,6 @@
 #include <vector>
 
 #include "main.h"
-#include "lpcnet.h"
 #include "pipeline/RADEReceiveStep.h"
 #include "pipeline/RADETransmitStep.h"
 #include "pipeline/AudioPipeline.h"
@@ -55,7 +54,8 @@ FreeDVInterface::FreeDVInterface() :
     textRxFunc_(nullptr),
     modemStatsList_(nullptr),
     rade_(nullptr),
-    lpcnetEncState_(nullptr),
+    speechDec_(nullptr),
+    speechEnc_(nullptr),
     radeTxStep_(nullptr),
     sync_(0),
     mistuneState_(0),
@@ -184,13 +184,11 @@ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
         }
     }
 
-    float zeros[320] = {0};
-    float in_features[5*NB_TOTAL_FEATURES] = {0};
-    fargan_init(&fargan_);
-    fargan_cont(&fargan_, zeros, in_features);
+    speechDec_ = rade_speech_dec_open();
+    assert(speechDec_ != nullptr);
 
-    lpcnetEncState_ = lpcnet_encoder_create();
-    assert(lpcnetEncState_ != nullptr);
+    speechEnc_ = rade_speech_enc_open();
+    assert(speechEnc_ != nullptr);
 }
 
 void FreeDVInterface::stop()
@@ -220,11 +218,10 @@ void FreeDVInterface::stop()
         rade_close(rade);
     }
 
-    if (lpcnetEncState_ != nullptr)
-    {
-        lpcnet_encoder_destroy(lpcnetEncState_);
-    }
-    lpcnetEncState_ = nullptr;
+    rade_speech_enc_close(speechEnc_); // accepts nullptr
+    speechEnc_ = nullptr;
+    rade_speech_dec_close(speechDec_);
+    speechDec_ = nullptr;
     radeTxStep_ = nullptr;
 }
 
@@ -283,7 +280,7 @@ int FreeDVInterface::getTxSpeechSampleRate() const
 
 int FreeDVInterface::getTxNumSpeechSamples() const
 {
-    return rade_n_features_in_out(rade_.load()) * LPCNET_FRAME_SIZE / NB_TOTAL_FEATURES;
+    return rade_n_features_in_out(rade_.load()) * RADE_SPEECH_FRAME_SAMPLES / RADE_SPEECH_NB_FEATURES;
 }
 
 int FreeDVInterface::getTxNNomModemSamples() const FREEDV_NONBLOCKING
@@ -307,7 +304,7 @@ int FreeDVInterface::getRxNumModemSamples() const
 
 int FreeDVInterface::getRxNumSpeechSamples() const FREEDV_NONBLOCKING
 {
-    return rade_n_features_in_out(rade_.load()) * LPCNET_FRAME_SIZE / NB_TOTAL_FEATURES;
+    return rade_n_features_in_out(rade_.load()) * RADE_SPEECH_FRAME_SAMPLES / RADE_SPEECH_NB_FEATURES;
 }
 
 int FreeDVInterface::getRxSpeechSampleRate() const FREEDV_NONBLOCKING
@@ -344,7 +341,7 @@ IPipelineStep* FreeDVInterface::createTransmitPipeline(
     // Special handling for RADE. Note that ParallelStep is not being used
     // as it has known issues with Bluetooth and macOS (but only with RADE;
     // analog and legacy modes appear to function properly).
-    radeTxStep_ = new RADETransmitStep(rade_.load(), lpcnetEncState_, radeTextPtr_);
+    radeTxStep_ = new RADETransmitStep(rade_.load(), speechEnc_, radeTextPtr_);
 
     // An 8 kHz mic gives RADE nothing above 4 kHz to encode; have the
     // backend fill in that part of the features instead.
@@ -368,7 +365,7 @@ IPipelineStep* FreeDVInterface::createReceivePipeline(
     state->getFreqOffsetFn = getFreqOffsetFn;
     state->getSigPwrAvgFn = getSigPwrAvgFn;
    
-    auto rxStep = new RADEReceiveStep(rade_.load(), &fargan_, radeTextPtr_, +[](RADEReceiveStep* step) FREEDV_NONBLOCKING {
+    auto rxStep = new RADEReceiveStep(rade_.load(), speechDec_, radeTextPtr_, +[](RADEReceiveStep* step) FREEDV_NONBLOCKING {
         FreeDVInterface* state = (FreeDVInterface*)step->getStateObj();
         auto finalSync = step->getSync();
         (*step->getRxStateFn()()).store(finalSync, std::memory_order_release);

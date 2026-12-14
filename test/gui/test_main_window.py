@@ -2804,14 +2804,17 @@ def test_receive_not_a_callsign():
                 app.click("main.btnPTT")
                 wait_for_transmit(app)
                 app.wait_until(lambda: app.state()["sync"] == 1, timeout=20, description="FreeDV to sync")
-                time.sleep(8)
-                app.click("main.btnPTT")
-                wait_for_transmit(app, False)
 
                 # (So that what follows isn't merely nothing having been
-                # received yet.)
-                app.wait_until(lambda: 'Received text "109HA' in app.log(), timeout=15,
+                # received yet.) Nine characters take two text blocks, a
+                # cycle of ~9 s, and a receiver that syncs after the first
+                # block has begun needs most of two cycles: ~18 s from
+                # keying. So stay keyed until it's in, rather than for a
+                # fixed time and hoping it turns up afterwards.
+                app.wait_until(lambda: 'Received text "109HA' in app.log(), timeout=40,
                                description="the text to be received")
+                app.click("main.btnPTT")
+                wait_for_transmit(app, False)
                 check_equal(app.get("main.cboLastReportedCallsigns")["value"], "", "Callsign shown as received")
                 check_equal(app.get("main.listLastReportedCallsigns")["items"], [], "Stations heard")
                 listener.settimeout(1)
