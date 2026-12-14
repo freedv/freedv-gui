@@ -49,6 +49,9 @@ namespace ConfigChange
         // The running audio keeps a copy of it, which is updated as soon as
         // nothing's starting, stopping or restarting it (no restart needed).
         UPDATES_RUNNING_AUDIO = UINT32_C(1) << 5,
+        // The Time-Out Timer of a transmission in progress is changed to
+        // match straight away (no restart needed).
+        UPDATES_RUNNING_TOT = UINT32_C(1) << 6,
     };
 }
 
