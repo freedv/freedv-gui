@@ -1845,10 +1845,18 @@ static bool HoverOverCell_(
         return false;
     }
 
+    // To the window the real pointer's motion goes to: with wxWidgets'
+    // generic list (as on Windows) that's the child window drawing the rows,
+    // which doesn't pass it on to the list.
+#if defined(wxHAS_GENERIC_DATAVIEWCTRL)
+    wxWindow* rows = dataView->GetMainWindow();
+#else
+    wxWindow* rows = dataView;
+#endif // defined(wxHAS_GENERIC_DATAVIEWCTRL)
     wxMouseEvent motion(wxEVT_MOTION);
-    motion.SetEventObject(dataView);
-    motion.SetPosition(position);
-    dataView->ProcessWindowEvent(motion);
+    motion.SetEventObject(rows);
+    motion.SetPosition(rows->ScreenToClient(dataView->ClientToScreen(position)));
+    rows->ProcessWindowEvent(motion);
     return true;
 }
 
