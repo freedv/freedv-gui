@@ -3,8 +3,7 @@ include(FetchContent)
 FetchContent_Declare(
     freedv_backend
     GIT_REPOSITORY https://github.com/freedv/freedv-backend
-    # TESTING: freedv-backend PR (ms-rade-speech-api); back to main once it merges.
-    GIT_TAG ms-rade-speech-api
+    GIT_TAG main
 )
 
 FetchContent_MakeAvailable(freedv_backend)
