@@ -23,6 +23,7 @@
 #include "WASAPIAudioDevice.h"
 #include "WASAPIRealtimeWait.h"
 
+#include <cassert>
 #include <sstream>
 #include <chrono>
 #include <thread>

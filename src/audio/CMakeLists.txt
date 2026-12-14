@@ -71,6 +71,12 @@ if(UNITTEST AND WIN32 AND NATIVE_AUDIO_AVAILABLE)
     DefineFreeDVUnitTest(audio WASAPIRealtimeWaitTest winmm)
 endif()
 
+# ComPtr (Win32COMPointer.h, used by the WASAPI code) doesn't depend on
+# Windows itself, so its test runs everywhere.
+if(UNITTEST)
+    DefineFreeDVUnitTest(audio ComPtrTest)
+endif()
+
 # The factory itself is built on every platform; only the engine it makes
 # differs.
 if(UNITTEST)
