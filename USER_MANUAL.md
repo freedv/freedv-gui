@@ -1125,6 +1125,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Windows audio thread timing improvements. (PR #1488)
     * Log when the sound server puts a PulseAudio stream on another device. (PR #1591)
     * Log from the audio threads without blocking them. (freedv-backend PR #60)
+    * Various packaging improvements. (PR #1693)
 
 ## V2.4.0 August 2026
 
