@@ -34,23 +34,12 @@
 #include <future>
 #include <atomic>
 
-extern "C" 
-{
-    #include "fargan_config.h"
-}
-
 #include "pipeline/modem_stats.h"
 
 // RADE required include files
 #include "rade_api.h"
+#include "rade_speech.h"
 #include "pipeline/rade_text.h"
-
-// TBD - need to wrap in "extern C" to avoid linker errors
-extern "C"
-{
-    #include "fargan.h"
-    #include "lpcnet.h"
-}
 
 #include "util/IRealtimeHelper.h"
 #include "freedv_sanitizers.h"
@@ -143,8 +132,8 @@ private:
     // dialog's queued actions) while start()/stop() run on the
     // Start/Stop worker threads.
     std::atomic<struct rade*> rade_;
-    FARGANState fargan_;
-    LPCNetEncState *lpcnetEncState_; 
+    rade_speech_dec* speechDec_;
+    rade_speech_enc* speechEnc_;
     RADETransmitStep *radeTxStep_;
     std::atomic<int> sync_;
     std::atomic<int> radeSnr_;
