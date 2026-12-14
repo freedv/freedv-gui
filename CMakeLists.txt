@@ -616,6 +616,8 @@ if(NOT USE_STATIC_SNDFILE)
     endif(LIBSNDFILE AND LIBSNDFILE_INCLUDE_DIR)
 
     if(LIBSNDFILE_USABLE)
+        include_directories(${LIBSNDFILE_INCLUDE_DIR})
+
         # Some Linux distros don't include MP3 support for libsamplefile. 
         # Check for this, and if we don't have the needed config, disable 
         # MP3 support in the app.
