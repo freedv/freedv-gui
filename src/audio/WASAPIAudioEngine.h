@@ -30,7 +30,7 @@
 #include <initguid.h>
 #include <mmdeviceapi.h>
 #include "../util/Win32COMObject.h"
-#include "../util/Win32COMPointer.h"
+#include "Win32COMPointer.h"
 #include "IAudioEngine.h"
 
 class WASAPIAudioEngine : public Win32COMObject, public IAudioEngine

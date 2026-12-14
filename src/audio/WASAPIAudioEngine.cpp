@@ -20,6 +20,7 @@
 //
 //=========================================================================
 
+#include <cassert>
 #include <sstream>
 #include <future>
 #include <windows.h>
