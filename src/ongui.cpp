@@ -212,9 +212,6 @@ void MainFrame::OnToolsOptions(wxCommandEvent& event)
 
     if (optionsDlg->ShowModal() == wxOK)
     {
-        // TOT on/off or length may have changed while transmitting.
-        applyTotSettingsMidTx_();
-
         // Enable/disable FreeDV Reporter quick options
         m_reporterHidden->Enable(
             wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled &&
@@ -1352,7 +1349,7 @@ void MainFrame::OnTOTTimer(wxTimerEvent&)
 //-------------------------------------------------------------------------
 // applyTotSettingsMidTx_()
 // The TOT reads its settings when TX starts. Apply changes made in the
-// Settings dialog during TX to the TOT already running.
+// Settings dialog during TX (OK or Apply) to the TOT already running.
 //-------------------------------------------------------------------------
 void MainFrame::applyTotSettingsMidTx_()
 {

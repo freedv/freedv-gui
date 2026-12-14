@@ -3353,6 +3353,12 @@ void MainFrame::onSettingsChanged_(uint32_t effects)
         effects &= ~ConfigChange::UPDATES_RUNNING_AUDIO;
     }
 
+    if (effects & ConfigChange::UPDATES_RUNNING_TOT)
+    {
+        applyTotSettingsMidTx_();
+        effects &= ~ConfigChange::UPDATES_RUNNING_TOT;
+    }
+
     if (effects == ConfigChange::NONE ||
         (!m_RxRunning.load(std::memory_order_acquire) && !onOffInProgress_))
     {
