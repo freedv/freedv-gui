@@ -1,11 +1,17 @@
 add_library(fdv_gui_controls STATIC
     plot.cpp
     plot_scalar.cpp
-    plot_scatter.cpp
     plot_spectrum.cpp
     plot_waterfall.cpp
-    ReportMessageRenderer.cpp
-    MsgListPopup.cpp)
+    MsgListPopup.cpp
+    LevelMeterLed.cpp)
+
+# ReportMessageRenderer is only used for the Reporter's message column on
+# Windows (see USER_MESSAGE_COL in freedv_reporter.cpp), so it isn't built
+# anywhere else.
+if(WIN32)
+    target_sources(fdv_gui_controls PRIVATE ReportMessageRenderer.cpp)
+endif(WIN32)
 
 if(APPLE)
     target_sources(fdv_gui_controls PRIVATE plot_osx.mm plot_waterfall_osx.mm)
@@ -15,9 +21,8 @@ if(APPLE)
 endif(APPLE)
 
 target_include_directories(fdv_gui_controls PRIVATE ${CODEC2_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${CMAKE_CURRENT_BINARY_DIR}/../..)
-add_dependencies(fdv_gui_controls codec2)
 target_compile_options(fdv_gui_controls PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
-target_link_libraries(fdv_gui_controls PUBLIC fdv_util)
+target_link_libraries(fdv_gui_controls PUBLIC fdv_util fdv_audio_pipeline)
 
 if(BOOTSTRAP_WXWIDGETS)
     add_dependencies(fdv_gui_controls wx::core wx::base wx::aui wx::html wx::net wx::adv wx::propgrid)
@@ -46,7 +51,8 @@ if(LINUX)
 endif(LINUX)
 
 if(UNITTEST)
-    # Header-only logic, so the test needs none of the plot classes.
-    DefineFreeDVUnitTest(gui_controls PlotSamplesTest fdv_util)
+    # Header-only logic, so the tests need none of the plot classes.
+    DefineFreeDVUnitTest(gui_controls WaterfallRowTest)
     DefineFreeDVUnitTest(gui_controls WaterfallScaleTest)
+    DefineFreeDVUnitTest(gui_controls PlotSamplesTest fdv_util)
 endif(UNITTEST)

@@ -16,8 +16,6 @@
 std::atomic<int> g_nSoundCards{1};
 std::atomic<float> g_RxFreqOffsetHz(0.0f);
 std::atomic<float> g_TxFreqOffsetHz(0.0f);
-std::atomic<GenericFIFO<short>*> g_txDataInFifo(nullptr);
-std::atomic<GenericFIFO<short>*> g_rxDataOutFifo{nullptr};
 wxString testName;
 
 // wxIMPLEMENT_APP() in main.cpp defines this; no test reaches it.

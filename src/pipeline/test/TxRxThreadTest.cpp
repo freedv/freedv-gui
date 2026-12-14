@@ -29,10 +29,6 @@
 
 #include <sndfile.h>
 
-#include "codec2.h"
-#include "freedv_api.h"
-#include "codec2_alloc.h"
-
 #include "../TxRxThread.h"
 #include "pipeline/LinkStep.h"
 #include "pipeline/ResampleStep.h"
@@ -44,8 +40,7 @@
 // Globals normally defined by main.cpp. TxRxThread.cpp and the pipeline
 // steps it pulls in read these; the test cases set them per case.
 // UtilStubs.h already provides g_nSoundCards, g_RxFreqOffsetHz,
-// g_TxFreqOffsetHz, g_txDataInFifo, g_rxDataOutFifo and the MainApp/
-// MainFrame stubs.
+// g_TxFreqOffsetHz and the MainApp/MainFrame stubs.
 // ---------------------------------------------------------------------------
 wxMutex g_mutexProtectingCallbackData;
 
@@ -62,7 +57,6 @@ paCallBackData* g_rxUserdata = nullptr;
 std::atomic<bool>   g_half_duplex(true);
 std::atomic<bool>   g_tx(false);
 std::atomic<bool>   endingTx(false);
-std::atomic<bool>   g_queueResync(false);
 std::atomic<bool>   g_voice_keyer_tx(false);
 std::atomic<bool>   g_agcEnabled(false);
 std::atomic<bool>   g_noiseReductionEnabled(false);
@@ -89,12 +83,11 @@ std::atomic<int>    g_outfifo1_empty(0);
 std::atomic<int64_t> g_rxMutedUntilNs(0);
 std::atomic<float>  g_txLevelScale(1.0f);
 std::atomic<float>  g_monitorTxAudioVol(0.0f);
+std::atomic<float>  g_agcAppliedGainDb(0.0f);
 std::atomic<float>  g_monitorVoiceKeyerAudioVol(0.0f);
 std::atomic<float>  g_tone_phase(0.0f);
 
-int g_mode = 0;
 int g_txLevel = 0;
-std::atomic<int> g_dump_timing(0);
 std::atomic<int> g_dump_fifo_state(0);
 std::atomic<int> g_resyncs(0);
 
@@ -103,7 +96,9 @@ std::atomic<float> g_SquelchLevel(0.0f);
 float g_sig_pwr_av = 0.0f;
 
 GenericFIFO<float> g_avmag(2000);
-GenericFIFO<short> g_plotSpeechInFifo(8000);
+GenericFIFO<short> g_plotSpeechInFifoBeforeEQ(8000);
+GenericFIFO<short> g_plotSpeechInFifoAfterAGC(8000);
+GenericFIFO<short> g_levelMeterTxVkFifo(8000);
 GenericFIFO<short> g_plotDemodInFifo(8000);
 GenericFIFO<short> g_plotSpeechOutFifo(8000);
 
@@ -142,7 +137,6 @@ void resetGlobals()
     g_half_duplex = true;
     g_tx = false;
     endingTx = false;
-    g_queueResync = false;
     g_voice_keyer_tx = false;
     g_agcEnabled = false;
     g_noiseReductionEnabled = false;
@@ -402,57 +396,29 @@ double rms(std::vector<short> const& samples)
     return std::sqrt(sum / samples.size());
 }
 
+// The AGC step's limiter looks 4ms ahead, so it holds back this many
+// samples until more audio arrives (or the pipeline is reset at the end of
+// an over).
+constexpr int AGC_LOOKAHEAD_SAMPLES = TEST_SAMPLE_RATE * 4 / 1000 - 1;
+
 // Returns the frequency of a tone from how often it crosses zero.
 double toneFrequency(std::vector<short> const& samples, int sampleRate)
 {
+    // Samples within a few counts of zero are ignored: the leveler/limiter's
+    // look-ahead delay starts the output with a few ms of near-silence, and
+    // resampling rings briefly (by a few tens of counts) where the tone
+    // then starts.
+    constexpr int NEAR_ZERO = 64;
     int crossings = 0;
-    for (size_t i = 1; i < samples.size(); i++)
+    int lastSign = 0;
+    for (auto sample : samples)
     {
-        if ((samples[i - 1] < 0) != (samples[i] < 0)) crossings++;
+        if (std::abs(sample) < NEAR_ZERO) continue;
+        int sign = sample < 0 ? -1 : 1;
+        if (lastSign != 0 && sign != lastSign) crossings++;
+        lastSign = sign;
     }
     return samples.empty() ? 0.0 : crossings / 2.0 * sampleRate / samples.size();
-}
-
-// Returns the power in each of 256 evenly spaced frequency bands (up to
-// half the sample rate), averaged over the signal in blocks of 512 samples.
-std::vector<double> powerSpectrum(std::vector<short> const& samples)
-{
-    const size_t blockSize = 512;
-    std::vector<double> power(blockSize / 2, 0.0);
-
-    for (size_t start = 0; start + blockSize <= samples.size(); start += blockSize)
-    {
-        for (size_t bin = 1; bin < blockSize / 2; bin++)
-        {
-            double re = 0.0;
-            double im = 0.0;
-            for (size_t i = 0; i < blockSize; i++)
-            {
-                double angle = 2.0 * M_PI * bin * i / blockSize;
-                re += samples[start + i] * std::cos(angle);
-                im -= samples[start + i] * std::sin(angle);
-            }
-            power[bin] += re * re + im * im;
-        }
-    }
-
-    return power;
-}
-
-// Returns the frequency around which a signal's energy is centered.
-double centerFrequency(std::vector<short> const& samples, int sampleRate)
-{
-    auto power = powerSpectrum(samples);
-    double weighted = 0.0;
-    double total = 0.0;
-
-    for (size_t bin = 0; bin < power.size(); bin++)
-    {
-        weighted += power[bin] * bin * sampleRate / (2.0 * power.size());
-        total += power[bin];
-    }
-
-    return total > 0.0 ? weighted / total : 0.0;
 }
 
 std::vector<short> noise(int numSamples, int amplitude)
@@ -551,37 +517,6 @@ bool anyNonZero(std::vector<short> const& samples)
         if (sample != 0) return true;
     }
     return false;
-}
-
-// Modulates a tone with a fresh 1600 instance, i.e. what the TX pipeline
-// would put into outfifo1 for a 1600-mode transmission.
-std::vector<short> modulateTone(int numFrames, double freqHz = 1000.0)
-{
-    struct freedv* dv = freedv_open(FREEDV_MODE_1600);
-    int nSpeech = freedv_get_n_speech_samples(dv);
-    int nModem = freedv_get_n_nom_modem_samples(dv);
-
-    std::vector<short> speech(nSpeech);
-    std::vector<COMP> fdm(nModem);
-    std::vector<short> modemSamples;
-
-    for (int frame = 0; frame < numFrames; frame++)
-    {
-        for (int i = 0; i < nSpeech; i++)
-        {
-            int sample = frame * nSpeech + i;
-            speech[i] = (short)(3000.0 * std::sin(2.0 * M_PI * freqHz * sample / TEST_SAMPLE_RATE));
-        }
-
-        freedv_comptx(dv, fdm.data(), speech.data());
-        for (int i = 0; i < nModem; i++)
-        {
-            modemSamples.push_back((short)fdm[i].real);
-        }
-    }
-
-    freedv_close(dv);
-    return modemSamples;
 }
 
 // A sound file on disk that's removed once the test case is done
@@ -876,7 +811,7 @@ public:
         result &= check("infifo2 drained", g_rxUserdata->infifo2->numUsed(), 0);
         if (modemOut.size() < 320)
         {
-            std::cout << "[outfifo1 got " << modemOut.size() << " samples, expected at least one 320-sample modem frame] ";
+            std::cout << "[outfifo1 got " << modemOut.size() << " samples, expected at least 320] ";
             result = false;
         }
         result &= !anyNonZero(modemOut) ? (std::cout << "[outfifo1 output was all zeros]" << std::endl, false) : true;
@@ -966,33 +901,87 @@ public:
         return result;
     }
 
+    // Transmits the given number of seconds of speech-like audio and returns
+    // what was sent to the radio.
+    static std::vector<short> transmittedSignal(int seconds)
+    {
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(true, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr, makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+
+        // A tone with noise on top, so that it varies from frame to frame as speech does.
+        auto mic = sine(TEST_SAMPLE_RATE, 1000.0, 3000.0);
+        auto hiss = noise(TEST_SAMPLE_RATE, 2000);
+        for (size_t i = 0; i < mic.size(); i++)
+        {
+            mic[i] += hiss[i];
+        }
+
+        // Transmitting needs a sound card of its own.
+        int numSoundCards = g_nSoundCards;
+        g_nSoundCards = 2;
+        bool wasTransmitting = g_tx.exchange(true);
+        FakeRealtimeHelper helper;
+        std::vector<short> signal;
+        for (int second = 0; second < seconds; second++)
+        {
+            g_rxUserdata->infifo2->write(mic.data(), mic.size());
+            thread.txProcessing_(&helper);
+
+            auto sent = drain(g_rxUserdata->outfifo1);
+            signal.insert(signal.end(), sent.begin(), sent.end());
+        }
+        g_tx = wasTransmitting;
+        g_nSoundCards = numSoundCards;
+        return signal;
+    }
+
+    // Has a receive thread demodulate four seconds of signal, enough for it
+    // to find the signal and start decoding speech, and returns what reached
+    // each of the two places the speech can be sent to.
+    static void receiveSignal(std::vector<short>& toOutfifo1, std::vector<short>& toOutfifo2)
+    {
+        auto signal = transmittedSignal(4);
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(false, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr, makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+
+        // initializePipeline_ clears the RX FIFOs, so seed after it. The
+        // FIFOs only have room for two seconds, so hand it over a second
+        // at a time.
+        FakeRealtimeHelper helper;
+        for (size_t offset = 0; offset < signal.size(); offset += TEST_SAMPLE_RATE)
+        {
+            g_rxUserdata->infifo1->write(&signal[offset], std::min((size_t)TEST_SAMPLE_RATE, signal.size() - offset));
+            thread.rxProcessing_(&helper);
+
+            auto out1 = drain(g_rxUserdata->outfifo1);
+            auto out2 = drain(g_rxUserdata->outfifo2);
+            toOutfifo1.insert(toOutfifo1.end(), out1.begin(), out1.end());
+            toOutfifo2.insert(toOutfifo2.end(), out2.begin(), out2.end());
+        }
+    }
+
     static bool rxProcessingDemodulatesToOutfifo1ForSingleSoundCard()
     {
         resetGlobals();
         g_nSoundCards = 1;
         FifoGuard fifos;
 
-        auto modemSamples = modulateTone(25); // 1s of 1600-mode signal
-
-        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
-        TxRxThread thread(false, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr, makeHooks(micInDone, recRadioDone, playRadioDone));
-        thread.initializePipeline_();
-        // initializePipeline_ clears the RX FIFOs, so seed after it.
-        g_rxUserdata->infifo1->write(modemSamples.data(), modemSamples.size());
-
-        FakeRealtimeHelper helper;
-        thread.rxProcessing_(&helper);
-
-        auto speechOut = drain(g_rxUserdata->outfifo1);
+        std::vector<short> toOutfifo1;
+        std::vector<short> toOutfifo2;
+        receiveSignal(toOutfifo1, toOutfifo2);
 
         bool result = true;
-        if (speechOut.empty())
+        result &= check("decoder in sync", g_State.load(), 1);
+        if (toOutfifo1.empty())
         {
-            std::cout << "[outfifo1 empty after demodulating 1s of 1600 signal] ";
+            std::cout << "[outfifo1 empty after demodulating 4s of signal] ";
             result = false;
         }
-        result &= !anyNonZero(speechOut) ? (std::cout << "[outfifo1 output was all zeros]" << std::endl, false) : true;
-        result &= check("outfifo2 unused (single sound card)", g_rxUserdata->outfifo2->numUsed(), 0);
+        result &= !anyNonZero(toOutfifo1) ? (std::cout << "[outfifo1 output was all zeros]" << std::endl, false) : true;
+        result &= check("outfifo2 unused (single sound card)", (int)toOutfifo2.size(), 0);
         return result;
     }
 
@@ -1001,21 +990,14 @@ public:
         resetGlobals(); // g_nSoundCards = 2
         FifoGuard fifos;
 
-        auto modemSamples = modulateTone(25);
-
-        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
-        TxRxThread thread(false, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr, makeHooks(micInDone, recRadioDone, playRadioDone));
-        thread.initializePipeline_();
-        // initializePipeline_ clears the RX FIFOs, so seed after it.
-        g_rxUserdata->infifo1->write(modemSamples.data(), modemSamples.size());
-
-        FakeRealtimeHelper helper;
-        thread.rxProcessing_(&helper);
+        std::vector<short> toOutfifo1;
+        std::vector<short> toOutfifo2;
+        receiveSignal(toOutfifo1, toOutfifo2);
 
         bool result = true;
-        result &= check("outfifo1 unused (dual sound cards)", g_rxUserdata->outfifo1->numUsed(), 0);
-        result &= g_rxUserdata->outfifo2->numUsed() > 0 ? true
-            : (std::cout << "[outfifo2 empty after demodulating 1s of 1600 signal]" << std::endl, false);
+        result &= check("decoder in sync", g_State.load(), 1);
+        result &= check("outfifo1 unused (dual sound cards)", (int)toOutfifo1.size(), 0);
+        result &= !anyNonZero(toOutfifo2) ? (std::cout << "[nothing but silence in outfifo2 after demodulating 4s of signal]" << std::endl, false) : true;
         return result;
     }
 
@@ -1521,23 +1503,93 @@ public:
         return result;
     }
 
-    static bool queuedResyncIsCarriedOutOnce()
+    // Fills what's left of a FIFO with a value that the pipeline wouldn't
+    // produce, and returns how much that was.
+    static int fillWithMarker(GenericFIFO<short>* fifo, short marker)
     {
+        std::vector<short> samples(fifo->numFree(), marker);
+        if (!samples.empty())
+        {
+            fifo->write(samples.data(), (int)samples.size());
+        }
+        return (int)samples.size();
+    }
+
+    static bool onlyContains(std::vector<short> const& samples, short marker)
+    {
+        for (auto sample : samples)
+        {
+            if (sample != marker) return false;
+        }
+        return true;
+    }
+
+    static bool txProcessingDropsOutputWhenRadioFifoIsFull()
+    {
+        constexpr short MARKER = 12345;
+
         resetGlobals();
-        g_queueResync = true;
+        g_tx = true;
         FifoGuard fifos;
+        seedSine(g_rxUserdata->infifo2, TEST_SAMPLE_RATE); // 1s of speech
+        int queued = fillWithMarker(g_rxUserdata->outfifo1, MARKER);
 
         std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
-        TxRxThread thread(false, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr, makeHooks(micInDone, recRadioDone, playRadioDone));
+        TxRxThread thread(true, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr, makeHooks(micInDone, recRadioDone, playRadioDone));
         thread.initializePipeline_();
 
         FakeRealtimeHelper helper;
-        thread.rxProcessing_(&helper);
-        thread.rxProcessing_(&helper);
+        thread.txProcessing_(&helper);
+
+        // There's nowhere for anything new to go, so it's dropped rather than
+        // waited for (this is the audio path) or written over what's queued.
+        auto radioOut = drain(g_rxUserdata->outfifo1);
 
         bool result = true;
-        result &= check("resync still queued", (int)g_queueResync.load(), 0);
-        result &= check("resyncs carried out", g_resyncs.load(), 1);
+        result &= check("samples still queued for the radio", (int)radioOut.size(), queued);
+        result &= onlyContains(radioOut, MARKER) ? true : (std::cout << "[what was queued for the radio was overwritten] ", false);
+        return result;
+    }
+
+    // One modem frame of room left, rather than none: the thread makes that
+    // much and stops, instead of going on to make signal it has nowhere to
+    // put or writing over what the radio's sound card hasn't taken yet.
+    static bool txProcessingStopsWhenTheRadioFifoRunsOutOfRoom()
+    {
+        constexpr short MARKER = 12345;
+
+        resetGlobals();
+        g_tx = true;
+        FifoGuard fifos;
+        seedSine(g_rxUserdata->infifo2, TEST_SAMPLE_RATE); // 1s of speech
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(true, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr, makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+
+        // (Only now: the frame size depends on the transmit step this
+        // thread's pipeline has just made.)
+        const int oneFrame = (freedvInterface.getTxNNomModemSamples() * TEST_SAMPLE_RATE)
+                             / freedvInterface.getTxModemSampleRate();
+        std::vector<short> waiting(g_rxUserdata->outfifo1->capacity() - oneFrame, MARKER);
+        g_rxUserdata->outfifo1->write(waiting.data(), (int)waiting.size());
+
+        FakeRealtimeHelper helper;
+        thread.txProcessing_(&helper);
+
+        auto radioOut = drain(g_rxUserdata->outfifo1);
+
+        bool result = true;
+        // What was queued stays at the front of what the radio plays, and
+        // only the room that was left is filled.
+        result &= onlyContains(std::vector<short>(radioOut.begin(), radioOut.begin() + (int)waiting.size()), MARKER)
+                      ? true : (std::cout << "[the signal was written over what was queued for the radio] ", false);
+        result &= checkBetween("samples made for the radio", (int)radioOut.size() - (int)waiting.size(), 1, oneFrame);
+
+        // Room for one frame and no more, so the thread stops taking
+        // microphone audio well short of the second that was waiting.
+        result &= g_rxUserdata->infifo2->numUsed() > 0
+                      ? true : (std::cout << "[the whole second of speech was taken with only one frame of room] ", false);
         return result;
     }
 
@@ -1635,6 +1687,97 @@ public:
         g_testToneAmplitude = 8000.0f;
 
         return check("loudest speaker sample", peak(speakerOutputForSilentRadio()), 0);
+    }
+
+    // Runs a second of tone from the radio through a receive thread in
+    // analog mode (where what's received is what's played) and returns the
+    // loudest of what reaches the speaker.
+    static int peakOfSpeakerOutputForToneFromRadio()
+    {
+        FifoGuard fifos;
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(false, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr, makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+        seedSine(g_rxUserdata->infifo1, TEST_SAMPLE_RATE);
+
+        FakeRealtimeHelper helper;
+        thread.rxProcessing_(&helper);
+
+        return peak(drain(g_rxUserdata->outfifo2));
+    }
+
+    static int64_t nanosecondsFromNow(int seconds)
+    {
+        auto when = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
+        return std::chrono::duration_cast<std::chrono::nanoseconds>(when.time_since_epoch()).count();
+    }
+
+    static bool speakerPlaysWhatIsReceived()
+    {
+        resetGlobals();
+        g_analog = 1;
+        return checkBetween("loudest speaker sample", peakOfSpeakerOutputForToneFromRadio(), 1000, 32767);
+    }
+
+    // With one radio that can't hear while it's sending, there's nothing
+    // worth playing during a transmission.
+    static bool speakerIsMutedWhileTransmittingHalfDuplex()
+    {
+        resetGlobals();
+        g_analog = 1;
+        g_tx = true;
+        return check("loudest speaker sample", peakOfSpeakerOutputForToneFromRadio(), 0);
+    }
+
+    // In full duplex there is: the other station, on the receiver.
+    static bool speakerKeepsPlayingWhileTransmittingFullDuplex()
+    {
+        resetGlobals();
+        g_analog = 1;
+        g_half_duplex = false;
+        g_tx = true;
+        return checkBetween("loudest speaker sample", peakOfSpeakerOutputForToneFromRadio(), 1000, 32767);
+    }
+
+    // After a transmission the speaker stays off until the radio's had time
+    // to go back to receiving, so that the changeover isn't heard.
+    static bool speakerStaysMutedUntilRadioIsBackOnReceive()
+    {
+        resetGlobals();
+        g_analog = 1;
+
+        bool result = true;
+        g_rxMutedUntilNs = nanosecondsFromNow(60);
+        result &= check("loudest speaker sample while the radio changes over", peakOfSpeakerOutputForToneFromRadio(), 0);
+
+        g_rxMutedUntilNs = nanosecondsFromNow(-1);
+        result &= checkBetween("loudest speaker sample once it has", peakOfSpeakerOutputForToneFromRadio(), 1000, 32767);
+        return result;
+    }
+
+    // That wait is for one radio changing over. In full duplex nothing does.
+    static bool speakerDoesNotWaitForRadioInFullDuplex()
+    {
+        resetGlobals();
+        g_analog = 1;
+        g_half_duplex = false;
+        g_rxMutedUntilNs = nanosecondsFromNow(60);
+        return checkBetween("loudest speaker sample", peakOfSpeakerOutputForToneFromRadio(), 1000, 32767);
+    }
+
+    // While the voice keyer is sending, what's received isn't played even in
+    // full duplex, unless the voice keyer is being monitored (in which case
+    // it's the voice keyer's audio that's heard: see
+    // monitoredVoiceKeyerAudioFollowsItsOwnVolumeSetting).
+    static bool speakerIsMutedWhileVoiceKeyerTransmits()
+    {
+        resetGlobals();
+        g_analog = 1;
+        g_half_duplex = false;
+        g_tx = true;
+        g_voice_keyer_tx = true;
+        return check("loudest speaker sample", peakOfSpeakerOutputForToneFromRadio(), 0);
     }
 
     // Recordings are fed through buffers sized for audio arriving as it's
@@ -1757,7 +1900,7 @@ public:
         g_analog = 1;
         FifoGuard fifos;
 
-        RecordingFile recording(TEST_SAMPLE_RATE);
+        RecordingFile recording(RECORD_FILE_SAMPLE_RATE);
         if (recording.get() == nullptr)
         {
             std::cout << "[could not create file to record to] ";
@@ -1766,12 +1909,13 @@ public:
         g_sfRecDecoderFile = recording.get();
         g_recFileFromDecoder = true;
 
-        receiveSecondOfTone(recording, TEST_SAMPLE_RATE);
+        receiveSecondOfTone(recording, RECORD_FILE_SAMPLE_RATE);
 
         g_recFileFromDecoder = false;
         g_sfRecDecoderFile = nullptr;
 
-        return isRecordingOfTone(recording.finish(), TEST_SAMPLE_RATE, 7900, 8000);
+        // Converting to the file's sample rate can overshoot slightly.
+        return isRecordingOfTone(recording.finish(), RECORD_FILE_SAMPLE_RATE, 7900, 8100);
     }
 
     static bool nothingIsRecordedUnlessAskedFor()
@@ -1841,7 +1985,10 @@ public:
 
     static bool automaticGainControlRaisesQuietMicrophone()
     {
-        auto quietSpeech = sine(TEST_SAMPLE_RATE, 440.0, 300.0);
+        // About -30 LUFS: quiet, but above the leveler's pause threshold
+        // (anything at or below that is treated as a pause and the gain is
+        // held), and below its target.
+        auto quietSpeech = sine(TEST_SAMPLE_RATE, 440.0, 1500.0);
 
         resetGlobals();
         g_tx = true;
@@ -1855,7 +2002,7 @@ public:
         double with = rms(lastSecondSentToRadio(quietSpeech));
 
         bool result = true;
-        result &= checkBetween("level sent without gain control", (int)without, 400, 450); // 300 peak, doubled
+        result &= checkBetween("level sent without gain control", (int)without, 2000, 2250); // 1500 peak, doubled
         if (with < without * 1.15)
         {
             std::cout << "[level sent with gain control was " << with << ", expected well above " << without << "] ";
@@ -1890,40 +2037,6 @@ public:
             std::cout << "[level sent with noise reduction was " << with << ", expected at most half of " << without << "] ";
             result = false;
         }
-        return result;
-    }
-
-    static bool transmitFrequencyOffsetShiftsWhatIsSent()
-    {
-        const float OFFSET_HZ = 300.0f;
-
-        // Returns where the energy of a second of 1600 signal is centered.
-        auto centerOfTransmission = []() {
-            FifoGuard fifos;
-            seedSine(g_rxUserdata->infifo2, TEST_SAMPLE_RATE);
-
-            std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
-            TxRxThread thread(true, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr, makeHooks(micInDone, recRadioDone, playRadioDone));
-            thread.initializePipeline_();
-            seedSine(g_rxUserdata->infifo2, TEST_SAMPLE_RATE);
-
-            FakeRealtimeHelper helper;
-            thread.txProcessing_(&helper);
-            return centerFrequency(drain(g_rxUserdata->outfifo1), TEST_SAMPLE_RATE);
-        };
-
-        resetGlobals();
-        g_tx = true;
-        double centered = centerOfTransmission();
-
-        resetGlobals();
-        g_tx = true;
-        g_TxFreqOffsetHz = OFFSET_HZ;
-        double shifted = centerOfTransmission();
-
-        bool result = true;
-        result &= checkBetween("center of signal without offset (Hz)", (int)centered, 1300, 1700);
-        result &= checkBetween("shift caused by offset (Hz)", (int)std::lround(shifted - centered), 270, 330);
         return result;
     }
 
@@ -1966,33 +2079,7 @@ public:
         return result;
     }
 
-    static bool endingTransmitInLegacyModeSendsNothingMore()
-    {
-        resetGlobals();
-        g_tx = true;
-        FifoGuard fifos;
-
-        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
-        TxRxThread thread(true, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr, makeHooks(micInDone, recRadioDone, playRadioDone));
-        thread.initializePipeline_();
-
-        FakeRealtimeHelper helper;
-        seedSine(g_rxUserdata->infifo2, TEST_SAMPLE_RATE);
-        thread.txProcessing_(&helper);
-        drain(g_rxUserdata->outfifo1);
-
-        // The microphone has nothing left and transmit is being ended.
-        endingTx = true;
-        thread.txProcessing_(&helper);
-
-        bool result = true;
-        result &= check("samples sent while ending", g_rxUserdata->outfifo1->numUsed(), 0);
-        result &= check("end of over reported as queued", (int)g_eoo_enqueued.load(), 0);
-        return result;
-    }
-
-    // Requires freedvInterface to have been started in RADE mode.
-    static bool radeEndOfOverIsSentOnceWhenTransmitEnds()
+    static bool endOfOverIsSentOnceWhenTransmitEnds()
     {
         resetGlobals();
         g_tx = true;
@@ -2070,9 +2157,6 @@ public:
         DigitalTransmit result;
         long written = 0;
 
-        // As on the application's TX thread, Codec2 modes take what memory
-        // they need while encoding from a pool set aside in advance.
-        codec2_initialize_realtime(CODEC2_REAL_TIME_MEMORY_SIZE);
         for (int turn = 0; turn < turns; turn++)
         {
             int numSamples = micBlocks(turn) * BLOCK;
@@ -2094,7 +2178,6 @@ public:
             else if (result.firstFullTurn >= 0 && turn < speechEndsTurn && available < BLOCK) result.shortTurnsWhileSpeaking++;
             if (turn >= turns - endTurns && available > 0) result.turnsGivenAnythingAtTheEnd++;
         }
-        codec2_disable_realtime();
 
         result.coveredInputSamples = thread.totalCoveredInputSamples_;
         unsigned int nsamOneModemFrame = (freedvInterface.getTxNNomModemSamples() * TEST_SAMPLE_RATE) / freedvInterface.getTxModemSampleRate();
@@ -2207,6 +2290,26 @@ public:
         double lastSilenceAt = -1;  // seconds into the signal
     };
 
+    // Gives a file's thread time between the sound cards' turns, as it has
+    // when this is for real. A sleep can last far longer than asked for
+    // (several times over on some CI machines), so what one oversleeps by
+    // is taken off the turns that follow rather than added to them all.
+    class TimeBetweenTurns
+    {
+    public:
+        void wait()
+        {
+            owed_ += std::chrono::milliseconds(1);
+            if (owed_ <= std::chrono::steady_clock::duration::zero()) return;
+            auto before = std::chrono::steady_clock::now();
+            std::this_thread::sleep_for(owed_);
+            owed_ -= std::chrono::steady_clock::now() - before;
+        }
+
+    private:
+        std::chrono::steady_clock::duration owed_{};
+    };
+
     // Sends seconds of speech and receives it again, with both sound cards
     // at sampleRate. The samples are handed over in blocks of sizes chosen
     // by the two seeds (zero meaning 20 ms every time). With playedToMic,
@@ -2240,8 +2343,7 @@ public:
         // FreeDV is run once to send and again to receive.)
         std::vector<short> signal;
         freedvInterface.stop();
-        freedvInterface.addRxMode(FREEDV_MODE_RADE);
-        freedvInterface.start(FREEDV_MODE_RADE, 100, false, false);
+        freedvInterface.start(100, false);
         {
             std::unique_ptr<TestFile> file;
             if (playedToMic)
@@ -2265,6 +2367,7 @@ public:
             BlockSizes blocks(sampleRate, txSeed);
             std::vector<short> silence(sampleRate / 10, 0);
             size_t offset = 0;
+            TimeBetweenTurns timeBetweenTurns;
             auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(120);
             while (std::chrono::steady_clock::now() < deadline)
             {
@@ -2327,7 +2430,7 @@ public:
                 {
                     // ...and some time between turns as well, as the file
                     // thread has when this is for real.
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    timeBetweenTurns.wait();
                 }
             }
 
@@ -2362,8 +2465,7 @@ public:
 
         // Receive, after a moment of nothing for the receiver to settle on.
         freedvInterface.stop();
-        freedvInterface.addRxMode(FREEDV_MODE_RADE);
-        freedvInterface.start(FREEDV_MODE_RADE, 100, false, false);
+        freedvInterface.start(100, false);
         {
             std::unique_ptr<TestFile> file;
             if (fromFile)
@@ -2398,6 +2500,7 @@ public:
 
             bool inSync = false;
             size_t received = 0;
+            TimeBetweenTurns timeBetweenTurns;
             auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(120);
             while (std::chrono::steady_clock::now() < deadline)
             {
@@ -2430,7 +2533,7 @@ public:
 
                 if (fromFile)
                 {
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+                    timeBetweenTurns.wait();
                 }
             }
 
@@ -2841,7 +2944,8 @@ public:
         // nothing but the tone's own crossing of zero for its first
         // second's worth, no filled-in silence anywhere in it.
         int run = 0;
-        for (size_t i = firstTone; i < firstTone + (size_t)TEST_SAMPLE_RATE && i < sent.size(); i++)
+        // (Less the AGC's look-ahead, which still holds the end of it.)
+        for (size_t i = firstTone; i < firstTone + (size_t)(TEST_SAMPLE_RATE - AGC_LOOKAHEAD_SAMPLES) && i < sent.size(); i++)
         {
             run = (sent[i] == 0) ? run + 1 : 0;
             if (run == 2)
@@ -2903,6 +3007,9 @@ public:
         size_t first = 0, last = sent.size();
         while (first < sent.size() && sent[first] == 0) first++;
         while (last > first && sent[last - 1] == 0) last--;
+        // All of it: the AGC's look-ahead holds back the last few ms, but
+        // when the microphone goes dry the moment of silence that covers it
+        // (see transmitterCoversALateMicrophone) pushes those out too.
         long expected = (long)SPEAKING_TURNS * BLOCK;
         if ((long)(last - first) != expected)
         {
@@ -3058,12 +3165,301 @@ public:
         return result;
     }
 
+
+    // Asked to record and play files that were never opened: nothing is
+    // recorded, nothing is played, and the real-time pass carries on.
+    static bool playAndRecordFileRequestsWithoutFilesAreIgnored()
+    {
+        resetGlobals();
+        g_half_duplex = true;
+        g_tx = false;                      // so the gate is opened by the record flags
+        g_recVoiceKeyerFile = true;        // g_sfRecMicFile stays NULL
+        g_playFileToMicIn = true;          // g_sfPlayFile stays NULL
+        g_recFileFromModulator = true;     // g_sfRecFileFromModulator stays NULL
+        FifoGuard fifos;
+        seedSine(g_rxUserdata->infifo2, TEST_SAMPLE_RATE);
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(true, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr,
+                          makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+
+        FakeRealtimeHelper helper;
+        thread.txProcessing_(&helper);
+
+        bool result = true;
+        result &= check("play file reported finished", micInDone.load(), 0);
+        result &= check("microphone recording left open", (int)(g_sfRecMicFile.load() != nullptr), 0);
+        result &= check("modulator recording left open", (int)(g_sfRecFileFromModulator.load() != nullptr), 0);
+        result &= checkBetween("samples still sent to the radio",
+                               (int)drain(g_rxUserdata->outfifo1).size(), 1, TEST_SAMPLE_RATE);
+        return result;
+    }
+
+    static bool microphoneRecordingWithoutFileIsIgnored()
+    {
+        resetGlobals();
+        g_half_duplex = true;
+        g_tx = false;
+        g_recFileFromMic = true;           // g_sfRecMicFile stays NULL
+        FifoGuard fifos;
+        seedSine(g_rxUserdata->infifo2, TEST_SAMPLE_RATE);
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(true, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr,
+                          makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+
+        FakeRealtimeHelper helper;
+        thread.txProcessing_(&helper);
+
+        bool result = true;
+        result &= check("play file reported finished", micInDone.load(), 0);
+        result &= check("microphone recording left open", (int)(g_sfRecMicFile.load() != nullptr), 0);
+        result &= checkBetween("samples still sent to the radio",
+                               (int)drain(g_rxUserdata->outfifo1).size(), 1, TEST_SAMPLE_RATE);
+        return result;
+    }
+
+    static bool transmitIsSkippedWhenThereIsNoSecondSoundCard()
+    {
+        resetGlobals();
+        g_nSoundCards = 1;
+        g_tx = true;
+        FifoGuard fifos;
+        seedSine(g_rxUserdata->infifo2, TEST_SAMPLE_RATE);
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(true, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr,
+                          makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+
+        FakeRealtimeHelper helper;
+        thread.txProcessing_(&helper);
+
+        bool result = true;
+        result &= check("samples queued for the radio", g_rxUserdata->outfifo1->numUsed(), 0);
+        g_nSoundCards = 2;
+        return result;
+    }
+
+    static bool stoppedThreadDoesNoRealTimeWork()
+    {
+        resetGlobals();
+        FifoGuard fifos;
+        seedSine(g_rxUserdata->infifo1, TEST_SAMPLE_RATE);
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(false, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr,
+                          makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+        thread.stop();    // clears m_run; no thread was ever started to join
+
+        FakeRealtimeHelper helper;
+        thread.runOnce_(&helper);
+
+        bool result = true;
+        result &= check("real time work started", helper.startCalls.load(), 0);
+        result &= check("real time work stopped", helper.stopCalls.load(), 0);
+        result &= check("samples sent to the speaker", g_rxUserdata->outfifo2->numUsed(), 0);
+        return result;
+    }
+
+    static bool radioRecordAndPlayWithoutFilesAreIgnored()
+    {
+        resetGlobals();
+        g_recFileFromRadio = true;         // g_sfRecFile stays NULL
+        g_playFileFromRadio = true;        // g_sfPlayFileFromRadio stays NULL
+        g_recFileFromDecoder = true;       // g_sfRecDecoderFile stays NULL
+        FifoGuard fifos;
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(false, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr,
+                          makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+
+        // initializePipeline_ clears the RX FIFOs, so the demodulator is fed
+        // afterwards, one second at a time (the FIFOs hold two).
+        auto signal = transmittedSignal(4);
+        FakeRealtimeHelper helper;
+        for (size_t offset = 0; offset < signal.size(); offset += TEST_SAMPLE_RATE)
+        {
+            g_rxUserdata->infifo1->write(&signal[offset], std::min((size_t)TEST_SAMPLE_RATE, signal.size() - offset));
+            thread.rxProcessing_(&helper);
+        }
+
+        bool result = true;
+        result &= check("radio recording reported finished", recRadioDone.load(), 0);
+        result &= check("radio play file reported finished", playRadioDone.load(), 0);
+        result &= check("recording handles left open",
+                        (int)((g_sfRecFile.load() != nullptr) || (g_sfRecDecoderFile.load() != nullptr)), 0);
+        result &= check("speaker still fed", (int)(drain(g_rxUserdata->outfifo2).size() > 0), 1);
+        return result;
+    }
+
+    static bool voiceKeyerAudioIsNotMonitoredWhenMonitoringIsOff()
+    {
+        resetGlobals();
+        auto micLink = std::make_shared<LinkStep>(TEST_SAMPLE_RATE);
+        g_tx = true;                    // keeps the monitor chain live
+        g_monitorTxAudio = true;
+        g_voice_keyer_tx = true;
+        g_monitorVoiceKeyerAudio = false;
+        SoundCardFifos fifos(TEST_SAMPLE_RATE);
+        seedSine(g_rxUserdata->infifo2, TEST_SAMPLE_RATE);
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread txThread(true, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, micLink, nullptr,
+                            makeHooks(micInDone, recRadioDone, playRadioDone));
+        TxRxThread rxThread(false, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, micLink, nullptr,
+                            makeHooks(micInDone, recRadioDone, playRadioDone));
+        txThread.initializePipeline_();
+        rxThread.initializePipeline_();
+
+        FakeRealtimeHelper helper;
+        txThread.txProcessing_(&helper);
+        rxThread.rxProcessing_(&helper);
+
+        auto speakerOut = drain(g_rxUserdata->outfifo2);
+        bool result = true;
+        result &= check("voice keyer audio heard while unmonitored", peak(speakerOut), 0);
+        return result;
+    }
+
+    static bool radioAudioReachesTheMicrophoneChainWhenRecordingIt()
+    {
+        resetGlobals();
+        auto micLink = std::make_shared<LinkStep>(TEST_SAMPLE_RATE);
+        std::vector<short> signal;
+
+        // Recording the voice keyer's file keeps received audio in the mic chain.
+        g_recVoiceKeyerFile = true;
+        {
+            SoundCardFifos fifos(TEST_SAMPLE_RATE);
+            signal = transmittedSignal(4);
+            std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+            TxRxThread thread(false, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, micLink, nullptr,
+                              makeHooks(micInDone, recRadioDone, playRadioDone));
+            thread.initializePipeline_();
+            FakeRealtimeHelper helper;
+            for (size_t offset = 0; offset < signal.size(); offset += TEST_SAMPLE_RATE)
+            {
+                g_rxUserdata->infifo1->write(&signal[offset], std::min((size_t)TEST_SAMPLE_RATE, signal.size() - offset));
+                thread.rxProcessing_(&helper);
+            }
+            g_recVoiceKeyerFile = false;
+        }
+
+        // Voice keyer off, not transmitting, analog off, nothing recording:
+        // every group of the keep-it-out predicate is false, so the radio
+        // audio is demodulated and heard.
+        g_analog = 0;
+        g_voice_keyer_tx = false;
+        g_monitorVoiceKeyerAudio = false;
+        g_tx = false;
+        g_recVoiceKeyerFile = false;
+        SoundCardFifos fifos(TEST_SAMPLE_RATE);
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(false, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, micLink, nullptr,
+                          makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+        FakeRealtimeHelper helper;
+        for (size_t offset = 0; offset < signal.size(); offset += TEST_SAMPLE_RATE)
+        {
+            g_rxUserdata->infifo1->write(&signal[offset], std::min((size_t)TEST_SAMPLE_RATE, signal.size() - offset));
+            thread.rxProcessing_(&helper);
+        }
+
+        auto speakerOut = drain(g_rxUserdata->outfifo2);
+        bool result = true;
+        result &= check("received audio demodulated", (int)(peak(speakerOut) > 0), 1);
+        return result;
+    }
+
+    static bool analogAudioReachesTheSpeakerWithoutAMicLink()
+    {
+        resetGlobals();
+        g_analog = 1;                    // the no-mic-link predicate's only operand
+        FifoGuard fifos;
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(false, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr,
+                          makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+
+        // initializePipeline_ clears the RX FIFOs, so seed after it.
+        seedSine(g_rxUserdata->infifo1, TEST_SAMPLE_RATE);
+
+        FakeRealtimeHelper helper;
+        thread.rxProcessing_(&helper);
+
+        bool result = true;
+        result &= checkBetween("loudest speaker sample of analog audio",
+                               peak(drain(g_rxUserdata->outfifo2)), 1, 32767);
+        g_analog = 0;
+        return result;
+    }
+
+    static bool endOfOverIsKeptWhenThereIsNoRoomForIt()
+    {
+        constexpr short MARKER = 12345;
+
+        resetGlobals();
+        g_tx = true;
+        endingTx = true;
+        FifoGuard fifos;
+
+
+        std::atomic<int> micInDone{0}, recRadioDone{0}, playRadioDone{0};
+        TxRxThread thread(true, TEST_SAMPLE_RATE, TEST_SAMPLE_RATE, nullptr, nullptr,
+                          makeHooks(micInDone, recRadioDone, playRadioDone));
+        thread.initializePipeline_();
+        const int nsam = (freedvInterface.getTxNNomModemSamples() * TEST_SAMPLE_RATE)
+                         / freedvInterface.getTxModemSampleRate();
+        const int minimumAudio = std::min(200 * TEST_SAMPLE_RATE / 1000,
+                                          (int)(g_rxUserdata->infifo2->capacity() * 90 / 100));
+
+        // Fill the radio FIFO with markers, leaving room for a few speech
+        // frames plus the waiting end-of-over batch.
+        const int room = 4 * nsam + (nsam + 100);
+        std::vector<short> queued(g_rxUserdata->outfifo1->capacity() - room, MARKER);
+        g_rxUserdata->outfifo1->write(queued.data(), (int)queued.size());
+        seedSine(g_rxUserdata->infifo2, minimumAudio);
+        // More end-of-over waiting than the room left after those frames.
+        thread.pendingEooCount_ = nsam + 100;
+        std::fill(thread.pendingEooSamples_.get(),
+                  thread.pendingEooSamples_.get() + thread.pendingEooCount_, MARKER);
+
+        FakeRealtimeHelper helper;
+        helper.stopWork = true;
+        thread.txProcessing_(&helper);       // the radio FIFO isn't drained, so nothing is sent
+
+        bool result = true;
+        result &= check("end of over reported as queued", (int)g_eoo_enqueued.load(), 0);
+        result &= check("end of over still waiting", (int)(thread.pendingEooCount_ > 0), 1);
+        result &= onlyContains(drain(g_rxUserdata->outfifo1), MARKER)
+                      ? true : (std::cout << "[speech written over the queued markers] ", false);
+
+        // With room again it is sent, once, from the pending batch.
+        drain(g_rxUserdata->outfifo1);
+        helper.stopWork = false;
+        thread.txProcessing_(&helper);
+        result &= check("end of over reported as queued now", (int)g_eoo_enqueued.load(), 1);
+        result &= check("end of over no longer waiting", (int)thread.pendingEooCount_, 0);
+        endingTx = false;
+        return result;
+    }
 };
 
 int main()
 {
-    freedvInterface.addRxMode(FREEDV_MODE_1600);
-    freedvInterface.start(FREEDV_MODE_1600, 100, true, false);
+    // Logging allocates memory the first time it's used on a thread, which
+    // isn't allowed on the real-time paths that some of these tests then log
+    // from (with g_dump_fifo_state set). Get that over with here.
+    log_info("Starting TxRxThread tests");
+
+    freedvInterface.start(100, false);
 
     executeTestCase("txProcessingSkippedWhenHalfDuplexPttOff", &TxRxThreadTest::txProcessingSkippedWhenHalfDuplexPttOff);
     executeTestCase("txProcessingGeneratesModemOutputWhenPttOn", &TxRxThreadTest::txProcessingGeneratesModemOutputWhenPttOn);
@@ -3085,21 +3481,27 @@ int main()
     executeTestCase("playFileFromRadioFinishedHookFiresWhenFileEnds", &TxRxThreadTest::playFileFromRadioFinishedHookFiresWhenFileEnds);
     executeTestCase("playFileFromRadioStartsOverWhenLooping", &TxRxThreadTest::playFileFromRadioStartsOverWhenLooping);
     executeTestCase("recordingFromRadioContinuesUntilStopped", &TxRxThreadTest::recordingFromRadioContinuesUntilStopped);
+    executeTestCase("txProcessingDropsOutputWhenRadioFifoIsFull", &TxRxThreadTest::txProcessingDropsOutputWhenRadioFifoIsFull);
+    executeTestCase("txProcessingStopsWhenTheRadioFifoRunsOutOfRoom", &TxRxThreadTest::txProcessingStopsWhenTheRadioFifoRunsOutOfRoom);
     executeTestCase("radioRecordingStopsWhenItsBudgetIsUsedUp", &TxRxThreadTest::radioRecordingStopsWhenItsBudgetIsUsedUp);
-    executeTestCase("queuedResyncIsCarriedOutOnce", &TxRxThreadTest::queuedResyncIsCarriedOutOnce);
     executeTestCase("timeOutWarningBeepsThenTurnsItselfOff", &TxRxThreadTest::timeOutWarningBeepsThenTurnsItselfOff);
     executeTestCase("interferingToneIsAddedToReceivedAudio", &TxRxThreadTest::interferingToneIsAddedToReceivedAudio);
     executeTestCase("interferingToneFollowsItsFrequencyAndAmplitudeSettings", &TxRxThreadTest::interferingToneFollowsItsFrequencyAndAmplitudeSettings);
     executeTestCase("noInterferingToneUnlessEnabled", &TxRxThreadTest::noInterferingToneUnlessEnabled);
+    executeTestCase("speakerPlaysWhatIsReceived", &TxRxThreadTest::speakerPlaysWhatIsReceived);
+    executeTestCase("speakerIsMutedWhileTransmittingHalfDuplex", &TxRxThreadTest::speakerIsMutedWhileTransmittingHalfDuplex);
+    executeTestCase("speakerKeepsPlayingWhileTransmittingFullDuplex", &TxRxThreadTest::speakerKeepsPlayingWhileTransmittingFullDuplex);
+    executeTestCase("speakerStaysMutedUntilRadioIsBackOnReceive", &TxRxThreadTest::speakerStaysMutedUntilRadioIsBackOnReceive);
+    executeTestCase("speakerDoesNotWaitForRadioInFullDuplex", &TxRxThreadTest::speakerDoesNotWaitForRadioInFullDuplex);
+    executeTestCase("speakerIsMutedWhileVoiceKeyerTransmits", &TxRxThreadTest::speakerIsMutedWhileVoiceKeyerTransmits);
     executeTestCase("recordsMicrophoneAudio", &TxRxThreadTest::recordsMicrophoneAudio);
     executeTestCase("recordsWhatIsSentToRadio", &TxRxThreadTest::recordsWhatIsSentToRadio);
     executeTestCase("recordsWhatIsSentToSpeaker", &TxRxThreadTest::recordsWhatIsSentToSpeaker);
     executeTestCase("nothingIsRecordedUnlessAskedFor", &TxRxThreadTest::nothingIsRecordedUnlessAskedFor);
     executeTestCase("automaticGainControlRaisesQuietMicrophone", &TxRxThreadTest::automaticGainControlRaisesQuietMicrophone);
     executeTestCase("noiseReductionQuietensNoise", &TxRxThreadTest::noiseReductionQuietensNoise);
-    executeTestCase("transmitFrequencyOffsetShiftsWhatIsSent", &TxRxThreadTest::transmitFrequencyOffsetShiftsWhatIsSent);
     executeTestCase("stopsProcessingWhenToldTimeIsUp", &TxRxThreadTest::stopsProcessingWhenToldTimeIsUp);
-    executeTestCase("endingTransmitInLegacyModeSendsNothingMore", &TxRxThreadTest::endingTransmitInLegacyModeSendsNothingMore);
+    executeTestCase("endOfOverIsSentOnceWhenTransmitEnds", &TxRxThreadTest::endOfOverIsSentOnceWhenTransmitEnds);
     executeTestCase("startStopRunsRealTimeHelperLifecycle", &TxRxThreadTest::startStopRunsRealTimeHelperLifecycle);
     executeTestCase("transmitterPrimesWithSpeechBeforeItsFirstFrame", &TxRxThreadTest::transmitterPrimesWithSpeechBeforeItsFirstFrame);
     executeTestCase("transmitterSendsOnlyWhatTheMicrophoneMade", &TxRxThreadTest::transmitterSendsOnlyWhatTheMicrophoneMade);
@@ -3109,28 +3511,18 @@ int main()
     executeTestCase("speechSurvivesRoundTrip", &TxRxThreadTest::speechSurvivesRoundTrip);
     executeTestCase("speechSurvivesRoundTripInBlocksOfAnySize", &TxRxThreadTest::speechSurvivesRoundTripInBlocksOfAnySize);
     executeTestCase("speechSurvivesRoundTripThroughFiles", &TxRxThreadTest::speechSurvivesRoundTripThroughFiles);
-
-    freedvInterface.stop();
-
-    // RADE ends each over differently from the legacy modes.
-    freedvInterface.addRxMode(FREEDV_MODE_RADE);
-    freedvInterface.start(FREEDV_MODE_RADE, 100, true, false);
-
-    executeTestCase("radeEndOfOverIsSentOnceWhenTransmitEnds", &TxRxThreadTest::radeEndOfOverIsSentOnceWhenTransmitEnds);
-    executeTestCase("radeTransmitterCoversALateMicrophone", &TxRxThreadTest::transmitterCoversALateMicrophone);
-    executeTestCase("radeTransmitterAddsNoSilenceWhenTheMicrophoneKeepsUp", &TxRxThreadTest::transmitterAddsNoSilenceWhenTheMicrophoneKeepsUp);
-    executeTestCase("radeTransmitterLetsTheSignalEndWhenTheMicrophoneStops", &TxRxThreadTest::transmitterLetsTheSignalEndWhenTheMicrophoneStops);
-
-    freedvInterface.stop();
-
-    // 700D's modem frame is four codec frames long, so it has the least to
-    // spare between the microphone and the radio.
-    freedvInterface.addRxMode(FREEDV_MODE_700D);
-    freedvInterface.start(FREEDV_MODE_700D, 100, true, false);
-
-    executeTestCase("700DTransmitterCoversALateMicrophone", &TxRxThreadTest::transmitterCoversALateMicrophone);
-    executeTestCase("700DTransmitterAddsNoSilenceWhenTheMicrophoneKeepsUp", &TxRxThreadTest::transmitterAddsNoSilenceWhenTheMicrophoneKeepsUp);
-    executeTestCase("700DTransmitterLetsTheSignalEndWhenTheMicrophoneStops", &TxRxThreadTest::transmitterLetsTheSignalEndWhenTheMicrophoneStops);
+    executeTestCase("playAndRecordFileRequestsWithoutFilesAreIgnored", &TxRxThreadTest::playAndRecordFileRequestsWithoutFilesAreIgnored);
+    executeTestCase("microphoneRecordingWithoutFileIsIgnored", &TxRxThreadTest::microphoneRecordingWithoutFileIsIgnored);
+    executeTestCase("transmitIsSkippedWhenThereIsNoSecondSoundCard", &TxRxThreadTest::transmitIsSkippedWhenThereIsNoSecondSoundCard);
+    executeTestCase("stoppedThreadDoesNoRealTimeWork", &TxRxThreadTest::stoppedThreadDoesNoRealTimeWork);
+    executeTestCase("radioRecordAndPlayWithoutFilesAreIgnored", &TxRxThreadTest::radioRecordAndPlayWithoutFilesAreIgnored);
+    executeTestCase("voiceKeyerAudioIsNotMonitoredWhenMonitoringIsOff", &TxRxThreadTest::voiceKeyerAudioIsNotMonitoredWhenMonitoringIsOff);
+    executeTestCase("radioAudioReachesTheMicrophoneChainWhenRecordingIt", &TxRxThreadTest::radioAudioReachesTheMicrophoneChainWhenRecordingIt);
+    executeTestCase("analogAudioReachesTheSpeakerWithoutAMicLink", &TxRxThreadTest::analogAudioReachesTheSpeakerWithoutAMicLink);
+    executeTestCase("endOfOverIsKeptWhenThereIsNoRoomForIt", &TxRxThreadTest::endOfOverIsKeptWhenThereIsNoRoomForIt);
+    executeTestCase("transmitterCoversALateMicrophone", &TxRxThreadTest::transmitterCoversALateMicrophone);
+    executeTestCase("transmitterAddsNoSilenceWhenTheMicrophoneKeepsUp", &TxRxThreadTest::transmitterAddsNoSilenceWhenTheMicrophoneKeepsUp);
+    executeTestCase("transmitterLetsTheSignalEndWhenTheMicrophoneStops", &TxRxThreadTest::transmitterLetsTheSignalEndWhenTheMicrophoneStops);
 
     freedvInterface.stop();
 

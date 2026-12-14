@@ -189,65 +189,6 @@ bool equalizerSettingsSurviveRestart()
     return result;
 }
 
-bool postFilterDefaults()
-{
-    auto config = makeTestConfig();
-    FilterConfiguration filter;
-    filter.load(config.get());
-
-    return
-        check("gamma", filter.codec2LPCPostFilterGamma.get(), 0.5f) &&
-        check("beta", filter.codec2LPCPostFilterBeta.get(), 0.2f);
-}
-
-bool postFilterMigratesFromOldNames()
-{
-    // Stored as a percentage, both before and after the rename.
-    auto config = makeTestConfig("[Filter]\ncodec2LPCPostFilterGamma=60\ncodec2LPCPostFilterBeta=30\n");
-    FilterConfiguration filter;
-    filter.load(config.get());
-
-    return
-        check("gamma", filter.codec2LPCPostFilterGamma.get(), 0.6f) &&
-        check("beta", filter.codec2LPCPostFilterBeta.get(), 0.3f);
-}
-
-bool postFilterCurrentNamesTakePrecedence()
-{
-    auto config = makeTestConfig(
-        "[Filter]\ncodec2LPCPostFilterGamma=60\ncodec2LPCPostFilterBeta=30\n"
-        "[Filter/codec2LPCPostFilter]\nGamma=55\nBeta=25\n");
-    FilterConfiguration filter;
-    filter.load(config.get());
-
-    return
-        check("gamma", filter.codec2LPCPostFilterGamma.get(), 0.55f) &&
-        check("beta", filter.codec2LPCPostFilterBeta.get(), 0.25f);
-}
-
-bool postFilterIsStoredAsPercentage()
-{
-    auto config = makeTestConfig();
-    FilterConfiguration filter;
-    filter.load(config.get());
-    filter.codec2LPCPostFilterGamma = 0.75f;
-    filter.codec2LPCPostFilterBeta = 0.25f;
-    filter.save(config.get());
-
-    double rawGamma = 0;
-    double rawBeta = 0;
-    config->Read("/Filter/codec2LPCPostFilter/Gamma", &rawGamma);
-    config->Read("/Filter/codec2LPCPostFilter/Beta", &rawBeta);
-    if (!check("stored gamma", rawGamma, 75.0) || !check("stored beta", rawBeta, 25.0)) return false;
-
-    auto reloaded = reload(*config);
-    FilterConfiguration filterAfterRestart;
-    filterAfterRestart.load(reloaded.get());
-    return
-        check("gamma", filterAfterRestart.codec2LPCPostFilterGamma.get(), 0.75f) &&
-        check("beta", filterAfterRestart.codec2LPCPostFilterBeta.get(), 0.25f);
-}
-
 bool reportingMigratesFromPskReporterSettings()
 {
     auto config = makeTestConfig(
@@ -404,16 +345,17 @@ bool reportingFrequencySurvivesRestart()
 
 bool frequencyListLoadsInConfiguredUnits()
 {
-    // The units have to be known before the list can be presented.
+    // The units have to be known before the list can be presented. The list
+    // is also shown in ascending order, whatever order the config has it in.
     auto config = makeTestConfig("[Reporting]\nFrequencyAsKHz=1\nFrequencyList=14.236000,7.177000\n");
     ReportingConfiguration reporting;
     reporting.load(config.get());
-    if (!check("list in kHz", reporting.reportingFrequencyList.get(), StringList { "14236.0", "7177.0" })) return false;
+    if (!check("list in kHz", reporting.reportingFrequencyList.get(), StringList { "7177.0", "14236.0" })) return false;
 
     config = makeTestConfig("[Reporting]\nFrequencyAsKHz=0\nFrequencyList=14.236000,7.177000\n");
     ReportingConfiguration reportingInMhz;
     reportingInMhz.load(config.get());
-    return check("list in MHz", reportingInMhz.reportingFrequencyList.get(), StringList { "14.2360", "7.1770" });
+    return check("list in MHz", reportingInMhz.reportingFrequencyList.get(), StringList { "7.1770", "14.2360" });
 }
 
 bool frequencyListSurvivesRestart()
@@ -435,10 +377,15 @@ bool frequencyListSurvivesRestart()
         // Always stored as MHz regardless of what's displayed.
         if (!check("stored list", config->Read("/Reporting/FrequencyList", ""), "14.236000,2.002000,7.177500")) return false;
 
+        // Comes back sorted in ascending order.
+        StringList sortedList =
+            asKhz ?
+            StringList { "2002.0", "7177.5", "14236.0" } :
+            StringList { "2.0020", "7.1775", "14.2360" };
         auto reloaded = reload(*config);
         ReportingConfiguration reportingAfterRestart;
         reportingAfterRestart.load(reloaded.get());
-        if (!check("list", reportingAfterRestart.reportingFrequencyList.get(), list)) return false;
+        if (!check("list", reportingAfterRestart.reportingFrequencyList.get(), sortedList)) return false;
     }
     return true;
 }
@@ -544,13 +491,11 @@ bool settingsSurviveRestart()
 
     freedv.firstTimeUse = false;
     freedv.mainWindowWidth = 1234;
-    freedv.squelchLevel = -7;
     freedv.tabLayout = "1:0:0:0:100:0:0:0,1,2:";
     freedv.txAttenByBand = std::map<wxString, int> { { "20m", -30 }, { "40m", -12 } };
     freedv.audioConfiguration.soundCard1In.deviceName = wxString::FromUTF8("USB Audio CODEC (\xe3\x83\x9e\xe3\x82\xa4\xe3\x82\xaf)");
     freedv.audioConfiguration.soundCard1In.sampleRate = 48000;
     freedv.filterConfiguration.micInChannel.bassGaindB = 3.5f;
-    freedv.filterConfiguration.codec2LPCPostFilterGamma = 0.4f;
     freedv.rigControlConfiguration.hamlibUseForPTT = true;
     freedv.rigControlConfiguration.hamlibIcomCIVAddress = 0x94;
     freedv.rigControlConfiguration.hamlibSerialPort = "/dev/cu.usbserial-1410";
@@ -569,14 +514,12 @@ bool settingsSurviveRestart()
     bool result = true;
     result &= check("first time use", after.firstTimeUse.get(), false);
     result &= check("main window width", (long)after.mainWindowWidth.get(), 1234L);
-    result &= check("squelch level", (long)after.squelchLevel.get(), -7L);
     result &= check("tab layout", after.tabLayout.get(), "1:0:0:0:100:0:0:0,1,2:");
     result &= check("TX attenuation by band", after.txAttenByBand.get(), std::map<wxString, int> { { "20m", -30 }, { "40m", -12 } });
     result &= check("tune attenuation by band", after.tuneAttenByBand.get(), std::map<wxString, int> {});
     result &= check("device name", after.audioConfiguration.soundCard1In.deviceName.get(), "USB Audio CODEC (\xe3\x83\x9e\xe3\x82\xa4\xe3\x82\xaf)");
     result &= check("sample rate", after.audioConfiguration.soundCard1In.sampleRate.get(), 48000);
     result &= check("bass gain", after.filterConfiguration.micInChannel.bassGaindB.get(), 3.5f);
-    result &= check("post filter gamma", after.filterConfiguration.codec2LPCPostFilterGamma.get(), 0.4f);
     result &= check("Hamlib PTT", after.rigControlConfiguration.hamlibUseForPTT.get(), true);
     result &= check("CI-V address", after.rigControlConfiguration.hamlibIcomCIVAddress.get(), 0x94u);
     result &= check("serial port", after.rigControlConfiguration.hamlibSerialPort.get(), "/dev/cu.usbserial-1410");
@@ -651,10 +594,6 @@ int main()
     executeTestCase("equalizerMigratesFromIntegerSettings", equalizerMigratesFromIntegerSettings);
     executeTestCase("equalizerCurrentSettingsTakePrecedence", equalizerCurrentSettingsTakePrecedence);
     executeTestCase("equalizerSettingsSurviveRestart", equalizerSettingsSurviveRestart);
-    executeTestCase("postFilterDefaults", postFilterDefaults);
-    executeTestCase("postFilterMigratesFromOldNames", postFilterMigratesFromOldNames);
-    executeTestCase("postFilterCurrentNamesTakePrecedence", postFilterCurrentNamesTakePrecedence);
-    executeTestCase("postFilterIsStoredAsPercentage", postFilterIsStoredAsPercentage);
     executeTestCase("reportingMigratesFromPskReporterSettings", reportingMigratesFromPskReporterSettings);
     executeTestCase("reportingCurrentSettingsTakePrecedence", reportingCurrentSettingsTakePrecedence);
     executeTestCase("reportingDefaultsWithNothingConfigured", reportingDefaultsWithNothingConfigured);

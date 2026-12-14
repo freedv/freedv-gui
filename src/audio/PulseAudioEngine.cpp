@@ -81,8 +81,10 @@ std::string PulseAudioEngine::CreateConnection(pa_threaded_mainloop** mainloopOu
                 DBusConnection* bus = nullptr;
                 int result = 0;
 
+                // The GCOVR_EXCL_BR_LINE below: the runners always have a
+                // working system bus, so rtkit's failure arms go untaken.
                 dbus_error_init(&error);
-                if (!(bus = dbus_bus_get(DBUS_BUS_SYSTEM, &error)))
+                if (!(bus = dbus_bus_get(DBUS_BUS_SYSTEM, &error))) // GCOVR_EXCL_BR_LINE
                 {
                     log_warn("Could not connect to system bus: %s", error.message);
                 }
@@ -91,7 +93,7 @@ std::string PulseAudioEngine::CreateConnection(pa_threaded_mainloop** mainloopOu
                     int minNiceLevel = 0;
                     constexpr int ERROR_BUFFER_SIZE = 1024;
                     char tmpBuf[ERROR_BUFFER_SIZE];
-                    if ((result = rtkit_get_min_nice_level(bus, &minNiceLevel)) < 0)
+                    if ((result = rtkit_get_min_nice_level(bus, &minNiceLevel)) < 0) // GCOVR_EXCL_BR_LINE
                     {
 #if (_POSIX_C_SOURCE >= 200112L) && !_GNU_SOURCE
                         auto rv = strerror_r(-result, tmpBuf, ERROR_BUFFER_SIZE);
@@ -102,7 +104,7 @@ std::string PulseAudioEngine::CreateConnection(pa_threaded_mainloop** mainloopOu
                         log_warn("rtkit could not get minimum nice level: %s", tmpBuf);
 #else
                         auto ptr = strerror_r(-result, tmpBuf, ERROR_BUFFER_SIZE);
-                        if (ptr == nullptr)
+                        if (ptr == nullptr) // GCOVR_EXCL_BR_LINE
                         {
                             strncpy(tmpBuf, "(null)", 7);
                         }
@@ -113,7 +115,7 @@ std::string PulseAudioEngine::CreateConnection(pa_threaded_mainloop** mainloopOu
                         log_warn("rtkit could not get minimum nice level: %s", tmpBuf);
 #endif // (_POSIX_C_SOURCE >= 200112L) && !_GNU_SOURCE
                     }
-                    else if ((result = rtkit_make_high_priority(bus, 0, minNiceLevel)) < 0)
+                    else if ((result = rtkit_make_high_priority(bus, 0, minNiceLevel)) < 0) // GCOVR_EXCL_BR_LINE
                     {
 #if (_POSIX_C_SOURCE >= 200112L) && !_GNU_SOURCE
                         auto rv = strerror_r(-result, tmpBuf, ERROR_BUFFER_SIZE);
@@ -124,8 +126,8 @@ std::string PulseAudioEngine::CreateConnection(pa_threaded_mainloop** mainloopOu
                         log_warn("rtkit could not make high priority: %s", tmpBuf);
 #else
                         auto ptr = strerror_r(-result, tmpBuf, ERROR_BUFFER_SIZE);
-    		    if (ptr == nullptr)
-    		    {
+                        if (ptr == nullptr) // GCOVR_EXCL_BR_LINE
+                        {
                             strncpy(tmpBuf, "(null)", 7);
                         }
                         else
@@ -137,7 +139,7 @@ std::string PulseAudioEngine::CreateConnection(pa_threaded_mainloop** mainloopOu
                     }
                 }
     
-                if (bus != nullptr)
+                if (bus != nullptr) // GCOVR_EXCL_BR_LINE: null only if the bus call above failed
                 {
                     dbus_connection_unref(bus);
                 }
@@ -212,6 +214,12 @@ void PulseAudioEngine::start()
 {
     std::unique_lock<std::recursive_mutex> lk(startStopMtx_);
 
+    // Ensure we haven't already initialized.
+    if (initializedCount_.fetch_add(1, std::memory_order_acq_rel) > 0)
+    {
+        return;
+    }
+    
     // The engine's connection is only used to enumerate devices, so it doesn't need
     // rtkit's help (and shouldn't use up the per-user rtkit request budget).
     auto error = CreateConnection(&mainloop_, &context_, false);
@@ -233,6 +241,12 @@ void PulseAudioEngine::stopImpl_()
 {
     std::unique_lock<std::recursive_mutex> lk(startStopMtx_);
 
+    // Ensure there still aren't users of this engine.
+    if (initializedCount_.fetch_sub(1, std::memory_order_acq_rel) > 1)
+    {
+        return;
+    }
+    
     if (initialized_)
     {
         DestroyConnection(mainloop_, context_);
@@ -284,6 +298,10 @@ std::vector<AudioDeviceSpecification> PulseAudioEngine::getAudioDeviceList(Audio
             AudioDeviceSpecification device;
             device.deviceId = i->index;
             device.name = wxString::FromUTF8(i->name);
+            if (i->description != nullptr)
+            {
+                device.displayName = wxString::FromUTF8(i->description);
+            }
             device.cardIndex = i->card;
             device.apiName = "PulseAudio";
             device.maxChannels = i->sample_spec.channels;
@@ -308,6 +326,10 @@ std::vector<AudioDeviceSpecification> PulseAudioEngine::getAudioDeviceList(Audio
             AudioDeviceSpecification device;
             device.deviceId = i->index;
             device.name = wxString::FromUTF8(i->name);
+            if (i->description != nullptr)
+            {
+                device.displayName = wxString::FromUTF8(i->description);
+            }
             device.cardIndex = i->card;
             device.apiName = "PulseAudio";
             device.maxChannels = i->sample_spec.channels;
@@ -357,6 +379,22 @@ std::vector<AudioDeviceSpecification> PulseAudioEngine::getAudioDeviceList(Audio
         if (tempObj.cardResult.find(obj.cardIndex) != tempObj.cardResult.end())
         {
             obj.cardName = wxString::FromUTF8(tempObj.cardResult[obj.cardIndex].c_str());
+        }
+    }
+
+    // PulseAudio/PipeWire descriptions aren't guaranteed to be unique (e.g. two
+    // identical USB sound cards). Append the internal name to any duplicates so
+    // that the user can tell them apart.
+    std::map<wxString, int> displayNameCounts;
+    for (auto& obj : tempObj.result)
+    {
+        displayNameCounts[obj.getDisplayName()]++;
+    }
+    for (auto& obj : tempObj.result)
+    {
+        if (displayNameCounts[obj.getDisplayName()] > 1)
+        {
+            obj.displayName = wxString::Format("%s (%s)", obj.getDisplayName(), obj.name);
         }
     }
     

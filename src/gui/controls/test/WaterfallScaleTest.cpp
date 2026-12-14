@@ -1,5 +1,6 @@
 #include <vector>
 
+#include "../waterfall_row.h"
 #include "../waterfall_scale.h"
 #include "../../../test/UnitTestCommon.h"
 
@@ -87,16 +88,17 @@ bool invariantsHold(const int (&rates)[N])
             continue;
         }
 
-        // Read the row the way plotPixelData() does: it may not touch a bin
-        // outside the row.
+        // Read the row the way plotPixelData() does, and blank-check the same
+        // range: neither may touch a bin outside the row.
         std::vector<float> row(NBINS, FLOOR_DB);
         float maxMag = FLOOR_DB;
         for (int i = scale.firstBin; i < scale.lastBin; i++)
         {
             if (row[i] > maxMag) maxMag = row[i];
         }
+        bool blanked = IsBlankedWaterfallRow(row.data(), scale.firstBin, scale.lastBin, FLOOR_DB);
 
-        if (maxMag != FLOOR_DB)
+        if ((maxMag != FLOOR_DB) || !blanked)
         {
             std::cout << "[maxFHertz=" << rate << " row read wrong] ";
             result = false;

@@ -1,16 +1,37 @@
 name: Build FreeDV (macOS)
 
 on:
-  push:
-    branches-ignore:
-    - 'dr-render-manual'
+  # Run on the result of merging the pull request, rather than on its branch,
+  # so that what's already been merged into its base is tested too.
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths-ignore:
     - "**.md"
     - "**/README"
+  # Merges, in effect.
+  push:
+    branches:
+    - master
+    - 'v*-dev'
+    paths-ignore:
+    - "**.md"
+    - "**/README"
+  # "Run workflow", for a branch without a pull request, for instance.
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: 'Which jobs to run (see "scope")'
+        type: choice
+        options: [full, pr]
+        default: full
 
+# A newer push to a pull request cancels the run for the one before. Merges
+# aren't cancelled, so that each gets a full set of results. Adding a label
+# other than full-ci runs nothing (see "scope"), so that gets a group of its
+# own rather than cancelling the run already under way.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref && github.ref || github.run_id }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'full-ci') && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
     
 env:
   # ccache skips compiles that use precompiled headers (wxWidgets and
@@ -27,7 +48,56 @@ env:
   BUILD_TYPE: RelWithDebInfo
 
 jobs:
+  # Which jobs to run ("tier"):
+  #
+  # - full: everything, including PGO builds, every sanitizer, the other
+  #   distributions, OS versions and architectures, and signing (given the
+  #   secrets). For merges to master and the v*-dev branches, pull requests
+  #   labelled "full-ci", and "Run workflow" unless told otherwise.
+  # - pr: lint, plain unsigned packages to try out, and the unit and GUI tests
+  #   in one configuration per platform (plus one with ASan and UBSan on
+  #   Linux). Enough to catch most problems in under an hour without holding
+  #   up everything else. For every other pull request.
+  # - none: nothing new to build or test: a label other than full-ci was
+  #   added, or a push to a pull request changed only documentation.
+  scope:
+    runs-on: ubuntu-slim
+    outputs:
+      tier: ${{ steps.scope.outputs.tier }}
+    steps:
+    - id: scope
+      env:
+        TIER: ${{ (github.event.action == 'labeled' && github.event.label.name != 'full-ci') && 'none' || (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.tier != 'pr') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && 'full' || 'pr' }}
+        ACTION: ${{ github.event.action }}
+        BEFORE: ${{ github.event.before }}
+        AFTER: ${{ github.event.after }}
+        REPO: ${{ github.repository }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+          # paths-ignore can't skip a pull request push that only changes
+          # documentation: for pull requests it looks at everything the pull
+          # request changes, not at what the push changed. So look here. When
+          # that can't be told (the API fails, a force push to unrelated
+          # history, 300 or more files), run as usual.
+          if [ "$ACTION" = synchronize ] && [ "$TIER" != none ]; then
+              if files=$(gh api "repos/$REPO/compare/$BEFORE...$AFTER" --jq '.files[].filename') \
+                  && [ -n "$files" ] && [ "$(printf '%s\n' "$files" | wc -l)" -lt 300 ]; then
+                  echo "Changed by this push:"
+                  printf '%s\n' "$files" | sed 's/^/  /'
+                  # (The same files paths-ignore skips: **.md and **/README.)
+                  if ! printf '%s\n' "$files" | grep -qvE '(\.md|(^|/)README)$'; then
+                      echo "Only documentation changed, so there's nothing new to build or test."
+                      TIER=none
+                  fi
+              else
+                  echo "Couldn't tell what this push changed, so running as usual."
+              fi
+          fi
+          echo "tier=$TIER" >> "$GITHUB_OUTPUT"
+
   lint:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.tier != 'none' }}
     runs-on: macos-26
 
     steps:
@@ -38,7 +108,7 @@ jobs:
     # the builds that compile it out of the repository's 10 GB.)
     - name: Install needed packages
       run: |
-          brew install automake libtool numpy sox wxwidgets speexdsp portaudio libsndfile hamlib libebur128 
+          brew install automake libtool numpy sox wxwidgets speexdsp portaudio libsndfile hamlib libebur128 gettext
 
     - name: Install LLVM and Clang
       run: |
@@ -75,15 +145,51 @@ jobs:
         # fine with the same compiler.
         run-clang-tidy -p . -extra-arg=-isysroot -extra-arg="$(xcrun --show-sdk-path)"
 
+  # The icon macOS shows for FreeDV.app, on a version of macOS from before
+  # Liquid Glass (26) as well as the one FreeDV is built on, for every pull
+  # request. Nothing's built: it's checked in an app bundle put together
+  # from what the build would put in FreeDV.app (see
+  # test/test_macos_app_icon.sh). test-app-folder below checks the one in
+  # the disk image as well, on each version it runs on.
+  app-icon:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.tier != 'none' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Check the icon files
+      run: python3 test/test_icon_files.py
+
+    - name: Check the icon macOS shows
+      run: ./test/test_macos_app_icon.sh --stub app-icon-${{ matrix.os }}.png
+
+    # To see what it looked like.
+    - name: Stash the icon macOS showed
+      if: ${{ !cancelled() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: app-icon-${{ matrix.os }}
+        path: ${{github.workspace}}/app-icon-${{ matrix.os }}.png
+        if-no-files-found: ignore
+
+  # On a pull request (the "pr" tier), only without sanitizers: the Linux
+  # tests cover ASan and UBSan there, and macOS runners are the scarcest.
   test:
     strategy:
       fail-fast: false
       matrix:
         os: [macos-26]  # ARM64
-        sanitizer: [WITH_ASAN=0, WITH_ASAN=1, WITH_RTSAN=1, WITH_TSAN=1, WITH_UBSAN=1]
+        sanitizer: ${{ fromJSON(needs.scope.outputs.tier == 'full' && '["WITH_ASAN=0", "WITH_ASAN=1", "WITH_RTSAN=1", "WITH_TSAN=1", "WITH_UBSAN=1"]' || '["WITH_ASAN=0"]') }}
 
     runs-on: ${{ matrix.os }}
-    needs: ['lint']
+    needs: [scope]
+    if: ${{ needs.scope.outputs.tier != 'none' }}
 
     steps:
     - uses: actions/checkout@v6
@@ -95,10 +201,13 @@ jobs:
 
     - name: Install needed packages
       run: |
-        brew install automake libtool numpy sox wxwidgets speexdsp portaudio libsndfile hamlib libebur128
+        brew install automake libtool numpy sox wxwidgets speexdsp portaudio libsndfile hamlib libebur128 gettext
 
     - uses: ./.github/actions/setup-macos-virtual-audio
+      # Four drivers for the GUI tests, which take a little longer to build.
       timeout-minutes: 6
+      with:
+        blackhole-drivers: '4'
 
     - name: Build freedv-gui
       shell: bash
@@ -126,6 +235,8 @@ jobs:
       working-directory: ${{github.workspace}}/build_osx
       run: |
           . ./rade_venv/bin/activate
+          # For the GUI tests, which run FreeDV Reporter's server locally.
+          pip install aiohttp python-socketio aiosqlite
           if [[ "${{ matrix.sanitizer }}" == "WITH_ASAN=0" ]]; then
               export MAX_EXECUTION_TIMES=2
           else
@@ -135,7 +246,13 @@ jobs:
           # found inserting silence that makes RADE lose sync. Radio in and out must be the same
           # BlackHole device: the "2ch" -> "2ch 2" pairing drops audio when both ends are AUHAL
           # clients, as FreeDV's are.
-          PYTHONPATH=$(pwd)/rade_src UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1:suppressions=${{github.workspace}}/test/ubsan_suppressions.txt ASAN_OPTIONS=suppressions=${{github.workspace}}/test/asan_suppressions.txt LSAN_OPTIONS=suppressions=${{github.workspace}}/test/lsan_suppressions.txt TSAN_OPTIONS=halt_on_error=1:ignore_noninstrumented_modules=1 FREEDV_COMPUTER_TO_RADIO_DEVICE="BlackHole1 2ch" FREEDV_RADIO_TO_COMPUTER_DEVICE="BlackHole1 2ch" FREEDV_COMPUTER_TO_SPEAKER_DEVICE="VB-Cable" FREEDV_MICROPHONE_TO_COMPUTER_DEVICE="BlackHole2 2ch" ctest -V --repeat until-pass:$MAX_EXECUTION_TIMES
+          PYTHONPATH=$(pwd)/rade_src UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1:suppressions=${{github.workspace}}/test/ubsan_suppressions.txt ASAN_OPTIONS=suppressions=${{github.workspace}}/test/asan_suppressions.txt LSAN_OPTIONS=suppressions=${{github.workspace}}/test/lsan_suppressions.txt TSAN_OPTIONS=halt_on_error=1:ignore_noninstrumented_modules=1 FREEDV_COMPUTER_TO_RADIO_DEVICE="BlackHole1 2ch" FREEDV_RADIO_TO_COMPUTER_DEVICE="BlackHole1 2ch" FREEDV_COMPUTER_TO_SPEAKER_DEVICE="VB-Cable" FREEDV_MICROPHONE_TO_COMPUTER_DEVICE="BlackHole2 2ch" ctest -V --repeat until-pass:$MAX_EXECUTION_TIMES -LE gui || status=$?
+          # The GUI tests get a second try even under the sanitizers: some measure
+          # levels and timing, which the sanitizers' slowing everything down can
+          # push past what they allow. (A sanitizer's own report fails every try.)
+          # live_view uses the public FreeDV Reporter server.
+          PYTHONPATH=$(pwd)/rade_src UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1:suppressions=${{github.workspace}}/test/ubsan_suppressions.txt ASAN_OPTIONS=suppressions=${{github.workspace}}/test/asan_suppressions.txt LSAN_OPTIONS=suppressions=${{github.workspace}}/test/lsan_suppressions.txt TSAN_OPTIONS=halt_on_error=1:ignore_noninstrumented_modules=1 FREEDV_COMPUTER_TO_RADIO_DEVICE="BlackHole1 2ch" FREEDV_RADIO_TO_COMPUTER_DEVICE="BlackHole1 2ch" FREEDV_COMPUTER_TO_SPEAKER_DEVICE="VB-Cable" FREEDV_MICROPHONE_TO_COMPUTER_DEVICE="BlackHole2 2ch" ctest -V --repeat until-pass:2 -L gui -E gui_reporter_live_view || status=$?
+          exit ${status:-0}
 
     #- name: Zip up traces
     #  shell: bash
@@ -154,6 +271,8 @@ jobs:
   # Only build and publish universal binary after making sure code works properly on both 
   # x86 and ARM. No point in doing so if there's a failure on either.
   dist-pgo-instrument:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.tier == 'full' }}
     strategy:
       fail-fast: false
       matrix:
@@ -190,7 +309,7 @@ jobs:
 
     - name: Install needed packages
       run: |
-        brew install automake libtool numpy sox llvm@20 lld@20  # note: LLVM 21 introduces incompatibilities - see https://github.com/Homebrew/homebrew-core/issues/235411
+        brew install automake libtool numpy sox llvm@20 lld@20 gettext # note: LLVM 21 introduces incompatibilities - see https://github.com/Homebrew/homebrew-core/issues/235411
 
     - uses: ./.github/actions/setup-macos-virtual-audio
       timeout-minutes: 6
@@ -218,7 +337,8 @@ jobs:
     runs-on: macos-latest
     env:
       MACOS_NOTARYTOOL_PROFILE_NAME: "FreeDVCodeSigning"
-    needs: ['dist-pgo-instrument']
+    needs: [dist-pgo-instrument, scope]
+    if: ${{ !cancelled() && needs.scope.result == 'success' && (needs.dist-pgo-instrument.result == 'success' || needs.scope.outputs.tier == 'pr') }}
 
     steps:
     - uses: actions/checkout@v6
@@ -230,10 +350,10 @@ jobs:
 
     - name: Install needed packages
       run: |
-        brew install automake libtool numpy sox llvm@20 lld@20  # note: LLVM 21 introduces incompatibilities - see https://github.com/Homebrew/homebrew-core/issues/235411
+        brew install automake libtool numpy sox llvm@20 lld@20 gettext # note: LLVM 21 introduces incompatibilities - see https://github.com/Homebrew/homebrew-core/issues/235411
 
     - name: Initialize code signing infrastructure
-      if: ${{ vars.FREEDV_MACOS_CODE_SIGNING_TEAM_ID != '' }}
+      if: ${{ vars.FREEDV_MACOS_CODE_SIGNING_TEAM_ID != '' && needs.scope.outputs.tier == 'full' }}
       env:
         MACOS_CODE_SIGNING_USERNAME: ${{ secrets.FREEDV_MACOS_CODE_SIGNING_USERNAME }}
         MACOS_CODE_SIGNING_PASSWORD: ${{ secrets.FREEDV_MACOS_CODE_SIGNING_PASSWORD }}
@@ -253,6 +373,7 @@ jobs:
         xcrun notarytool store-credentials --apple-id "${{ env.MACOS_CODE_SIGNING_USERNAME }}" --password "${{ env.MACOS_CODE_SIGNING_PASSWORD }}" --team-id "${{ vars.FREEDV_MACOS_CODE_SIGNING_TEAM_ID }}" ${{ env.MACOS_NOTARYTOOL_PROFILE_NAME }}
 
     - name: Download profile data
+      if: ${{ needs.scope.outputs.tier == 'full' }}
       uses: actions/download-artifact@v8
       with:
         merge-multiple: false
@@ -260,19 +381,29 @@ jobs:
         path: ${{github.workspace}}
 
     - name: Merge profile data
+      if: ${{ needs.scope.outputs.tier == 'full' }}
       run: |
           $(xcrun -find llvm-profdata) merge -output ${{ github.workspace }}/code.profdata ${{github.workspace}}/profdata-macos-26-intel/code-*.profraw ${{github.workspace}}/profdata-macos-26/code-*.profraw
 
     - name: Build freedv-gui (unsigned)
-      if: ${{ vars.FREEDV_MACOS_CODE_SIGNING_TEAM_ID == '' }}
+      if: ${{ vars.FREEDV_MACOS_CODE_SIGNING_TEAM_ID == '' && needs.scope.outputs.tier == 'full' }}
       shell: bash
       working-directory: ${{github.workspace}}
       run: |
           rm -rf build_osx
           BUILD_TYPE=Release UT_ENABLE=0 UNIV_BUILD=1 BUILD_DEPS=1 ENABLE_LTO=1 PGO_USE_PROFILE=${{ github.workspace }}/code.profdata ./build_osx.sh 
 
+    # Not on a merge: a plain build, to try out.
+    - name: Build freedv-gui (unsigned, without PGO)
+      if: ${{ needs.scope.outputs.tier == 'pr' }}
+      shell: bash
+      working-directory: ${{github.workspace}}
+      run: |
+          rm -rf build_osx
+          BUILD_TYPE=Release UT_ENABLE=0 UNIV_BUILD=1 BUILD_DEPS=1 ./build_osx.sh
+
     - name: Build freedv-gui (signed)
-      if: ${{ vars.FREEDV_MACOS_CODE_SIGNING_TEAM_ID != '' }}
+      if: ${{ vars.FREEDV_MACOS_CODE_SIGNING_TEAM_ID != '' && needs.scope.outputs.tier == 'full' }}
       shell: bash
       working-directory: ${{github.workspace}}
       run: |
@@ -285,7 +416,7 @@ jobs:
           make release
 
     - name: Validate DMG signature
-      if: ${{ vars.FREEDV_MACOS_CODE_SIGNING_TEAM_ID != '' }}
+      if: ${{ vars.FREEDV_MACOS_CODE_SIGNING_TEAM_ID != '' && needs.scope.outputs.tier == 'full' }}
       run: |
         codesign -v ${{github.workspace}}/build_osx/src/FreeDV.dmg --verbose
 
@@ -312,7 +443,8 @@ jobs:
         os: [macos-15, macos-26, xcode-27]  # ARM64, ARM64, ARM64
 
     runs-on: ${{ matrix.os }}
-    needs: ['dist-pgo-build']
+    needs: [dist-pgo-build, scope]
+    if: ${{ needs.scope.outputs.tier == 'full' }}
 
     steps:
     - uses: actions/checkout@v6
@@ -335,6 +467,11 @@ jobs:
       run: |
           mkdir FreeDV-dmg
           hdiutil attach FreeDV*.dmg -mountpoint FreeDV-dmg
+
+    - name: Check the icon macOS shows
+      shell: bash
+      working-directory: ${{github.workspace}}
+      run: ./test/test_macos_app_icon.sh FreeDV-dmg/FreeDV.app
           
     - name: Install needed packages
       run: |

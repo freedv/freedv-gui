@@ -24,6 +24,7 @@
 #include <wx/colour.h>
 #include <wx/string.h>
 #include <wx/textctrl.h>
+#include <wx/translation.h>
 
 #include "GridSquare.h"
 
@@ -43,8 +44,8 @@ inline void ShowGridSquareValidity(wxTextCtrl* gridSquareCtrl)
     else
     {
         gridSquareCtrl->SetToolTip(
-            wxT("Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, "
-                "optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."));
+            _("Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, "
+              "optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."));
     }
     gridSquareCtrl->Refresh();
 }

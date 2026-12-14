@@ -31,9 +31,6 @@ public:
     ReportingConfiguration();
     virtual ~ReportingConfiguration() = default;
     
-    // Old format reporting (FEC-free text field)
-    ConfigurationDataElement<wxString> reportingFreeTextString;
-    
     ConfigurationDataElement<bool> reportingEnabled;
     ConfigurationDataElement<wxString> reportingCallsign;
     ConfigurationDataElement<wxString> reportingGridSquare;
@@ -95,6 +92,10 @@ public:
     virtual void load(wxConfigBase* config) override;
     virtual void save(wxConfigBase* config) override;
 
+    // Where a frequency (in the list's units, MHz or kHz) belongs in a
+    // list kept in ascending order: the index of the first entry above it.
+    static size_t SortedFrequencyIndex(std::vector<wxString> const& list, double freq);
+
     // The highest frequency FreeDV takes, in Hz: well past any radio, but
     // short of where a uint64_t of Hz (or a double's precision) runs out.
     static constexpr double MAX_FREQUENCY_HZ = 1e12;
@@ -110,7 +111,8 @@ public:
     // the predefined frequency list holds it: to the nearest 100 Hz, which is
     // what it shows (four decimals in MHz, one in kHz). Empty if it isn't a
     // frequency, or rounds to none (under 50 Hz), so that the list never has
-    // an entry it shows as "0.0000". Settings adds to the list through this.
+    // an entry it shows as "0.0000" -- one nothing could select to remove.
+    // Settings and the main window both add to the list through this.
     static wxString ListedFrequency(wxString const& text, bool asKhz);
 };
 

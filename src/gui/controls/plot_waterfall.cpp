@@ -27,8 +27,9 @@
 #include <wx/wx.h>
 #include "os/os_interface.h"
 
+#include "defines.h"
 #include "plot_waterfall.h"
-#include "codec2_fdmdv.h" // for FDMDV_FCENTRE
+#include "waterfall_row.h"
 #include "waterfall_scale.h"
 
 #if defined(__APPLE__)
@@ -74,9 +75,7 @@ END_EVENT_TABLE()
 //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=--=-=-=-=
 PlotWaterfall::PlotWaterfall(wxWindow* parent, float* magDb, bool graticule, int colour): PlotPanel(parent)
 {
-    // XXX - FreeDV only supports English but makes a best effort to at least use regional formatting
-    // for e.g. numbers. Thus, we only need to override layout direction.
-    SetLayoutDirection(wxLayout_LeftToRight);
+    WXWIDGETS_SET_LAYOUT_DIRECTION;
     
     // Note the bound: plotPixelData() clamps intensity to 255 and reaches it whenever a
     // bin sits at the top of the current range, which happens on essentially every frame
@@ -714,27 +713,17 @@ void PlotWaterfall::plotPixelData(wxGraphicsContext* gc)
     int min_fft_bin = scale.firstBin;
     int max_fft_bin = scale.lastBin;
 
-    bool silentRow = true;
-    for(int i=min_fft_bin; i<max_fft_bin; i++) 
+    for(int i=min_fft_bin; i<max_fft_bin; i++)
     {
         if (m_magDb[i] > max_mag)
         {
             max_mag = m_magDb[i];
         }
-        if (m_magDb[i] != (float)MIN_MAG_DB)
-        {
-            silentRow = false;
-        }
     }
 
     // A row with every bin sitting exactly at the display floor is the
     // synthetic "blanked" placeholder fed in during half-duplex TX (see
-    // main.cpp's "Assume zero spectrum to avoid waterfall artifacts"
-    // handling), not real spectrum data -- real RX/RADE spectra essentially
-    // never have every bin sitting exactly at MIN_MAG_DB. (Testing only the
-    // peak against the floor isn't enough: weak but real signals, e.g. with
-    // the radio's audio level turned well down, can peak below MIN_MAG_DB
-    // and must still be drawn.) Render it
+    // IsBlankedWaterfallRow()), not real spectrum data. Render it
     // as plain black and leave the auto-ranging baseline (m_max_mag)
     // untouched, rather than running it through the normal relative
     // intensity scale below, which treats *any* perfectly flat row as "at
@@ -742,6 +731,7 @@ void PlotWaterfall::plotPixelData(wxGraphicsContext* gc)
     // actual absolute level -- confirmed live: filling the placeholder with
     // MIN_MAG_DB alone still produced a colour ramp (green fading to red)
     // as m_max_mag caught up to the new flat level, not the intended blank.
+    bool silentRow = IsBlankedWaterfallRow(m_magDb, min_fft_bin, max_fft_bin, (float)MIN_MAG_DB);
     if (!silentRow)
     {
         m_max_mag = BETA*m_max_mag + (1 - BETA)*max_mag;

@@ -28,9 +28,7 @@
 LogEntryDialog::LogEntryDialog(wxWindow* parent, wxWindowID id, const wxString& title, const wxPoint& pos, const wxSize& size, long style) 
     : wxDialog(parent, id, title, pos, size, style)
 {    
-    // XXX - FreeDV only supports English but makes a best effort to at least use regional formatting
-    // for e.g. numbers. Thus, we only need to override layout direction.
-    SetLayoutDirection(wxLayout_LeftToRight);
+    WXWIDGETS_SET_LAYOUT_DIRECTION;
        
     // Create top-level of control hierarchy.
     wxPanel* panel = new wxPanel(this);
@@ -42,37 +40,37 @@ LogEntryDialog::LogEntryDialog(wxWindow* parent, wxWindowID id, const wxString& 
     wxFlexGridSizer* gridSizerLogEntry = new wxFlexGridSizer(10, 2, 5, 0);
 
     // Log entry fields
-    wxStaticText* labelMyCall = new wxStaticText(logEntryBox, wxID_ANY, wxT("Your Call:"), wxDefaultPosition, wxSize(125,-1), 0);
+    wxStaticText* labelMyCall = new wxStaticText(logEntryBox, wxID_ANY, _("Your Call:"), wxDefaultPosition, wxSize(125,-1), 0);
     gridSizerLogEntry->Add(labelMyCall, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 2);
 
     wxStaticText* labelMyCallVal = new wxStaticText(logEntryBox, wxID_ANY, wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign, wxDefaultPosition, wxDefaultSize, 0);
     gridSizerLogEntry->Add(labelMyCallVal, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
 
-    wxStaticText* labelMyLocator = new wxStaticText(logEntryBox, wxID_ANY, wxT("Your Locator:"), wxDefaultPosition, wxSize(125,-1), 0);
+    wxStaticText* labelMyLocator = new wxStaticText(logEntryBox, wxID_ANY, _("Your Locator:"), wxDefaultPosition, wxSize(125,-1), 0);
     gridSizerLogEntry->Add(labelMyLocator, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 2);
 
     wxStaticText* labelMyLocatorVal = new wxStaticText(logEntryBox, wxID_ANY, wxGetApp().appConfiguration.reportingConfiguration.reportingGridSquare, wxDefaultPosition, wxDefaultSize, 0);
     gridSizerLogEntry->Add(labelMyLocatorVal, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
     
-    wxStaticText* labelTime = new wxStaticText(logEntryBox, wxID_ANY, wxT("Time (UTC):"), wxDefaultPosition, wxSize(125,-1), 0);
+    wxStaticText* labelTime = new wxStaticText(logEntryBox, wxID_ANY, _("Time (UTC):"), wxDefaultPosition, wxSize(125,-1), 0);
     gridSizerLogEntry->Add(labelTime, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 2);
 
     labelTimeVal_ = new wxStaticText(logEntryBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0);
     gridSizerLogEntry->Add(labelTimeVal_, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
 
-    wxStaticText* labelDxCall = new wxStaticText(logEntryBox, wxID_ANY, wxT("DX Call:"), wxDefaultPosition, wxSize(125,-1), 0);
+    wxStaticText* labelDxCall = new wxStaticText(logEntryBox, wxID_ANY, _("DX Call:"), wxDefaultPosition, wxSize(125,-1), 0);
     gridSizerLogEntry->Add(labelDxCall, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 2);
 
     dxCall_ = new wxTextCtrl(logEntryBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(100, -1), 0);
     gridSizerLogEntry->Add(dxCall_, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
 
-    wxStaticText* labelDxGrid = new wxStaticText(logEntryBox, wxID_ANY, wxT("DX Locator:"), wxDefaultPosition, wxSize(125,-1), 0);
+    wxStaticText* labelDxGrid = new wxStaticText(logEntryBox, wxID_ANY, _("DX Locator:"), wxDefaultPosition, wxSize(125,-1), 0);
     gridSizerLogEntry->Add(labelDxGrid, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 2);
 
     dxGrid_ = new wxTextCtrl(logEntryBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(100, -1), 0);
     gridSizerLogEntry->Add(dxGrid_, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
 
-    labelFrequency_ = new wxStaticText(logEntryBox, wxID_ANY, wxT("Frequency (Hz):"), wxDefaultPosition, wxSize(125,-1), 0);
+    labelFrequency_ = new wxStaticText(logEntryBox, wxID_ANY, _("Frequency (Hz):"), wxDefaultPosition, wxSize(125,-1), 0);
     gridSizerLogEntry->Add(labelFrequency_, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 2);
 
     frequency_ = new wxTextCtrl(logEntryBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(100, -1), 0);
@@ -81,25 +79,25 @@ LogEntryDialog::LogEntryDialog(wxWindow* parent, wxWindowID id, const wxString& 
     logEntryBoxSizer->Add(gridSizerLogEntry, 0, static_cast<int>(wxEXPAND) | wxALIGN_LEFT, 2);
     sectionSizer->Add(logEntryBoxSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 2);
     
-    wxStaticText* labelTxReport = new wxStaticText(logEntryBox, wxID_ANY, wxT("TX Report:"), wxDefaultPosition, wxSize(125,-1), 0);
+    wxStaticText* labelTxReport = new wxStaticText(logEntryBox, wxID_ANY, _("TX Report:"), wxDefaultPosition, wxSize(125,-1), 0);
     gridSizerLogEntry->Add(labelTxReport, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 2);
 
     txReport_ = new wxTextCtrl(logEntryBox, wxID_ANY, _("59"), wxDefaultPosition, wxSize(50, -1), 0);
     gridSizerLogEntry->Add(txReport_, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
     
-    wxStaticText* labelRxReport = new wxStaticText(logEntryBox, wxID_ANY, wxT("RX Report:"), wxDefaultPosition, wxSize(125,-1), 0);
+    wxStaticText* labelRxReport = new wxStaticText(logEntryBox, wxID_ANY, _("RX Report:"), wxDefaultPosition, wxSize(125,-1), 0);
     gridSizerLogEntry->Add(labelRxReport, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 2);
 
     rxReport_ = new wxTextCtrl(logEntryBox, wxID_ANY, _("59"), wxDefaultPosition, wxSize(50, -1), 0);
     gridSizerLogEntry->Add(rxReport_, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
     
-    wxStaticText* labelName = new wxStaticText(logEntryBox, wxID_ANY, wxT("Name:"), wxDefaultPosition, wxSize(125,-1), 0);
+    wxStaticText* labelName = new wxStaticText(logEntryBox, wxID_ANY, _("Name:"), wxDefaultPosition, wxSize(125,-1), 0);
     gridSizerLogEntry->Add(labelName, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 2);
 
     name_ = new wxTextCtrl(logEntryBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(125, -1), 0);
     gridSizerLogEntry->Add(name_, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
     
-    wxStaticText* labelComments = new wxStaticText(logEntryBox, wxID_ANY, wxT("Comments:"), wxDefaultPosition, wxSize(125,-1), 0);
+    wxStaticText* labelComments = new wxStaticText(logEntryBox, wxID_ANY, _("Comments:"), wxDefaultPosition, wxSize(125,-1), 0);
     gridSizerLogEntry->Add(labelComments, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 2);
 
     comments_ = new wxTextCtrl(logEntryBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(125, -1), 0);
@@ -127,6 +125,22 @@ LogEntryDialog::LogEntryDialog(wxWindow* parent, wxWindowID id, const wxString& 
     this->Layout();
     this->Centre(wxBOTH);
     this->SetMinSize(GetBestSize());
+
+    // Names for automated GUI testing.
+    SetName("logEntry");
+    labelMyCallVal->SetName("logEntry.myCall");
+    labelMyLocatorVal->SetName("logEntry.myLocator");
+    labelTimeVal_->SetName("logEntry.time");
+    dxCall_->SetName("logEntry.dxCall");
+    dxGrid_->SetName("logEntry.dxLocator");
+    labelFrequency_->SetName("logEntry.labelFrequency");
+    frequency_->SetName("logEntry.frequency");
+    txReport_->SetName("logEntry.txReport");
+    rxReport_->SetName("logEntry.rxReport");
+    name_->SetName("logEntry.name");
+    comments_->SetName("logEntry.comments");
+    m_buttonOK->SetName("logEntry.btnOK");
+    m_buttonCancel->SetName("logEntry.btnCancel");
     
     // Hook in events
     this->Connect(wxEVT_INIT_DIALOG, wxInitDialogEventHandler(LogEntryDialog::OnInitDialog));
@@ -168,13 +182,13 @@ void LogEntryDialog::ShowDialog(wxString const& dxCall, wxString const& dxGrid, 
     {
         freqDouble /= 1000;
         precision = 1;
-        labelFrequency_->SetLabel(wxT("Frequency (kHz):"));
+        labelFrequency_->SetLabel(_("Frequency (kHz):"));
     }
     else
     {
         freqDouble /= 1000000;
         precision = 4;
-        labelFrequency_->SetLabel(wxT("Frequency (MHz):"));
+        labelFrequency_->SetLabel(_("Frequency (MHz):"));
     }
 
     wxString freqString = wxNumberFormatter::ToString(freqDouble, precision);
@@ -209,7 +223,7 @@ void LogEntryDialog::OnOK(wxCommandEvent&)
         if (logger == nullptr && wxGetApp().appConfiguration.reportingConfiguration.udpReportingEnabled)
         {
             logger = std::make_shared<WSJTXNetworkLogger>(
-                (const char*)wxGetApp().appConfiguration.reportingConfiguration.udpReportingHostname->ToUTF8(),
+                (const char*)wxGetApp().appConfiguration.reportingConfiguration.udpReportingHostname.get().ToUTF8(),
                 wxGetApp().appConfiguration.reportingConfiguration.udpReportingPort);
         }
         if (logger != nullptr)
@@ -218,8 +232,8 @@ void LogEntryDialog::OnOK(wxCommandEvent&)
                 std::chrono::system_clock::from_time_t(timeSinceUnixEpoch),
                 (const char*)dxCall_->GetValue().ToUTF8(),
                 (const char*)dxGrid_->GetValue().ToUTF8(),
-                (const char*)wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign->ToUTF8(),
-                (const char*)wxGetApp().appConfiguration.reportingConfiguration.reportingGridSquare->ToUTF8(),
+                (const char*)wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign.get().ToUTF8(),
+                (const char*)wxGetApp().appConfiguration.reportingConfiguration.reportingGridSquare.get().ToUTF8(),
                 freqHz,
                 (const char*)rxReport_->GetValue().ToUTF8(),
                 (const char*)txReport_->GetValue().ToUTF8(),

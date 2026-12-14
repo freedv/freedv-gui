@@ -23,9 +23,16 @@
 #define __OPTIONS_DIALOG__
 
 #include <wx/clrpicker.h>
+#include <wx/listctrl.h>
+#include <map>
+#include <vector>
+#include <functional>
+#include <wx/propgrid/property.h>
+#include <wx/propgrid/props.h>
 
 #include "../../main.h"
 #include "defines.h"
+#include "audio/IAudioEngine.h"
 
 //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=--=-=-=-=
 // Class OptionsDlg
@@ -34,22 +41,17 @@ class OptionsDlg : public wxDialog
 {
     public:
     OptionsDlg( wxWindow* parent,
-                wxWindowID id = wxID_ANY, const wxString& title = _("Options"), 
+                wxWindowID id = wxID_ANY, const wxString& title = _("Settings"), 
                 const wxPoint& pos = wxDefaultPosition, 
                 const wxSize& size = wxDefaultSize, 
-                long style = wxDEFAULT_DIALOG_STYLE|wxTAB_TRAVERSAL );
+                long style = wxDEFAULT_DIALOG_STYLE|wxRESIZE_BORDER|wxTAB_TRAVERSAL );
         ~OptionsDlg();
 
         void    ExchangeData(int inout, bool storePersistent);
 
         void DisplayFifoPACounters();
         
-        void setSessionActive(bool active) 
-        {
-            sessionActive_ = active; 
-        
-            updateReportingState();
-        }
+        void setSessionActive(bool active);
         
     protected:
 
@@ -61,16 +63,12 @@ class OptionsDlg : public wxDialog
         void    OnClose(wxCloseEvent& event);
         void    OnInitDialog(wxInitDialogEvent& event);
  
-        void    OnTestFrame(wxScrollEvent& event);
-        void    OnChannelNoise(wxScrollEvent& event);
-        void    OnFreeDV700txClip(wxScrollEvent& event);
         void    OnDebugConsole(wxScrollEvent& event);
 
         void    OnFifoReset(wxCommandEvent& event);
         
         void    OnReportingEnable(wxCommandEvent& event);
         void    OnToneStateEnable(wxCommandEvent& event);
-        void    OnMultipleRxEnable(wxCommandEvent& event);
         void    OnFreqModeChangeEnable(wxCommandEvent& event);
         void    OnEnableSpacebarForPTT(wxCommandEvent& event);
         void    OnSetPTTKey(wxCommandEvent& event);
@@ -80,21 +78,60 @@ class OptionsDlg : public wxDialog
         void    enterPTTCaptureMode_();
         void    exitPTTCaptureMode_(bool accept, int keyCode = 0);
 
-        wxTextCtrl   *m_txtCtrlCallSign; // TODO: this should be renamed to tx_txtmsg, and rename all related incl persis strge
-
         wxCheckBox* m_ckHalfDuplex;
 
         wxNotebook  *m_notebook;
+        wxNotebookPage *m_radioTab; // Radio (CAT/PTT Config)
         wxNotebookPage *m_reportingTab; // txt msg/PSK Reporter
         wxNotebookPage *m_rigControlTab; // Rig Control
         wxNotebookPage *m_displayTab; // Waterfall color, other display config
-        wxNotebookPage *m_keyerTab; // Voice Keyer
+        wxNotebookPage *m_rxAudioTab; // Receive Audio devices
+        wxNotebookPage *m_txAudioTab; // Transmit Audio devices
+        wxNotebookPage *m_voiceKeyerTab; // Voice Keyer / Quick Record
         wxNotebookPage *m_modemTab; // 700/OFDM/duplex
-        wxNotebookPage *m_simulationTab; // testing/interference
         wxNotebookPage *m_debugTab; // Debug
+
+        /* Radio tab - VOX PTT Settings */
+        wxCheckBox* m_ckLeftChannelVoxTone;
+
+        /* Radio tab - Hamlib Settings */
+        wxCheckBox *m_ckUseHamlibPTT;
+        wxComboBox *m_cbRigName;
+        wxComboBox *m_cbSerialPort;
+        wxComboBox *m_cbPttSerialPort;
+        wxComboBox *m_cbSerialRate;
+        wxStaticText *m_stIcomCIVHex;
+        wxTextCtrl *m_tcIcomCIVHex;
+        wxComboBox *m_cbPttMethod;
+        wxCheckBox *m_ckForceRTSOn;
+        wxCheckBox *m_ckForceDTROn;
+
+        /* Radio tab - Serial Port Settings */
+        wxCheckBox    *m_ckUseSerialPTT;
+        wxStaticText  *m_staticTextSerialDevice;
+        wxComboBox    *m_cbCtlDevicePath;
+        wxRadioButton *m_rbUseDTR;
+        wxCheckBox    *m_ckRTSPos;
+        wxRadioButton *m_rbUseRTS;
+        wxCheckBox    *m_ckDTRPos;
+
+        /* Radio tab - PTT In Settings */
+        wxCheckBox    *m_ckUsePTTInput;
+        wxStaticText  *m_pttInSerialDeviceLabel;
+        wxCheckBox    *m_ckCTSPos;
+        wxComboBox    *m_cbCtlDevicePathPttIn;
+
+#if defined(WIN32)
+        /* Radio tab - OmniRig Settings */
+        wxCheckBox    *m_ckUseOmniRig;
+        wxComboBox    *m_cbOmniRigRigId;
+#endif
+
+        wxButton* m_buttonTestPTT;
         
         /* Hamlib options */
         wxCheckBox    *m_ckboxUseAnalogModes;
+        wxCheckBox    *m_ckboxSaveRestoreFrequency;
         wxRadioButton *m_ckboxEnableFreqModeChanges;
         wxRadioButton *m_ckboxEnableFreqChangesOnly;
         wxRadioButton *m_ckboxNoFreqModeChanges;
@@ -139,22 +176,48 @@ class OptionsDlg : public wxDialog
         wxTextCtrl   *m_txtCtrlQuickRecordRawPath;
         wxButton     *m_buttonChooseQuickRecordDecodedPath;
         wxTextCtrl   *m_txtCtrlQuickRecordDecodedPath;
-        
+
+        /* Audio tab - device selection lists */
+        wxListCtrl* m_lcSoundCard1InDevice;
+        wxListCtrl* m_lcSoundCard1OutDevice;
+        wxListCtrl* m_lcSoundCard2InDevice;
+        wxListCtrl* m_lcSoundCard2OutDevice;
+
+        /* Audio tab - selected device text controls (readonly) */
+        wxTextCtrl* m_tcSoundCard1InDevice;
+        wxTextCtrl* m_tcSoundCard1OutDevice;
+        wxTextCtrl* m_tcSoundCard2InDevice;
+        wxTextCtrl* m_tcSoundCard2OutDevice;
+
+        /* Audio tab - test buttons */
+        wxButton*    m_btnSoundCard1InTest;
+        wxButton*    m_btnSoundCard1OutTest;
+        wxButton*    m_btnSoundCard2InTest;
+        wxButton*    m_btnSoundCard2OutTest;
+
+        /* Audio tab - refresh buttons */
+        wxButton*    m_btnRefreshRxAudio;
+        wxButton*    m_btnRefreshTxAudio;
+
+        /* Audio tab - receive only */
+        wxCheckBox*  m_ckTxReceiveOnly;
+
+        void OnSoundCard1InTest(wxCommandEvent& event);
+        void OnSoundCard1OutTest(wxCommandEvent& event);
+        void OnSoundCard2InTest(wxCommandEvent& event);
+        void OnSoundCard2OutTest(wxCommandEvent& event);
+        void OnSoundCard1InDeviceSelect(wxListEvent& event);
+        void OnSoundCard1OutDeviceSelect(wxListEvent& event);
+        void OnSoundCard2InDeviceSelect(wxListEvent& event);
+        void OnSoundCard2OutDeviceSelect(wxListEvent& event);
+        void OnTxReceiveOnlyChanged(wxCommandEvent& event);
+        void OnRefreshAudioDevices(wxCommandEvent& event);
+
         /* test frames, other simulated channel impairments */
-
-        wxCheckBox   *m_ckboxTestFrame;
-        wxCheckBox   *m_ckboxChannelNoise;
-        wxTextCtrl   *m_txtNoiseSNR;
-        wxCheckBox   *m_ckboxAttnCarrierEn;
-        wxTextCtrl   *m_txtAttnCarrier;
-
         wxCheckBox   *m_ckboxTone;
         wxTextCtrl   *m_txtToneFreqHz;
         wxTextCtrl   *m_txtToneAmplitude;
 
-        wxCheckBox   *m_ckboxFreeDV700txClip;
-        wxCheckBox   *m_ckboxFreeDV700txBPF;
-        wxCheckBox   *m_ckboxEnableLegacyModes;
         wxCheckBox   *m_ckboxAutoStartOnLaunch;
 
         wxRadioButton *m_rb_textEncoding1;
@@ -191,11 +254,8 @@ class OptionsDlg : public wxDialog
         wxStaticText  *m_textPA1;
         wxStaticText  *m_textPA2;
         wxTextCtrl    *m_txtCtrlFifoSize;
-        wxCheckBox    *m_ckboxTxRxThreadPriority;
-        wxCheckBox    *m_ckboxTxRxDumpTiming;
         wxCheckBox    *m_ckboxTxRxDumpFifoState;
         wxCheckBox    *m_ckboxVerbose;
-        wxCheckBox    *m_ckboxFreeDVAPIVerbose;
         wxCheckBox    *m_experimentalFeatures;
         wxCheckBox    *m_showDecodeStats;
         
@@ -205,8 +265,6 @@ class OptionsDlg : public wxDialog
 
         wxCheckBox   *m_ckboxDebugConsole;
 
-        wxCheckBox*  m_ckboxMultipleRx;
-        wxCheckBox*  m_ckboxSingleRxThread;
         wxTextCtrl*  m_statsResetTime;
         
         wxCheckBox*  m_ckbox_use_utc_time;
@@ -216,31 +274,79 @@ class OptionsDlg : public wxDialog
         wxTextCtrl* m_txtCtrlNewFrequency;
         wxButton*   m_freqListAdd;
         wxButton*   m_freqListRemove;
-        wxButton*   m_freqListMoveUp;
-        wxButton*   m_freqListMoveDown;
         
         unsigned int  event_in_serial, event_out_serial;
 
         void OnChooseVoiceKeyerWaveFilePath(wxCommandEvent& event);
         void OnChooseQuickRecordPath(wxCommandEvent& event);
         void OnChooseCsvLogFilePath(wxCommandEvent& event);
+
+        /* Radio tab event handlers */
+        void PTTUseHamLibClicked(wxCommandEvent& event);
+        void PTTUseSerialClicked(wxCommandEvent& event);
+#if defined(WIN32)
+        void PTTUseOmniRigClicked(wxCommandEvent& event);
+#endif
+        void PTTUseSerialInputClicked(wxCommandEvent& event);
+        void HamlibRigNameChanged(wxCommandEvent& event);
+        void OnHamlibSerialPortChanged(wxCommandEvent& event);
+        void OnHamlibPttMethodChanged(wxCommandEvent& event);
+        void resetIcomCIVStatus();
+        void OnTestPTT(wxCommandEvent& event);
         
         void OnReportingFreqSelectionChange(wxCommandEvent& event);
         void OnReportingFreqTextChange(wxCommandEvent& event);
         void OnReportingFreqAdd(wxCommandEvent& event);
         void OnReportingFreqRemove(wxCommandEvent& event);
-        void OnReportingFreqMoveUp(wxCommandEvent& event);
-        void OnReportingFreqMoveDown(wxCommandEvent& event);
         
      private:
+         // The row of the frequency list holding the frequency text gives, or
+         // wxNOT_FOUND: by value (to the precision the list shows), so that
+         // "10.136" finds the "10.1360" shown.
+         int findFrequency_(wxString const& text) const;
+
          void updateReportingState();
+         bool checkReportingSettings_();
          void updateChannelNoiseState();
-         void updateAttnCarrierState();
          void updateToneState();
-         void updateMultipleRxState();
          void updateRigControlState();
-         
+         void updateRadioControlState();
+         void populatePortList();
+         void populateBaudRateList(int min = 0, int max = 0);
+
+         void populateAudioDeviceList(wxListCtrl* list, IAudioEngine::AudioDirection direction);
+         void selectListDevice(wxListCtrl* list, wxTextCtrl* tc, const wxString& devName);
+         void onAudioDeviceSelected(wxListCtrl* list, wxTextCtrl* tc, long index);
+         static wxString getSelectedAudioDeviceName(wxTextCtrl* tc);
+         void testAudioOutput(const wxString& devName, wxButton* btn);
+         void testAudioInput(const wxString& inDevName, const wxString& outDevName, wxButton* btn);
+
          bool sessionActive_;
+
+         // What's shown and edited: a copy of the configuration as it was
+         // when it was shown (or last applied), and that copy as edited.
+         // Their differences are merged into wxGetApp().appConfiguration
+         // (see ExchangeData()).
+         FreeDVConfiguration originalConfig_;
+         FreeDVConfiguration editedConfig_;
+
+         // Notes shown while FreeDV is running, on the pages whose settings
+         // restart or reconnect something when they're applied.
+         struct RunningNote
+         {
+             wxStaticText* note;
+             wxString text;
+             int wrappedWidth; // what the label is wrapped to now, or -1
+         };
+         std::vector<RunningNote> runningNotes_;
+         wxStaticText* addRunningNote_(wxWindow* page, wxString const& text, const char* name);
+         void wrapRunningNote_(RunningNote& entry);
+         bool isTesting_;
+         std::thread* m_audioPlotThread;
+
+         // Internal (config) device names for each row of the audio device lists.
+         // The lists themselves show the user-friendly names.
+         std::map<wxListCtrl*, std::vector<wxString>> audioDeviceNames_;
 };
 
 #endif // __OPTIONS_DIALOG__

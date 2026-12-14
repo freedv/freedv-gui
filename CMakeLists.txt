@@ -15,7 +15,7 @@ endif()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum OS X deployment version")
 
 set(PROJECT_NAME FreeDV)
-set(PROJECT_VERSION 2.4.2)
+set(PROJECT_VERSION 3.0.0)
 set(PROJECT_DESCRIPTION "HF Digital Voice for Radio Amateurs")
 set(PROJECT_HOMEPAGE_URL "https://freedv.org")
 
@@ -450,11 +450,6 @@ if(libressl_POPULATED)
     freedv_release_build_of_dependency("${libressl_SOURCE_DIR}")
 endif()
 
-#
-# Build codec2
-#
-include(cmake/BuildCodec2.cmake)
-
 if (NOT USE_NATIVE_AUDIO AND LINUX)
     message(WARNING "Use of PortAudio on Linux has been deprecated and may be explicitly disallowed in a future release. It is highly recommended that you use FreeDV's built-in PulseAudio support instead as this generally gives better results, especially on distributions that now use pipewire for audio.")
 endif(NOT USE_NATIVE_AUDIO AND LINUX)
@@ -670,6 +665,11 @@ enable_testing()
 endif(UNITTEST)
 
 #
+# Translations (needs to come before src so the app bundle can include them)
+#
+add_subdirectory(po)
+
+#
 # Freedv
 #
 add_subdirectory(src)
@@ -841,6 +841,11 @@ endmacro()
 
 DefineAudioTest(RADEV1)
 
+# The -txfile/-txoutfile and -rxfile/-rxoutfile unit-test options.
+add_test(NAME ut_file_recording
+         COMMAND sh -c "${CMAKE_CURRENT_SOURCE_DIR}/test/test_ut_recording.sh")
+freedv_set_test_pass_criteria(ut_file_recording "PASS: file input and output")
+
 if(NOT ENABLE_RTSAN)
 # Note: loading/saving feature files is currently not RT-safe
 add_test(NAME rade_loss
@@ -848,26 +853,176 @@ add_test(NAME rade_loss
 freedv_set_test_pass_criteria(rade_loss "PASS")
 endif(NOT ENABLE_RTSAN)
 
-DefineAudioTest(700D)
-DefineAudioTest(700E)
-DefineAudioTest(1600)
-
 add_test(NAME rade_reporting_clean COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test/test_rade_reporting.sh)
 freedv_set_test_pass_criteria(rade_reporting_clean "Reporting callsign ZZ0ZZZ @ SNR")
 
-add_test(NAME rade_reporting_awgn COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test/test_rade_reporting.sh ${CMAKE_BINARY_DIR}/codec2_build awgn)
+add_test(NAME rade_reporting_awgn COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test/test_rade_reporting.sh awgn)
 freedv_set_test_pass_criteria(rade_reporting_awgn "Reporting callsign ZZ0ZZZ @ SNR")
 
-add_test(NAME rade_reporting_mpp COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test/test_rade_reporting.sh ${CMAKE_BINARY_DIR}/codec2_build mpp)
+add_test(NAME rade_reporting_mpp COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test/test_rade_reporting.sh mpp)
 freedv_set_test_pass_criteria(rade_reporting_mpp "Reporting callsign ZZ0ZZZ @ SNR")
+
+# The icon files for each platform: that they hold FreeDV's icon, in the sizes
+# each looks for, and have been remade since contrib/icon last changed (see
+# contrib/icon/update-icons.sh). The same everywhere, so not run on Windows.
+if(NOT WIN32)
+add_test(NAME icon_files
+         COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/test_icon_files.py ${CMAKE_CURRENT_SOURCE_DIR})
+set_tests_properties(icon_files PROPERTIES PASS_REGULAR_EXPRESSION "Icon files OK")
+endif(NOT WIN32)
+
+# The icon that macOS shows for FreeDV.app (in the Finder, the Dock and so on)
+# on the version of macOS it's run on. CI also runs this on older versions of
+# macOS than it builds on (see .github/workflows/cmake-macos.yml).
+if(APPLE)
+add_test(NAME macos_app_icon
+         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/test/test_macos_app_icon.sh ${CMAKE_BINARY_DIR}/src/FreeDV.app)
+set_tests_properties(macos_app_icon PROPERTIES PASS_REGULAR_EXPRESSION "PASS")
+endif(APPLE)
+
+# GUI tests: Python scripts that drive FreeDV's user interface (see test/gui).
+# These are labeled so that they can be run (ctest -L gui) or skipped
+# (ctest -LE gui) as a group. On macOS, they need four loopback audio devices
+# (see test/gui/freedvtest/audio.py), and skip (exit code 77) what can't be
+# done there. They take over the screen, keyboard focus and mouse pointer
+# while they run. In sanitizer builds, as with the other tests, only a
+# sanitizer's report in FreeDV's output fails them (the scripts show that
+# output whenever there's one in it).
+if(LINUX OR APPLE)
+foreach(scenario first_run second_run receive_only odd_starting_points cancel auto_select radio_control hamlib_start reporting invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign import import_more)
+    add_test(NAME gui_setup_wizard_${scenario}
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_setup_wizard.py ${scenario})
+    set_tests_properties(gui_setup_wizard_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+    freedv_set_test_pass_criteria(gui_setup_wizard_${scenario})
+endforeach(scenario)
+
+# These also need a window manager to be running and, other than live_view
+# (which is skipped if the public FreeDV Reporter server can't be reached), the
+# Python packages listed in test/gui/freedvtest/reporter.py.
+foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running new_callsign refused_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
+    add_test(NAME gui_reporter_${scenario}
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_reporter.py ${scenario})
+    set_tests_properties(gui_reporter_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+    freedv_set_test_pass_criteria(gui_reporter_${scenario})
+endforeach(scenario)
+
+# GTK only: it's GTK_THEME that turns the window dark here, which does
+# nothing on macOS.
+if(LINUX)
+    add_test(NAME gui_reporter_dark_appearance
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_reporter.py dark_appearance)
+    set_tests_properties(gui_reporter_dark_appearance PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+    freedv_set_test_pass_criteria(gui_reporter_dark_appearance)
+endif(LINUX)
+
+foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window reporting voice_keyer display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign out_of_range_config ptt_key_names auto_start while_running opened_while_running)
+    add_test(NAME gui_settings_${scenario}
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_settings.py ${scenario})
+    set_tests_properties(gui_settings_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+    freedv_set_test_pass_criteria(gui_settings_${scenario})
+endforeach(scenario)
+
+# These measure what FreeDV plays and records, so they're kept from running
+# alongside anything else.
+foreach(scenario transmit ptt_key ptt_key_elsewhere tx_level receive analog play_file play_file_loop voice_keyer voice_keyer_reply voice_keyer_files voice_keyer_re_record voice_keyer_re_record_same_file recording recording_options unwritable_files monitor_volume mouse_controls tune_level_per_band frequency_units time_out_timer voice_keyer_time_out ptt_key_time_out menus help_and_restore default_config config_migration_failure exit_menu reporting_without_callsign band_names appearance_change tab_layout heard_list window_geometry receive_reports receive_not_a_callsign test_tone duplex_while_running audio_while_running exit_while_tuning old_settings bad_command_line invalid_frequency restart_cycles stop_while_playing_file flapping_transmit stop_while_recording voice_keyer_recording_stop voice_keyer_recording_while_running exit_during_on_off udp_reporting_while_running window_icon window_position)
+    add_test(NAME gui_main_window_${scenario}
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_main_window.py ${scenario})
+    set_tests_properties(gui_main_window_${scenario} PROPERTIES LABELS gui RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
+    freedv_set_test_pass_criteria(gui_main_window_${scenario})
+endforeach(scenario)
+
+# The reporter scenario needs what the FreeDV Reporter tests do.
+foreach(scenario manual frequency_in_khz callsign_list reporter selected_khz no_udp)
+    add_test(NAME gui_log_qso_${scenario}
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_log_qso.py ${scenario})
+    set_tests_properties(gui_log_qso_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+    freedv_set_test_pass_criteria(gui_log_qso_${scenario})
+endforeach(scenario)
+
+foreach(scenario controls out_of_range volume equalizer equalizer_receive_only noise_suppression default_config one_sound_card)
+    add_test(NAME gui_filter_${scenario}
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_filter.py ${scenario})
+    set_tests_properties(gui_filter_${scenario} PROPERTIES LABELS gui RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
+    freedv_set_test_pass_criteria(gui_filter_${scenario})
+endforeach(scenario)
+
+# These need a C compiler when run, for what stands in for a serial port's
+# control lines (see test/gui/freedvtest/serial.py).
+foreach(scenario rts polarity ptt_input errors settings_ptt_test)
+    add_test(NAME gui_serial_ptt_${scenario}
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_serial_ptt.py ${scenario})
+    set_tests_properties(gui_serial_ptt_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+    freedv_set_test_pass_criteria(gui_serial_ptt_${scenario})
+endforeach(scenario)
+
+# device_removed and sound_server_restarted run a sound server of their own
+# (PipeWire), and are skipped if they can't.
+foreach(scenario missing_device low_sample_rate no_devices partly_configured receive_only device_moved receive_only_device_moved
+         device_removed sound_server_restarted sound_server_gone_while_starting
+         sound_card_gone_while_starting sound_server_gone_while_opening_streams)
+    add_test(NAME gui_audio_errors_${scenario}
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_audio_errors.py ${scenario})
+    set_tests_properties(gui_audio_errors_${scenario} PROPERTIES LABELS gui RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
+    freedv_set_test_pass_criteria(gui_audio_errors_${scenario})
+endforeach(scenario)
+
+foreach(scenario tuning tuned_away drawing waterfall_colours spectrum_averaging sized_plots translated_layout)
+    add_test(NAME gui_plots_${scenario}
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_plots.py ${scenario})
+    set_tests_properties(gui_plots_${scenario} PROPERTIES LABELS gui RUN_SERIAL TRUE SKIP_RETURN_CODE 77)
+    freedv_set_test_pass_criteria(gui_plots_${scenario})
+endforeach(scenario)
+
+foreach(scenario meter agc agc_off saved_gain)
+    add_test(NAME gui_level_meter_agc_${scenario}
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_level_meter_agc.py ${scenario})
+    set_tests_properties(gui_level_meter_agc_${scenario} PROPERTIES LABELS gui RUN_SERIAL TRUE)
+endforeach(scenario)
+
+# These use Hamlib's rigctld as the radio, and are skipped without it.
+foreach(scenario control frequency_only save_restore_frequency mode_display analog_sideband editing_frequency unreachable serial_ptt ptt_test missing_port receive_after_transmit lost settings_while_running)
+    add_test(NAME gui_rig_control_${scenario}
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_rig_control.py ${scenario})
+    set_tests_properties(gui_rig_control_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+    freedv_set_test_pass_criteria(gui_rig_control_${scenario})
+endforeach(scenario)
+
+# How FreeDV's test agent answers what it can't carry out (src/test_agent.cpp).
+add_test(NAME gui_agent_errors
+         COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_agent.py errors)
+set_tests_properties(gui_agent_errors PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+freedv_set_test_pass_criteria(gui_agent_errors)
+endif(LINUX OR APPLE)
+
+# Small libraries the GUI tests load into FreeDV (see test/gui/freedvtest),
+# put in test/gui. It's FreeDV that the sanitizers are there to check, so these
+# aren't built with them.
+function(freedv_add_test_shim name)
+    add_library(freedvtest_${name} SHARED test/gui/freedvtest/${name}.c)
+    set_target_properties(freedvtest_${name} PROPERTIES
+        PREFIX ""
+        SUFFIX ".so"
+        OUTPUT_NAME ${name}
+        LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/test/gui)
+    target_compile_options(freedvtest_${name} PRIVATE -fno-sanitize=all)
+    target_link_options(freedvtest_${name} PRIVATE -fno-sanitize=all)
+    target_link_libraries(freedvtest_${name} PRIVATE ${CMAKE_DL_LIBS} Threads::Threads)
+endfunction()
+
+if(LINUX OR APPLE)
+    freedv_add_test_shim(serial_shim)
+endif(LINUX OR APPLE)
+if(LINUX)
+    freedv_add_test_shim(pulse_shim)
+endif(LINUX)
 
 # By default, CTest kills a test that runs past its timeout with SIGKILL, which
 # nothing can clean up after: FreeDV, its helpers (sox, parecord,
 # hamlibserver.py on its fixed UDP port...) and the virtual audio cables would
 # be left for the next test. The test scripts clean up on SIGTERM instead
-# (test/virtual_audio_common.sh), so send that, and allow them time to do it
-# before SIGKILL. (CMake 3.27 and later; earlier versions ignore these
-# properties. Windows has no such signals.)
+# (test/virtual_audio_common.sh, test/gui/freedvtest), so send that, and allow
+# them time to do it before SIGKILL. (CMake 3.27 and later; earlier versions
+# ignore these properties. Windows has no such signals.)
 if(NOT WIN32)
     get_property(FREEDV_TESTS DIRECTORY PROPERTY TESTS)
     if(FREEDV_TESTS)

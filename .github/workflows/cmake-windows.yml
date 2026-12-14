@@ -1,16 +1,37 @@
 name: Build FreeDV (Windows)
 
 on:
-  push:
-    branches-ignore:
-    - 'dr-render-manual'
+  # Run on the result of merging the pull request, rather than on its branch,
+  # so that what's already been merged into its base is tested too.
+  pull_request:
+    types: [opened, synchronize, reopened, labeled]
     paths-ignore:
     - "**.md"
     - "**/README"
+  # Merges, in effect.
+  push:
+    branches:
+    - master
+    - 'v*-dev'
+    paths-ignore:
+    - "**.md"
+    - "**/README"
+  # "Run workflow", for a branch without a pull request, for instance.
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: 'Which jobs to run (see "scope")'
+        type: choice
+        options: [full, pr]
+        default: full
 
+# A newer push to a pull request cancels the run for the one before. Merges
+# aren't cancelled, so that each gets a full set of results. Adding a label
+# other than full-ci runs nothing (see "scope"), so that gets a group of its
+# own rather than cancelling the run already under way.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref && github.ref || github.run_id }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ (github.event.action == 'labeled' && github.event.label.name != 'full-ci') && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
     
 env:
   # ccache skips compiles that use precompiled headers (wxWidgets and
@@ -27,7 +48,112 @@ env:
   BUILD_TYPE: Debug
 
 jobs:
+  # Which jobs to run ("tier"):
+  #
+  # - full: everything, including PGO builds, every sanitizer, the other
+  #   distributions, OS versions and architectures, and signing (given the
+  #   secrets). For merges to master and the v*-dev branches, pull requests
+  #   labelled "full-ci", and "Run workflow" unless told otherwise.
+  # - pr: lint, plain unsigned packages to try out, and the unit and GUI tests
+  #   in one configuration per platform (plus one with ASan and UBSan on
+  #   Linux). Enough to catch most problems in under an hour without holding
+  #   up everything else. For every other pull request.
+  # - none: nothing new to build or test: a label other than full-ci was
+  #   added, or a push to a pull request changed only documentation.
+  scope:
+    runs-on: ubuntu-slim
+    outputs:
+      tier: ${{ steps.scope.outputs.tier }}
+    steps:
+    - id: scope
+      env:
+        TIER: ${{ (github.event.action == 'labeled' && github.event.label.name != 'full-ci') && 'none' || (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.tier != 'pr') || contains(github.event.pull_request.labels.*.name, 'full-ci')) && 'full' || 'pr' }}
+        ACTION: ${{ github.event.action }}
+        BEFORE: ${{ github.event.before }}
+        AFTER: ${{ github.event.after }}
+        REPO: ${{ github.repository }}
+        GH_TOKEN: ${{ github.token }}
+      run: |
+          # paths-ignore can't skip a pull request push that only changes
+          # documentation: for pull requests it looks at everything the pull
+          # request changes, not at what the push changed. So look here. When
+          # that can't be told (the API fails, a force push to unrelated
+          # history, 300 or more files), run as usual.
+          if [ "$ACTION" = synchronize ] && [ "$TIER" != none ]; then
+              if files=$(gh api "repos/$REPO/compare/$BEFORE...$AFTER" --jq '.files[].filename') \
+                  && [ -n "$files" ] && [ "$(printf '%s\n' "$files" | wc -l)" -lt 300 ]; then
+                  echo "Changed by this push:"
+                  printf '%s\n' "$files" | sed 's/^/  /'
+                  # (The same files paths-ignore skips: **.md and **/README.)
+                  if ! printf '%s\n' "$files" | grep -qvE '(\.md|(^|/)README)$'; then
+                      echo "Only documentation changed, so there's nothing new to build or test."
+                      TIER=none
+                  fi
+              else
+                  echo "Couldn't tell what this push changed, so running as usual."
+              fi
+          fi
+          echo "tier=$TIER" >> "$GITHUB_OUTPUT"
+
+  # Not on a merge: plain installers (no PGO), to try out. (No ccache: merges
+  # don't build these, so there'd be nothing for a branch to start from, and
+  # each branch's own cache would count towards the repository's 10 GB.)
+  build-installer:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.tier == 'pr' }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86_64, aarch64]
+
+    runs-on: ubuntu-22.04
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Install required packages
+      shell: bash
+      working-directory: ${{github.workspace}}
+      run: |
+          sudo apt-get update
+          sudo apt-get install nsis autoconf automake libtool libltdl-dev pkg-config gettext
+
+    - uses: ./.github/actions/download-mingw-llvm
+
+    - name: Configure freedv-gui (unsigned)
+      shell: bash
+      working-directory: ${{github.workspace}}
+      run: |
+        export PATH=${{github.workspace}}/llvm-mingw-20260908-ucrt-ubuntu-22.04-x86_64/bin:$PATH
+        mkdir build_windows
+        cd build_windows
+        cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_TOOLCHAIN_FILE=${{github.workspace}}/cross-compile/freedv-mingw-llvm-${{ matrix.arch }}.cmake ..
+
+    - name: Build freedv-gui (unsigned)
+      shell: bash
+      working-directory: ${{github.workspace}}/build_windows
+      run: |
+        export PATH=${{github.workspace}}/llvm-mingw-20260908-ucrt-ubuntu-22.04-x86_64/bin:$PATH
+        make -j$(nproc) package
+
+    - name: Calculate installer filename
+      shell: bash
+      id: installer-filename
+      working-directory: ${{github.workspace}}/build_windows
+      run: |
+          echo "INSTALLER_FILENAME=$(ls FreeDV*.exe)" >> "$GITHUB_OUTPUT"
+
+    - name: Upload installer
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.installer-filename.outputs.INSTALLER_FILENAME }}
+        path: ${{github.workspace}}/build_windows/${{ steps.installer-filename.outputs.INSTALLER_FILENAME }}
+        archive: false
+
   build-pgo-inst:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.tier == 'full' }}
     outputs: 
       INSTALLER_FILENAME: ${{ steps.installer-filename.outputs.INSTALLER_FILENAME }}
 
@@ -53,7 +179,7 @@ jobs:
       working-directory: ${{github.workspace}}
       run: |
           sudo apt-get update
-          sudo apt-get install nsis autoconf automake libtool libltdl-dev pkg-config
+          sudo apt-get install nsis autoconf automake libtool libltdl-dev pkg-config gettext
 
     - uses: ./.github/actions/download-mingw-llvm
 
@@ -96,6 +222,8 @@ jobs:
   # that a plain Release build's counters can't see, not to represent
   # production performance.
   build-sanitizer:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.tier == 'full' }}
     strategy:
       fail-fast: false
       matrix:
@@ -178,26 +306,20 @@ jobs:
   # are too slow for, so as with ctest on macOS/Linux the sanitizer variants
   # fail only on a sanitizer report, a crash or a timeout (see -SanitizerMode
   # in RunUnitTests.ps1).
+  #
+  # On a pull request (the "pr" tier), only the plain x86_64 variant, which is
+  # also the one the GUI tests use.
   build-unit-tests:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.tier != 'none' }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-        - variant: plain
-          sanitizer_flag: ""
-          arch: x86_64
-        - variant: plain
-          sanitizer_flag: ""
-          arch: aarch64
-        - variant: UBSAN
-          sanitizer_flag: -DENABLE_UBSAN=1
-          arch: x86_64
-        - variant: UBSAN
-          sanitizer_flag: -DENABLE_UBSAN=1
-          arch: aarch64
+        variant: ${{ fromJSON(needs.scope.outputs.tier == 'full' && '["plain", "UBSAN", "ASAN"]' || '["plain"]') }}
+        arch: ${{ fromJSON(needs.scope.outputs.tier == 'full' && '["x86_64", "aarch64"]' || '["x86_64"]') }}
+        exclude:
         - variant: ASAN
-          sanitizer_flag: -DENABLE_ASAN=1
-          arch: x86_64
+          arch: aarch64
 
     runs-on: ubuntu-22.04
 
@@ -233,7 +355,7 @@ jobs:
         export PATH=${{github.workspace}}/llvm-mingw-20260908-ucrt-ubuntu-22.04-x86_64/bin:$PATH
         mkdir build_windows
         cd build_windows
-        cmake ${{ matrix.sanitizer_flag }} -DUNITTEST=1 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_TOOLCHAIN_FILE=${{github.workspace}}/cross-compile/freedv-mingw-llvm-${{ matrix.arch }}.cmake ..
+        cmake ${{ matrix.variant == 'UBSAN' && '-DENABLE_UBSAN=1' || matrix.variant == 'ASAN' && '-DENABLE_ASAN=1' || '' }} -DUNITTEST=1 -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache -DCMAKE_TOOLCHAIN_FILE=${{github.workspace}}/cross-compile/freedv-mingw-llvm-${{ matrix.arch }}.cmake ..
 
     - name: Build unit tests (${{ matrix.variant }})
       shell: bash
@@ -253,29 +375,41 @@ jobs:
         name: unit-tests-${{ matrix.variant }}-${{ matrix.arch }}
         path: ${{github.workspace}}/build_windows/unit_tests
 
+    # FreeDV itself, as built for testing (with the GUI test agent), for the
+    # gui-tests job below: the files the installer would put in place, plus
+    # the rigctld built along with Hamlib for the rig control tests.
+    - name: Build FreeDV for the GUI tests
+      if: ${{ matrix.variant == 'plain' && matrix.arch == 'x86_64' }}
+      shell: bash
+      working-directory: ${{github.workspace}}/build_windows
+      run: |
+        export PATH=${{github.workspace}}/llvm-mingw-20260908-ucrt-ubuntu-22.04-x86_64/bin:$PATH
+        make -j$(nproc) package
+        mkdir gui_tests
+        cp -r _CPack_Packages/*/NSIS/FreeDV-*/bin _CPack_Packages/*/NSIS/FreeDV-*/share gui_tests/
+        cp external/dist/bin/rigctld.exe gui_tests/bin/
+
+    - name: Stash for gui-tests job
+      if: ${{ matrix.variant == 'plain' && matrix.arch == 'x86_64' }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: gui-tests-${{ matrix.arch }}
+        path: ${{github.workspace}}/build_windows/gui_tests
+
   unit-tests:
     strategy:
       fail-fast: false
       matrix:
-        include:
-        - variant: plain
-          arch: x86_64
-          runner: windows-2022
-        - variant: plain
-          arch: aarch64
-          runner: windows-11-arm
-        - variant: UBSAN
-          arch: x86_64
-          runner: windows-2022
-        - variant: UBSAN
-          arch: aarch64
-          runner: windows-11-arm
+        # The same as build-unit-tests above.
+        variant: ${{ fromJSON(needs.scope.outputs.tier == 'full' && '["plain", "UBSAN", "ASAN"]' || '["plain"]') }}
+        arch: ${{ fromJSON(needs.scope.outputs.tier == 'full' && '["x86_64", "aarch64"]' || '["x86_64"]') }}
+        exclude:
         - variant: ASAN
-          arch: x86_64
-          runner: windows-2022
+          arch: aarch64
 
-    runs-on: ${{ matrix.runner }}
-    needs: build-unit-tests
+    runs-on: ${{ matrix.arch == 'aarch64' && 'windows-11-arm' || 'windows-2022' }}
+    needs: [build-unit-tests, scope]
+    if: ${{ needs.scope.outputs.tier != 'none' }}
     env:
       # Only have an effect on the sanitizer builds. Bare relative filenames
       # are used for the same reason as in windows-audio-test.yml: a drive
@@ -295,12 +429,71 @@ jobs:
       run: |
           .\RunUnitTests.ps1 ${{ matrix.variant != 'plain' && '-SanitizerMode' || '' }}
 
+  # The GUI tests (test/gui), with the two virtual audio cables that the
+  # other tests use: each is shared, one for the radio's input and output and
+  # the other for the microphone and speaker (see freedvtest.audio). Run by
+  # test/gui/run_tests.py, as there's no build folder here for CTest.
+  gui-tests:
+    runs-on: windows-2022
+    needs: [build-unit-tests, scope]
+    if: ${{ needs.scope.outputs.tier != 'none' }}
+    timeout-minutes: 120
+    env:
+      RADIO_TO_COMPUTER_DEVICE: "Line 1 (Virtual Audio Cable)"
+      COMPUTER_TO_RADIO_DEVICE: "Line 1 (Virtual Audio Cable)"
+      MICROPHONE_TO_COMPUTER_DEVICE: "CABLE Output (VB-Audio Virtual Cable)"
+      COMPUTER_TO_SPEAKER_DEVICE: "Speakers (VB-Audio Virtual Cable)"
+      FREEDVTEST_AUDIO_DEVICES: "Line 1 (Virtual Audio Cable),Line 1 (Virtual Audio Cable),Speakers (VB-Audio Virtual Cable),Speakers (VB-Audio Virtual Cable)"
+      FREEDV_BINARY: ${{github.workspace}}\gui_tests\bin\freedv.exe
+      RIGCTLD: ${{github.workspace}}\gui_tests\bin\rigctld.exe
+      PYTHONIOENCODING: utf-8
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - uses: actions/download-artifact@v8
+      with:
+        name: gui-tests-x86_64
+        path: ${{github.workspace}}\gui_tests
+
+    - uses: ./.github/actions/setup-windows-audio-drivers
+      with:
+        install-freedv: 'false'
+
+    - uses: ./.github/actions/configure-windows-audio-devices
+
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.13'
+
+    - name: Install Python packages
+      shell: pwsh
+      run: |
+          # sounddevice plays and records; the rest is for the FreeDV
+          # Reporter server that the tests run.
+          pip install sounddevice aiohttp python-socketio aiosqlite
+
+    # live_view uses the public FreeDV Reporter server.
+    - name: Run GUI tests
+      shell: pwsh
+      run: |
+          python test\gui\run_tests.py --retries 1 --exclude reporter:live_view --logs gui_test_logs
+
+    - name: Upload GUI test logs
+      if: ${{ failure() }}
+      uses: actions/upload-artifact@v7
+      with:
+        name: gui-test-logs-windows-x86_64
+        path: ${{github.workspace}}\gui_test_logs
+
   # rade_tx_wav / rade_rx_wav are excluded from the Windows build in the rade_c
   # fork (if(NOT WIN32) in src/CMakeLists.txt), so the RADE loss threshold can't be
   # derived on the Windows runners. Compute the software-only baseline here on Linux
   # and hand the resulting threshold to the Windows RADE loss test. See
   # https://github.com/drowe67/radae/blob/dr-tx-bpf/doc/verification/verification_procedure.md
   rade-loss-baseline:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.tier != 'none' }}
     runs-on: ubuntu-22.04
     outputs:
       baseline: ${{ steps.baseline.outputs.baseline }}
@@ -370,7 +563,8 @@ jobs:
           arch: x86_64
 
     runs-on: ${{ matrix.runner }}
-    needs: build-pgo-inst
+    needs: [build-pgo-inst, scope]
+    if: ${{ needs.scope.outputs.tier == 'full' }}
     env:
       # The radio path is on VAC and the mic/speaker on VB-Cable, not the other way
       # around: VB-Cable occasionally inserts ~10 ms of silence into its loop early in a
@@ -431,7 +625,8 @@ jobs:
         arch: [x86_64, aarch64]
 
     runs-on: ubuntu-22.04
-    needs: collect-pgo-profile
+    needs: [collect-pgo-profile, scope]
+    if: ${{ needs.scope.outputs.tier == 'full' }}
 
     env:
       PKCS11_PROXY_SOCKET: tcp://127.0.0.1:2222
@@ -451,7 +646,7 @@ jobs:
       working-directory: ${{github.workspace}}
       run: |
           sudo apt-get update
-          sudo apt-get install nsis autoconf automake libtool libltdl-dev pkg-config
+          sudo apt-get install nsis autoconf automake libtool libltdl-dev pkg-config gettext
 
     - uses: ./.github/actions/download-mingw-llvm
 
@@ -559,15 +754,15 @@ jobs:
         path: ${{github.workspace}}/build_windows/${{ steps.installer-filename.outputs.INSTALLER_FILENAME }}
         archive: false
 
+  # On a pull request (the "pr" tier), against build-installer's x86_64
+  # installer instead of the PGO-optimised ones.
   test:
-    needs: [build-pgo-use-profile, rade-loss-baseline]
+    needs: [build-installer, build-pgo-use-profile, rade-loss-baseline, scope]
+    if: ${{ !cancelled() && needs.rade-loss-baseline.result == 'success' && (needs.build-pgo-use-profile.result == 'success' || (needs.scope.outputs.tier == 'pr' && needs.build-installer.result == 'success')) }}
     uses: ./.github/workflows/windows-audio-test.yml
     with:
-      matrix-json: |
-        [
-          {"runner": "windows-2022", "arch": "x86_64"},
-          {"runner": "windows-11-arm", "arch": "aarch64"}
-        ]
+      matrix-json: >-
+        ${{ needs.scope.outputs.tier == 'full' && '[{"runner": "windows-2022", "arch": "x86_64"}, {"runner": "windows-11-arm", "arch": "aarch64"}]' || '[{"runner": "windows-2022", "arch": "x86_64"}]' }}
       loss-threshold: ${{ needs.rade-loss-baseline.outputs.threshold }}
 
   # Runs the same test suite as `test`, but against the sanitizer-instrumented
@@ -579,7 +774,8 @@ jobs:
   # catches a real memory-safety/UB bug (an abort with a diagnostic in the
   # log), not whether a loss threshold was met under instrumentation overhead.
   test-sanitizer:
-    needs: [build-sanitizer, rade-loss-baseline]
+    needs: [build-sanitizer, rade-loss-baseline, scope]
+    if: ${{ needs.scope.outputs.tier == 'full' }}
     uses: ./.github/workflows/windows-audio-test.yml
     with:
       matrix-json: |

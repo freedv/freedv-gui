@@ -15,11 +15,9 @@
 
 #include "git_version.h"
 #include "build_date.h"
-#include "gui/dialogs/dlg_easy_setup.h"
 #include "gui/dialogs/dlg_filter.h"
-#include "gui/dialogs/dlg_audiooptions.h"
 #include "gui/dialogs/dlg_options.h"
-#include "gui/dialogs/dlg_ptt.h"
+#include "gui/dialogs/dlg_setup_wizard.h"
 #include "gui/dialogs/freedv_reporter.h"
 #include "gui/dialogs/monitor_volume_adj.h"
 #include "gui/dialogs/log_entry.h"
@@ -29,12 +27,6 @@
 #include "rig_control/omnirig/OmniRigController.h"
 #endif // defined(WIN32)
 
-#include "codec2_fdmdv.h" // for FDMDV_FCENTRE
-
-extern int g_mode;
-
-extern std::atomic<int>   g_SquelchActive;
-extern std::atomic<float> g_SquelchLevel;
 extern std::atomic<int>   g_analog;
 extern std::atomic<bool>   g_tx;
 extern std::atomic<int64_t> g_rxMutedUntilNs;
@@ -73,7 +65,6 @@ extern std::atomic<bool>  g_monitorTxAudio;
 extern std::atomic<float> g_monitorTxAudioVol;
 extern std::atomic<int>   g_State, g_prev_State;
 extern FreeDVInterface freedvInterface;
-extern std::atomic<bool> g_queueResync;
 extern short *g_error_hist, *g_error_histn;
 extern std::atomic<int> g_resyncs;
 extern int g_Nc;
@@ -90,7 +81,7 @@ extern paCallBackData* g_rxUserdata;
 
 extern std::atomic<SNDFILE*>            g_sfRecFileFromModulator;
 extern std::atomic<bool>                g_recFileFromModulator;
-extern std::atomic<SNDFILE*>    g_sfRecFile;
+extern std::atomic<SNDFILE*> g_sfRecFile;
 extern std::atomic<bool> g_recFileFromRadio;
 
 extern std::atomic<bool>                g_playFileFromRadio;
@@ -114,53 +105,6 @@ void MainFrame::topFrame_OnSize( wxSizeEvent& event )
 {
     m_auiNbookCtrl->Refresh();
     TopFrame::topFrame_OnSize(event);
-}
-
-//-------------------------------------------------------------------------
-// OnExitClick()
-//-------------------------------------------------------------------------
-void MainFrame::OnExitClick(wxCommandEvent& event)
-{
-    OnExit(event);
-}
-
-//-------------------------------------------------------------------------
-// OnToolsEasySetup()
-//-------------------------------------------------------------------------
-void MainFrame::OnToolsEasySetup(wxCommandEvent&)
-{
-    EasySetupDialog* dlg = new EasySetupDialog(this);
-    if (dlg->ShowModal() == wxOK)
-    {
-        // Show/hide frequency box based on CAT control setup.
-        m_freqBox->Show(isFrequencyControlEnabled_());
-
-        // Show/hide callsign combo box based on PSK Reporter Status
-        if (wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled)
-        {
-            m_cboLastReportedCallsigns->Show();
-            m_txtCtrlCallSign->Hide();
-        }
-        else
-        {
-            m_cboLastReportedCallsigns->Hide();
-            m_txtCtrlCallSign->Show();
-        }
-
-        // Initialize FreeDV Reporter if required.
-        initializeFreeDVReporter_();
-        
-        // Relayout window so that the changes can take effect.
-        m_panel->Layout();
-    }
-}
-
-//-------------------------------------------------------------------------
-// OnToolsEasySetupUI()
-//-------------------------------------------------------------------------
-void MainFrame::OnToolsEasySetupUI(wxUpdateUIEvent& event)
-{
-    event.Enable(!m_RxRunning.load(std::memory_order_acquire));
 }
 
 void MainFrame::OnActivateWindow(wxActivateEvent& event)
@@ -194,41 +138,22 @@ void MainFrame::OnToolsFreeDVReporter(wxCommandEvent&)
 //-------------------------------------------------------------------------
 void MainFrame::OnToolsFreeDVReporterUI(wxUpdateUIEvent& event)
 {
-    event.Enable(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterHostname->ToStdString() != "");
+    event.Enable(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterHostname.get().ToStdString() != "");
 }
 
 //-------------------------------------------------------------------------
-// OnToolsAudio()
+// OnToolsSetupWizard()
 //-------------------------------------------------------------------------
-void MainFrame::OnToolsAudio(wxCommandEvent& event)
+void MainFrame::OnToolsSetupWizard(wxCommandEvent&)
 {
-    bool oldRxOnly = g_nSoundCards.load(std::memory_order_acquire) <= 1 ? true : false;
-
-    wxUnusedVar(event);
-    int rv = 0;
-    AudioOptsDialog *dlg = new AudioOptsDialog(NULL);
-    rv = dlg->ShowModal();
-    if(rv == wxOK)
-    {
-        dlg->ExchangeData(EXCHANGE_DATA_OUT);
-
-        bool newRxOnly = g_nSoundCards.load(std::memory_order_acquire) <= 1 ? true : false;
-        if (oldRxOnly != newRxOnly &&
-            wxGetApp().m_sharedReporterObject->isValidForReporting())
-        {
-            // Receive Only status has changed, refresh FreeDV Reporter
-            initializeFreeDVReporter_();
-        }
-    }
-    delete dlg;
+    SetupWizard wizard(this);
+    wizard.ShowModal();
 }
 
-//-------------------------------------------------------------------------
-// OnToolsAudioUI()
-//-------------------------------------------------------------------------
-void MainFrame::OnToolsAudioUI(wxUpdateUIEvent& event)
+void MainFrame::OnToolsSetupWizardUI(wxUpdateUIEvent& event)
 {
-    event.Enable(!m_RxRunning.load(std::memory_order_acquire));
+    // (m_RxRunning is briefly clear while settings are applied, as the audio restarts.)
+    event.Enable(!m_RxRunning.load(std::memory_order_acquire) && !applyingSettings_);
 }
 
 //-------------------------------------------------------------------------
@@ -261,12 +186,28 @@ void MainFrame::OnToolsOptions(wxCommandEvent& event)
 
     wxUnusedVar(event);
 
+    if (optionsDlg != nullptr && optionsDlg->IsModal())
+    {
+        // Already showing: e.g. applying what it saved couldn't find a sound
+        // card, which opens Settings to fix that.
+        optionsDlg->Raise();
+        return;
+    }
+
     if (optionsDlg == nullptr)
     {
         optionsDlg = new OptionsDlg(NULL);
         // Initialize the session-active state so controls are displayed
         // correctly in case a session is already running.
         optionsDlg->setSessionActive(m_RxRunning.load(std::memory_order_acquire));
+    }
+    else
+    {
+        // The same dialog is shown each time, and still has the return code it
+        // was closed with the last time. wxWidgets 3.3.4 on GTK takes one that's
+        // already set to mean that the dialog closed itself while being set up,
+        // and so wouldn't show it a second time.
+        optionsDlg->SetReturnCode(0);
     }
 
     if (optionsDlg->ShowModal() == wxOK)
@@ -293,19 +234,6 @@ void MainFrame::OnToolsOptions(wxCommandEvent& event)
         
         // Show/hide stats box
         statsBox->Show(wxGetApp().appConfiguration.showDecodeStats);
-        
-        // Show/hide legacy modes
-        modeBox->Show(wxGetApp().appConfiguration.enableLegacyModes);
-        
-        bool isEnabled = wxGetApp().appConfiguration.enableLegacyModes && !m_rbRADE->GetValue();
-        squelchBox->Show(wxGetApp().appConfiguration.enableLegacyModes);
-        m_sliderSQ->Enable(isEnabled);
-        m_ckboxSQ->Enable(isEnabled);
-        m_textSQ->Enable(isEnabled);
-        m_btnCenterRx->Enable(isEnabled);
-        m_btnCenterRx->Show(wxGetApp().appConfiguration.enableLegacyModes);
-        m_BtnReSync->Enable(isEnabled);
-        m_BtnReSync->Show(wxGetApp().appConfiguration.enableLegacyModes);
 
         // XXX - with really short windows, wxWidgets sometimes doesn't size
         // the components properly until the user resizes the window (even if only
@@ -396,8 +324,9 @@ void MainFrame::OnToolsOptions(wxCommandEvent& event)
             }
         }
 
-        // Initialize FreeDV Reporter if required.
-        if (!m_RxRunning.load(std::memory_order_acquire))
+        // Initialize FreeDV Reporter if required. While running, it's done
+        // if need be as the new settings are applied (see onSettingsChanged_()).
+        if (!m_RxRunning.load(std::memory_order_acquire) && !applyingSettings_)
         {
             initializeFreeDVReporter_();
         }
@@ -421,40 +350,11 @@ void MainFrame::OnToolsOptionsUI(wxUpdateUIEvent&)
 }
 
 //-------------------------------------------------------------------------
-// OnToolsComCfg()
-//-------------------------------------------------------------------------
-void MainFrame::OnToolsComCfg(wxCommandEvent& event)
-{
-    wxUnusedVar(event);
-
-    ComPortsDlg *dlg = new ComPortsDlg(NULL);
-
-    if (dlg->ShowModal() == wxID_OK)
-    {
-        // Show/hide frequency box based on CAT control configuration.
-        m_freqBox->Show(isFrequencyControlEnabled_());
-        
-        // Reinitialize FreeDV Reporter again in case we changed PTT method.
-        initializeFreeDVReporter_();
-    }
-
-    delete dlg;
-}
-
-//-------------------------------------------------------------------------
-// OnToolsComCfgUI()
-//-------------------------------------------------------------------------
-void MainFrame::OnToolsComCfgUI(wxUpdateUIEvent& event)
-{
-    event.Enable(!m_RxRunning.load(std::memory_order_acquire));
-}
-
-//-------------------------------------------------------------------------
 // OnHelpCheckUpdates()
 //-------------------------------------------------------------------------
 void MainFrame::OnHelpCheckUpdates(wxCommandEvent&)
 {
-    wxLaunchDefaultBrowser("https://github.com/freedv/freedv-gui/releases");
+    LaunchBrowser("https://github.com/freedv/freedv-gui/releases");
 }
 
 //-------------------------------------------------------------------------
@@ -470,7 +370,7 @@ void MainFrame::OnHelpCheckUpdatesUI(wxUpdateUIEvent& event)
 //-------------------------------------------------------------------------
 void MainFrame::OnHelpManual( wxCommandEvent& )
 {
-    wxLaunchDefaultBrowser("https://github.com/freedv/freedv-gui/blob/master/USER_MANUAL.pdf");
+    LaunchBrowser("https://github.com/freedv/freedv-gui/blob/master/USER_MANUAL.pdf");
 }
 
 //-------------------------------------------------------------------------
@@ -478,7 +378,7 @@ void MainFrame::OnHelpManual( wxCommandEvent& )
 //-------------------------------------------------------------------------
 void MainFrame::OnHelp( wxCommandEvent& )
 {
-    wxLaunchDefaultBrowser("https://freedv.org/#getting-help");
+    LaunchBrowser("https://freedv.org/#getting-help");
 }
 
 //-------------------------------------------------------------------------
@@ -490,19 +390,21 @@ void MainFrame::OnHelpAbout(wxCommandEvent& event)
     wxString msg;
     wxString version = wxString::FromUTF8(GetFreeDVVersion().c_str());
 
-    msg.Printf( wxT("FreeDV GUI %s\n\n")
-                wxT("For Help and Support visit: http://freedv.org\n\n")
+    // TRANSLATORS: The first two %s are the FreeDV version, the third is the git
+    // commit hash and the fourth is the Hamlib version.
+    msg.Printf( _("FreeDV GUI %s\n\n"
+                "For Help and Support visit: http://freedv.org\n\n"
 
-                wxT("GNU Public License V2.1\n\n")
-                wxT("Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  ")
-                wxT("Currently maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n\n")
-                wxT("freedv-gui version: %s\n")
-                wxT("freedv-gui git hash: %s\n")
-                wxT("Using %s\n")
+                "GNU Public License V2.1\n\n"
+                "Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  "
+                "Currently maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n\n"
+                "freedv-gui version: %s\n"
+                "freedv-gui git hash: %s\n"
+                "Using %s\n")
                 , version, version, FREEDV_GIT_HASH, hamlib_version
                 );
 
-    wxMessageBox(msg, wxT("About"), wxOK | wxICON_INFORMATION, this);
+    wxMessageBox(msg, _("About"), wxOK | wxICON_INFORMATION, this);
 }
 
 void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq, IRigFrequencyController::Mode mode)
@@ -513,6 +415,30 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq, 
             firstFreqUpdateOnConnect_ = false;
             return;
         }
+
+        // The sideband goes to the reporters along with the frequency, so
+        // only when that's the radio's: one typed in (manual frequency
+        // reporting) may well not be what the radio is on.
+        IReporter::Sideband sideband = IReporter::Sideband::UNKNOWN;
+        if (!wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled ||
+            !wxGetApp().appConfiguration.reportingConfiguration.manualFrequencyReporting)
+        {
+            if (mode == IRigFrequencyController::USB || mode == IRigFrequencyController::DIGU)
+            {
+                sideband = IReporter::Sideband::USB;
+            }
+            else if (mode == IRigFrequencyController::LSB || mode == IRigFrequencyController::DIGL)
+            {
+                sideband = IReporter::Sideband::LSB;
+            }
+        }
+        // (Sent ahead of the frequency below, so for a moment the new sideband
+        // goes with the old frequency: the reverse order has the same moment
+        // the other way round. The server batches the two, so its clients
+        // usually see both at once. Where the frequency isn't sent below, the
+        // radio's frequency is stale or isn't being reported, and FreeDV's
+        // still reporting the frequency it was on.)
+        reportSideband_(sideband);
 
         // Update string value.
         switch(mode)
@@ -546,7 +472,7 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq, 
                 m_txtModeStatus->Enable(true);
                 break;
             default:
-                m_txtModeStatus->SetLabel(wxT("unk"));
+                m_txtModeStatus->SetLabel(_("unk"));
                 m_txtModeStatus->Enable(false);
                 break;
         }
@@ -562,16 +488,18 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq, 
 
         auto newFreq = wholeFreq * 100;
 
-        // Widest 60 meter allocation is 5.250-5.450 MHz per https://en.wikipedia.org/wiki/60-meter_band.
-        bool is60MeterBand = newFreq >= 5250000 && newFreq <= 5450000;
-
-        // Update color based on the mode and current frequency.
-        bool isUsbFreq = newFreq >= 10000000 || is60MeterBand;
-        bool isLsbFreq = newFreq < 10000000 && !is60MeterBand;
-
-        bool isMatchingMode = 
-            (isUsbFreq && (mode == IRigFrequencyController::USB || mode == IRigFrequencyController::DIGU)) ||
-            (isLsbFreq && (mode == IRigFrequencyController::LSB || mode == IRigFrequencyController::DIGL));
+        // Update color based on the mode and current frequency: the mode FreeDV
+        // would put the radio in there (on the usual sideband, or a station's
+        // after going to it), or for digital, either mode on that sideband.
+        auto expectedMode = GetModeForSideband(
+            newFreq, wxGetApp().followedSidebandAt(newFreq),
+            wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes, g_analog);
+        bool isSidebandMode =
+            mode == IRigFrequencyController::USB || mode == IRigFrequencyController::DIGU ||
+            mode == IRigFrequencyController::LSB || mode == IRigFrequencyController::DIGL;
+        bool isMatchingMode = g_analog ?
+            (mode == expectedMode) :
+            (isSidebandMode && IsLowerSidebandMode(mode) == IsLowerSidebandMode(expectedMode));
 
         if (isMatchingMode)
         {
@@ -586,8 +514,9 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq, 
         // radio before the frequency FreeDV last asked for was set: that would
         // put FreeDV back where it was for a moment (and anything done in that
         // moment, e.g. switching to analog, would go by the old frequency).
-        bool staleFrequency = wxGetApp().rigFrequencyController != nullptr &&
-            wxGetApp().rigFrequencyController->isFrequencyChangePending(freq);
+        auto rigController = snapshotRigFrequencyController();
+        bool staleFrequency = rigController != nullptr &&
+            rigController->isFrequencyChangePending(freq);
         if (!suppressFreqModeUpdates_ && !staleFrequency && (
             !wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled ||
             !wxGetApp().appConfiguration.reportingConfiguration.manualFrequencyReporting))
@@ -608,8 +537,11 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq, 
             // on the radio side). Note that this also causes reporting to not fire 
             // by m_cboReportFrequency's change handler, so we should fire off reporting
             // here.
-            auto oldFreq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency;
+            auto oldFreq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
             wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = newFreq;
+            // (The radio tuned elsewhere, e.g. by its own dial: as when a
+            // frequency's typed in, see OnChangeReportFrequency().)
+            wxGetApp().forgetFollowedSidebandUnlessAt(newFreq);
             if (oldFreq != newFreq)
             {
                 for (auto& ptr : wxGetApp().m_reporters)
@@ -637,20 +569,27 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq, 
 
 void MainFrame::onRadioConnected_(IRigController*)
 {
-    if (wxGetApp().rigFrequencyController && 
+    // If the user doesn't want frequencies saved and restored, the radio
+    // keeps its current frequency (and FreeDV picks it up from the radio).
+    bool saveRestoreFrequency = wxGetApp().appConfiguration.rigControlConfiguration.hamlibSaveRestoreFrequency;
+    auto rigController = snapshotRigFrequencyController();
+    if (rigController && 
         (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges || wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly) &&
-        wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency > 0)
+        (!saveRestoreFrequency || wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency > 0))
     {
-        // Suppress the frequency update message that will occur immediately after
-        // connect; this will prevent overwriting of whatever's in the text box.
-        firstFreqUpdateOnConnect_ = true;
+        if (saveRestoreFrequency)
+        {
+            // Suppress the frequency update message that will occur immediately after
+            // connect; this will prevent overwriting of whatever's in the text box.
+            firstFreqUpdateOnConnect_ = true;
 
-        // Set frequency/mode to the one pre-selected by the user before start.
-        wxGetApp().rigFrequencyController->setFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
+            // Set frequency/mode to the one pre-selected by the user before start.
+            rigController->setFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
+        }
         
         if (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges)
         {
-            wxGetApp().rigFrequencyController->setMode(getCurrentMode_());
+            rigController->setMode(getCurrentMode_());
         }
     }
 }
@@ -658,9 +597,31 @@ void MainFrame::onRadioConnected_(IRigController*)
 void MainFrame::onRadioDisconnected_(IRigController*)
 {
     CallAfter([&]() {
-        m_txtModeStatus->SetLabel(wxT("unk"));
+        m_txtModeStatus->SetLabel(_("unk"));
         m_txtModeStatus->Enable(false);
+
+        // Nothing's known about the sideband without the radio.
+        reportSideband_(IReporter::Sideband::UNKNOWN);
     });
+}
+
+//-------------------------------------------------------------------------
+// reportSideband_(): tells the reporters which sideband the radio is on
+// (UNKNOWN if not known), if that's changed. On the UI thread, as
+// m_reporters is changed there.
+//-------------------------------------------------------------------------
+void MainFrame::reportSideband_(IReporter::Sideband sideband)
+{
+    if (sideband == reportedSideband_)
+    {
+        return;
+    }
+
+    reportedSideband_ = sideband;
+    for (auto& ptr : wxGetApp().m_reporters)
+    {
+        ptr->sidebandChange(sideband);
+    }
 }
 
 //-------------------------------------------------------------------------
@@ -698,9 +659,8 @@ bool MainFrame::OpenHamlibRig() {
     int rig = wxGetApp().m_intHamlibRig;    
     if (rig == -1)
     {
-        std::string fullErr = "The radio's model is empty. This is likely due to changes in Hamlib between FreeDV releases. Please click Stop Modem, double-check your CAT settings and push Start Modem again.";
-        CallAfter([&, fullErr]() {
-            wxMessageBox(fullErr, wxT("Error"), wxOK | wxICON_ERROR, this);
+        CallAfter([&]() {
+            wxMessageBox(_("The radio's model is empty. This is likely due to changes in Hamlib between FreeDV releases. Please click Stop Modem, double-check your CAT settings and push Start Modem again."), _("Error"), wxOK | wxICON_ERROR, this);
         });
         return false;
     }
@@ -716,40 +676,46 @@ bool MainFrame::OpenHamlibRig() {
         auto tmp = std::make_shared<HamlibRigController>(
             rig, (const char*)port.mb_str(wxConvUTF8), serial_rate, wxGetApp().appConfiguration.rigControlConfiguration.hamlibIcomCIVAddress,
             pttType, pttType == HamlibRigController::PTT_VIA_CAT || pttType == HamlibRigController::PTT_VIA_NONE ? (const char*)port.mb_str(wxConvUTF8) : (const char*)pttPort.mb_str(wxConvUTF8),
-            (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges || wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly),
+            (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges || wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly) &&
+                wxGetApp().appConfiguration.rigControlConfiguration.hamlibSaveRestoreFrequency,
             wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly,
             wxGetApp().appConfiguration.rigControlConfiguration.hamlibForceRTSOn,
             wxGetApp().appConfiguration.rigControlConfiguration.hamlibForceDTROn);
 
         // Hamlib also controls PTT.
         firstFreqUpdateOnConnect_ = false;
-        wxGetApp().rigFrequencyController = tmp;
-        wxGetApp().rigPttController = tmp;
         
-        wxGetApp().rigFrequencyController->onRigError += [this](IRigController*, std::string const& err)
+        tmp->onRigError += [this](IRigController*, std::string const& err)
         {
-            std::string fullErr = "Couldn't connect to Radio with hamlib: " + err;
-            CallAfter([&, fullErr]() {
-                wxMessageBox(fullErr, wxT("Error"), wxOK | wxICON_ERROR, this);
+            CallAfter([&, err]() {
+                // TRANSLATORS: %s is the error message returned by Hamlib.
+                wxString fullErr = wxString::Format(_("Couldn't connect to Radio with hamlib: %s"), wxString::FromUTF8(err.c_str()));
+                wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
             });
         };
 
-        wxGetApp().rigFrequencyController->onRigConnected += [&](IRigController* ptr) {
+        tmp->onRigConnected += [&](IRigController* ptr) {
             onRadioConnected_(ptr);
         };
 
-        wxGetApp().rigFrequencyController->onRigDisconnected += [&](IRigController* ptr) {
+        tmp->onRigDisconnected += [&](IRigController* ptr) {
             onRadioDisconnected_(ptr);
         };
 
-        wxGetApp().rigFrequencyController->onFreqModeChange += [&](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
+        tmp->onFreqModeChange += [&](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
             onFrequencyModeChange_(ptr, freq, mode);
         };
         
-        wxGetApp().rigPttController->onPttChange += [&](IRigPttController*, bool state) {
+        tmp->onPttChange += [&](IRigPttController*, bool state) {
             onRigPttChange_(state);
         };
-        wxGetApp().rigFrequencyController->connect();
+        // Publish once the handlers are wired but before connecting: this
+        // runs on either the UI thread (Settings) or the "TurningOn" worker,
+        // and onRadioConnected_() (on the rig's thread, possibly right after
+        // connect()) looks the controller up.
+        publishRigFrequencyController(tmp);
+        publishRigPttController(tmp);
+        tmp->connect();
         return true;
     }
     else
@@ -764,54 +730,47 @@ void MainFrame::OpenOmniRig()
 {
     auto tmp = std::make_shared<OmniRigController>(
         wxGetApp().appConfiguration.rigControlConfiguration.omniRigRigId,
-        (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges || wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly),
+        (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges || wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly) &&
+            wxGetApp().appConfiguration.rigControlConfiguration.hamlibSaveRestoreFrequency,
         wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly);
 
-    // OmniRig also controls PTT.
-    wxGetApp().rigFrequencyController = tmp;
-    if (!wxGetApp().rigPttController)
+    // OmniRig also controls PTT. Wire handlers on the local object first,
+    // then publish under the handle lock; this runs on either the UI
+    // thread (Settings) or the "TurningOn" worker.
+    tmp->onRigError += [this](IRigController*, std::string err)
     {
-        wxGetApp().rigPttController = tmp;
-        wxGetApp().rigPttController->onPttChange += [&](IRigPttController*, bool state) {
-            onRigPttChange_(state);
-        };
-    }
-
-    wxGetApp().rigFrequencyController->onRigError += [this](IRigController*, std::string err)
-    {
-        std::string fullErr = "Couldn't connect to Radio with OmniRig: " + err;
-        CallAfter([&, fullErr]() {
-            wxMessageBox(fullErr, wxT("Error"), wxOK | wxICON_ERROR, this);
+        CallAfter([&, err]() {
+            // TRANSLATORS: %s is the error message returned by OmniRig.
+            wxString fullErr = wxString::Format(_("Couldn't connect to Radio with OmniRig: %s"), wxString::FromUTF8(err.c_str()));
+            wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
         });
     };
 
-    wxGetApp().rigFrequencyController->onRigConnected += [&](IRigController* ptr) {
+    tmp->onRigConnected += [&](IRigController* ptr) {
         onRadioConnected_(ptr);
     };
 
-    wxGetApp().rigFrequencyController->onRigDisconnected += [&](IRigController* ptr) {
+    tmp->onRigDisconnected += [&](IRigController* ptr) {
         onRadioDisconnected_(ptr);
     };
 
-    wxGetApp().rigFrequencyController->onFreqModeChange += [&](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
+    tmp->onFreqModeChange += [&](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
         onFrequencyModeChange_(ptr, freq, mode);
     };
 
-    wxGetApp().rigFrequencyController->connect();
+    if (!snapshotRigPttController())
+    {
+        tmp->onPttChange += [&](IRigPttController*, bool state) {
+            onRigPttChange_(state);
+        };
+        publishRigPttController(tmp);
+    }
+
+    // Before connecting, as onRadioConnected_() looks the controller up.
+    publishRigFrequencyController(tmp);
+    tmp->connect();
 }
 #endif // defined(WIN32)
-
-//-------------------------------------------------------------------------
-// OnCloseFrame()
-//-------------------------------------------------------------------------
-void MainFrame::OnCloseFrame(wxCloseEvent&)
-{
-    auto engine = AudioEngineFactory::GetAudioEngine();
-    engine->stop();
-    engine->setOnEngineError(nullptr, nullptr);
-    
-    Destroy();
-}
 
 //-------------------------------------------------------------------------
 // OnTop()
@@ -838,16 +797,14 @@ void MainFrame::OnTop(wxCommandEvent& event)
 void MainFrame::OnDeleteConfig(wxCommandEvent&)
 {
     wxMessageDialog messageDialog(
-        this, "Would you like to restore configuration to defaults?", wxT("Restore Defaults"),
+        this, _("Would you like to restore configuration to defaults?"), _("Restore Defaults"),
         wxYES_NO | wxICON_QUESTION | wxCENTRE);
 
-    auto answer = messageDialog.ShowModal();
+    auto answer = ShowMessageDialog(messageDialog);
     if (answer == wxID_YES)
     {
         if(pConfig->DeleteAll())
         {
-            wxLogMessage(wxT("Config file/registry key successfully deleted."));
-            
             if (wxGetApp().m_sharedReporterObject)
             {
                 wxGetApp().m_sharedReporterObject = nullptr;
@@ -864,10 +821,12 @@ void MainFrame::OnDeleteConfig(wxCommandEvent&)
             
             // Resets all configuration to defaults.
             loadConfiguration_();
+
+            wxMessageBox(_("Config file/registry key successfully deleted."), _("Restore Defaults"), wxOK | wxICON_INFORMATION, this);
         }
         else
         {
-            wxLogError(wxT("Deleting config file/registry key failed."));
+            wxMessageBox(_("Deleting config file/registry key failed."), _("Restore Defaults"), wxOK | wxICON_ERROR, this);
         }
     }
 }
@@ -877,34 +836,8 @@ void MainFrame::OnDeleteConfig(wxCommandEvent&)
 //-------------------------------------------------------------------------
 void MainFrame::OnDeleteConfigUI( wxUpdateUIEvent& event )
 {
-    event.Enable(!m_RxRunning.load(std::memory_order_acquire));
-}
-
-//-------------------------------------------------------------------------
-// Paint()
-//-------------------------------------------------------------------------
-void MainFrame::OnPaint(wxPaintEvent& WXUNUSED(event))
-{
-    wxPaintDC dc(this);
-
-    if(GetMenuBar()->IsChecked(ID_PAINT_BG))
-    {
-        dc.Clear();
-    }
-    dc.SetUserScale(m_zoom, m_zoom);
-}
-
-//-------------------------------------------------------------------------
-// OnCmdSliderScroll()
-//-------------------------------------------------------------------------
-void MainFrame::OnCmdSliderScroll(wxScrollEvent& event)
-{
-    float newSquelchLevel = (float)m_sliderSQ->GetValue()/2.0 - 5.0;
-    g_SquelchLevel.store(newSquelchLevel, std::memory_order_release);
-    wxString sqsnr_string = wxNumberFormatter::ToString(newSquelchLevel, 1) + "dB"; // 0.5 dB steps
-    m_textSQ->SetLabel(sqsnr_string);
-
-    event.Skip();
+    // (m_RxRunning is briefly clear while settings are applied, as the audio restarts.)
+    event.Enable(!m_RxRunning.load(std::memory_order_acquire) && !applyingSettings_);
 }
 
 //-------------------------------------------------------------------------
@@ -940,18 +873,20 @@ void MainFrame::autoSaveCurrentBandLevels_(bool writeConfig)
     if (bandName.IsEmpty())
         return;
     bool changed = false;
-    auto& txAtten = wxGetApp().appConfiguration.txAttenByBand;
-    if (txAtten->find(bandName) != txAtten->end())
-    {
-        txAtten->insert_or_assign(bandName, g_txLevel);
-        changed = true;
-    }
-    auto& tuneAtten = wxGetApp().appConfiguration.tuneAttenByBand;
-    if (tuneAtten->find(bandName) != tuneAtten->end())
-    {
-        tuneAtten->insert_or_assign(bandName, g_tuneLevel);
-        changed = true;
-    }
+    wxGetApp().appConfiguration.txAttenByBand.update([&](auto& txAtten) {
+        if (txAtten.find(bandName) != txAtten.end())
+        {
+            txAtten.insert_or_assign(bandName, g_txLevel);
+            changed = true;
+        }
+    });
+    wxGetApp().appConfiguration.tuneAttenByBand.update([&](auto& tuneAtten) {
+        if (tuneAtten.find(bandName) != tuneAtten.end())
+        {
+            tuneAtten.insert_or_assign(bandName, g_tuneLevel);
+            changed = true;
+        }
+    });
     if (changed && writeConfig)
         wxGetApp().appConfiguration.save(pConfig);
 }
@@ -961,9 +896,9 @@ void MainFrame::autoSaveCurrentBandLevels_(bool writeConfig)
 void MainFrame::loadTxAttenForBand_(FilterFrequency band)
 {
     wxString bandName = bandNameForFilter(band);
-    auto& atten = wxGetApp().appConfiguration.txAttenByBand;
-    auto it = atten->find(bandName);
-    g_txLevel = (it != atten->end()) ? it->second : (int)wxGetApp().appConfiguration.transmitLevel;
+    auto atten = wxGetApp().appConfiguration.txAttenByBand.get();
+    auto it = atten.find(bandName);
+    g_txLevel = (it != atten.end()) ? it->second : (int)wxGetApp().appConfiguration.transmitLevel;
     txLoadedLevel_ = g_txLevel; // snapshot for Restore
     // Caller is responsible for calling applyTxLevel() after all band values are loaded.
 }
@@ -973,9 +908,9 @@ void MainFrame::loadTxAttenForBand_(FilterFrequency band)
 void MainFrame::loadTuneAttenForBand_(FilterFrequency band)
 {
     wxString bandName = bandNameForFilter(band);
-    auto& atten = wxGetApp().appConfiguration.tuneAttenByBand;
-    auto it = atten->find(bandName);
-    g_tuneLevel = (it != atten->end()) ? it->second : (int)wxGetApp().appConfiguration.tuneLevel;
+    auto atten = wxGetApp().appConfiguration.tuneAttenByBand.get();
+    auto it = atten.find(bandName);
+    g_tuneLevel = (it != atten.end()) ? it->second : (int)wxGetApp().appConfiguration.tuneLevel;
     tuneLoadedLevel_ = g_tuneLevel; // snapshot for Restore
     // Caller is responsible for calling applyTxLevel() after all band values are loaded.
 }
@@ -1010,12 +945,14 @@ void MainFrame::applyTxLevel()
         wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency));
     if (isTuning)
     {
-        if (bandName.IsEmpty() || wxGetApp().appConfiguration.tuneAttenByBand->find(bandName) == wxGetApp().appConfiguration.tuneAttenByBand->end())
+        auto tuneMap = wxGetApp().appConfiguration.tuneAttenByBand.get();
+        if (bandName.IsEmpty() || tuneMap.find(bandName) == tuneMap.end())
             wxGetApp().appConfiguration.tuneLevel = g_tuneLevel;
     }
     else
     {
-        if (bandName.IsEmpty() || wxGetApp().appConfiguration.txAttenByBand->find(bandName) == wxGetApp().appConfiguration.txAttenByBand->end())
+        auto txMap = wxGetApp().appConfiguration.txAttenByBand.get();
+        if (bandName.IsEmpty() || txMap.find(bandName) == txMap.end())
             wxGetApp().appConfiguration.transmitLevel = g_txLevel;
     }
 }
@@ -1041,8 +978,8 @@ void MainFrame::OnTxLevelContextMenu( wxContextMenuEvent& )
     if (bandName.IsEmpty())
         return;
 
-    auto& atten = wxGetApp().appConfiguration.txAttenByBand;
-    bool hasSaved = (atten->find(bandName) != atten->end());
+    auto attenMap = wxGetApp().appConfiguration.txAttenByBand.get();
+    bool hasSaved = (attenMap.find(bandName) != attenMap.end());
 
     wxMenu menu;
     wxString toggleLabel = hasSaved
@@ -1056,11 +993,17 @@ void MainFrame::OnTxLevelContextMenu( wxContextMenuEvent& )
     // Disable removes the entry so the band reverts to the global default.
     menu.Bind(wxEVT_MENU, [this, bandName, hasSaved](wxCommandEvent&) {
         if (hasSaved)
-            wxGetApp().appConfiguration.txAttenByBand->erase(bandName);
+        {
+            wxGetApp().appConfiguration.txAttenByBand.update([&](auto& atten) {
+                atten.erase(bandName);
+            });
+        }
         else
         {
             txLoadedLevel_ = g_txLevel; // record restore point at Enable time
-            wxGetApp().appConfiguration.txAttenByBand->insert_or_assign(bandName, g_txLevel);
+            wxGetApp().appConfiguration.txAttenByBand.update([&](auto& atten) {
+                atten.insert_or_assign(bandName, g_txLevel);
+            });
         }
         wxGetApp().appConfiguration.save(pConfig);
     }, toggleItem->GetId());
@@ -1073,7 +1016,7 @@ void MainFrame::OnTxLevelContextMenu( wxContextMenuEvent& )
         applyTxLevel();
     }, restoreItem->GetId());
 
-    PopupMenu(&menu);
+    ShowPopupMenu(this, &menu);
 }
 
 void MainFrame::OnTuneAttenContextMenu( wxContextMenuEvent& )
@@ -1093,8 +1036,8 @@ void MainFrame::OnTuneAttenContextMenu( wxContextMenuEvent& )
     if (!bandName.IsEmpty())
     {
         menu.AppendSeparator();
-        auto& atten = wxGetApp().appConfiguration.tuneAttenByBand;
-        bool hasSaved = (atten->find(bandName) != atten->end());
+        auto attenMap = wxGetApp().appConfiguration.tuneAttenByBand.get();
+        bool hasSaved = (attenMap.find(bandName) != attenMap.end());
 
         wxString toggleLabel = hasSaved
             ? wxString::Format(_("Disable auto-save of tune atten for %s"), bandName)
@@ -1105,11 +1048,17 @@ void MainFrame::OnTuneAttenContextMenu( wxContextMenuEvent& )
 
         menu.Bind(wxEVT_MENU, [this, bandName, hasSaved](wxCommandEvent&) {
             if (hasSaved)
-                wxGetApp().appConfiguration.tuneAttenByBand->erase(bandName);
+            {
+                wxGetApp().appConfiguration.tuneAttenByBand.update([&](auto& atten) {
+                    atten.erase(bandName);
+                });
+            }
             else
             {
                 tuneLoadedLevel_ = g_tuneLevel;
-                wxGetApp().appConfiguration.tuneAttenByBand->insert_or_assign(bandName, g_tuneLevel);
+                wxGetApp().appConfiguration.tuneAttenByBand.update([&](auto& atten) {
+                    atten.insert_or_assign(bandName, g_tuneLevel);
+                });
             }
             wxGetApp().appConfiguration.save(pConfig);
         }, toggleItem->GetId());
@@ -1119,7 +1068,7 @@ void MainFrame::OnTuneAttenContextMenu( wxContextMenuEvent& )
         }, restoreItem->GetId());
     }
 
-    PopupMenu(&menu);
+    ShowPopupMenu(this, &menu);
 }
 
 //-------------------------------------------------------------------------
@@ -1128,34 +1077,23 @@ void MainFrame::OnTuneAttenContextMenu( wxContextMenuEvent& )
 void MainFrame::OnChangeMicSpkrLevel( wxScrollEvent& )
 {
     auto sliderLevel = (double)m_sliderMicSpkrLevel->GetValue() / 10.0;
-    
-    if (g_tx.load(std::memory_order_acquire))
-    {
-        wxGetApp().appConfiguration.filterConfiguration.micInChannel.volInDB = sliderLevel;
-        m_newMicInFilter.store(true, std::memory_order_release);
-    }
-    else
-    {
-        wxGetApp().appConfiguration.filterConfiguration.spkOutChannel.volInDB = sliderLevel;
-        m_newSpkOutFilter.store(true, std::memory_order_release);
-    }
+    wxGetApp().appConfiguration.filterConfiguration.spkOutChannel.volInDB = sliderLevel;
+    m_newSpkOutFilter.store(true, std::memory_order_release);
     
     wxString fmtString = wxString::Format(MIC_SPKR_LEVEL_FORMAT_STR, wxNumberFormatter::ToString((double)sliderLevel, 1), DECIBEL_STR);
     m_txtMicSpkrLevelNum->SetLabel(fmtString);
 }
 
-//-------------------------------------------------------------------------
-// OnCheckSQClick()
-//-------------------------------------------------------------------------
-void MainFrame::OnCheckSQClick(wxCommandEvent&)
+void MainFrame::syncSpeakerLevelWithConfiguration()
 {
-    if(!g_SquelchActive.load(std::memory_order_acquire))
+    double sliderVal = wxGetApp().appConfiguration.filterConfiguration.spkOutChannel.volInDB;
+
+    if ((sliderVal * 10) != m_sliderMicSpkrLevel->GetValue())
     {
-        g_SquelchActive.store(true, std::memory_order_release);
-    }
-    else
-    {
-        g_SquelchActive.store(false, std::memory_order_release);
+        m_sliderMicSpkrLevel->SetValue(sliderVal * 10);
+        m_sliderMicSpkrLevel->Refresh();
+        wxString fmt = wxString::Format(MIC_SPKR_LEVEL_FORMAT_STR, wxNumberFormatter::ToString(sliderVal, 1), DECIBEL_STR);
+        m_txtMicSpkrLevelNum->SetLabel(fmt);
     }
 }
 
@@ -1286,7 +1224,7 @@ void MainFrame::OnSetMonitorTxAudioVol( wxCommandEvent& )
 //-------------------------------------------------------------------------
 void MainFrame::OnTogBtnPTTRightClick( wxContextMenuEvent& )
 {
-    m_btnTogPTT->PopupMenu(pttPopupMenu_, LeftOffsetContextMenuPosition(m_btnTogPTT));
+    ShowPopupMenu(m_btnTogPTT, pttPopupMenu_, LeftOffsetContextMenuPosition(m_btnTogPTT));
 }
 
 //-------------------------------------------------------------------------
@@ -1502,7 +1440,10 @@ void MainFrame::OnTOTWarningTimer(wxTimerEvent&)
                 this, remaining,
                 [this]() {
                     if (!m_totWarningDialog_)
+                    {
+                        log_info("Time-Out Timer warning already closed; not resetting the timer");
                         return;
+                    }
                     m_totWarningDialog_->Destroy();
                     m_totWarningDialog_ = nullptr;
                     
@@ -1574,6 +1515,16 @@ void MainFrame::togglePTT(void) {
     {
         return;
     }
+
+    // Settings are being applied, which can mean the audio is being
+    // restarted: there's nothing to transmit with until that's done. The
+    // PTT button is disabled meanwhile; this covers the PTT key and a PTT
+    // input port, which go straight here.
+    if (applyingSettings_)
+    {
+        m_btnTogPTT->SetValue(g_tx.load(std::memory_order_acquire));
+        return;
+    }
     txChangeoverOccurring_ = true;
 
     // If we're playing a RX file, we want to stop it before TX.
@@ -1603,7 +1554,7 @@ void MainFrame::togglePTT(void) {
         // reliably set, so don't mess with it in the first place.
         m_btnTogPTT->SetForegroundColour(*wxBLACK);
 #endif // !defined(__APPLE__)
-        m_btnTogPTT->SetLabel("TX Ending");
+        m_btnTogPTT->SetLabel(_("TX Ending"));
         m_btnTogPTT->Refresh();
 
         // Stop Time-Out Timer on TX->RX transition (user stopped, VK finished, or TOT fired).
@@ -1621,9 +1572,10 @@ void MainFrame::togglePTT(void) {
         stopTotBeep_();
 
         // If PTT input is enabled, suspend further changes until after EOO is sent.
-        if (wxGetApp().m_pttInSerialPort)
+        auto pttInPortSuspend = snapshotPTTInSerialPort();
+        if (pttInPortSuspend)
         {
-            wxGetApp().m_pttInSerialPort->suspendChanges(true);
+            pttInPortSuspend->suspendChanges(true);
         }
         
         // Sleep for long enough that we get the remaining [blocksize] ms of audio.
@@ -1644,33 +1596,29 @@ void MainFrame::togglePTT(void) {
             wxGetApp().Yield(true);
         }
         
-        // Trigger end of TX processing, in every mode: the TX thread sends what the
-        // microphone has already captured (then, in RADE, the end of over) and then
-        // stops sending, so that what's queued for the radio can drain before PTT is
-        // released. Note that there is a 1000ms timeout on that drain as backup.
+        // Trigger end of TX processing. This causes us to wait for the remaining samples
+        // to flow through the system before toggling PTT.  Note that there is a 1000ms 
+        // timeout as backup.
+        log_info("Waiting for EOO to be queued");
         endingTx.store(true, std::memory_order_release);
-        if (freedvInterface.getCurrentMode() == FREEDV_MODE_RADE)
+            
+        auto beginTime = std::chrono::high_resolution_clock::now();
+        while(true)
         {
-            log_info("Waiting for EOO to be queued");
-
-            auto beginTime = std::chrono::high_resolution_clock::now();
-            while(true)
+            if (g_eoo_enqueued.load(std::memory_order_acquire))
             {
-                if (g_eoo_enqueued.load(std::memory_order_acquire))
-                {
-                    log_info("Detected that EOO has been enqueued");
-                    break;
-                }
+                log_info("Detected that EOO has been enqueued");
+                break;
+            }
  
-                wxThread::Sleep(1);
-                wxGetApp().Yield(true);
+            wxThread::Sleep(1);
+            wxGetApp().Yield(true);
 
-                auto endTime = std::chrono::high_resolution_clock::now();
-                if ((endTime - beginTime) >= std::chrono::seconds(2))
-                {
-                    log_warn("Timed out waiting for EOO to be enqueued");
-                    break;
-                }
+            auto endTime = std::chrono::high_resolution_clock::now();
+            if ((endTime - beginTime) >= std::chrono::seconds(2))
+            {
+                log_warn("Timed out waiting for EOO to be enqueued");
+                break;
             }
         }
 
@@ -1694,7 +1642,7 @@ void MainFrame::togglePTT(void) {
         
         // Wait for a minimum amount of time before stopping TX to ensure that
         // remaining audio gets piped to the radio from the operating system.
-        int latency = (int)GetPlausibleLatencyUs_(txOutSoundDevice, "TX output");
+        int latency = (int)GetPlausibleLatencyUs_(snapshotSoundDevice(txOutSoundDevice), "TX output");
 
         log_info(
             "Pausing for a minimum of %d us before TX->RX to allow remaining audio to go out", 
@@ -1735,9 +1683,10 @@ void MainFrame::togglePTT(void) {
         // The radio keeps transmitting until it has processed the PTT-off
         // request below, so keep RX muted until it confirms (see
         // onRigPttChange_()). If it never does, give up after a timeout.
-        if (wxGetApp().rigPttController != nullptr && wxGetApp().rigPttController->isConnected())
+        auto rigPtt = snapshotRigPttController();
+        if (rigPtt != nullptr && rigPtt->isConnected())
         {
-            g_rxInputLatencyUs.store(GetPlausibleLatencyUs_(rxInSoundDevice, "RX input"), std::memory_order_release);
+            g_rxInputLatencyUs.store(GetPlausibleLatencyUs_(snapshotSoundDevice(rxInSoundDevice), "RX input"), std::memory_order_release);
             g_rxMutedUntilNs.store(
                 std::chrono::duration_cast<std::chrono::nanoseconds>(
                     (std::chrono::steady_clock::now() + RX_MUTE_MAX_WAIT_FOR_RADIO).time_since_epoch()).count(),
@@ -1747,9 +1696,10 @@ void MainFrame::togglePTT(void) {
         g_tx.store(false, std::memory_order_release);
         endingTx.store(false, std::memory_order_release);
         
-        if (wxGetApp().m_pttInSerialPort)
+        auto pttInPortResume = snapshotPTTInSerialPort();
+        if (pttInPortResume)
         {
-            wxGetApp().m_pttInSerialPort->suspendChanges(false);
+            pttInPortResume->suspendChanges(false);
         }
         
         // tx-> rx transition, swap to the page we were on for last rx
@@ -1782,9 +1732,10 @@ void MainFrame::togglePTT(void) {
         wxGetApp().Yield(true);
 
         // If PTT input is enabled, suspend further changes until we actually start TX.
-        if (wxGetApp().m_pttInSerialPort)
+        auto pttInPort = snapshotPTTInSerialPort();
+        if (pttInPort)
         {
-            wxGetApp().m_pttInSerialPort->suspendChanges(true);
+            pttInPort->suspendChanges(true);
         }
         
         // rx-> tx transition, swap to Mic In page to monitor speech
@@ -1818,15 +1769,18 @@ void MainFrame::togglePTT(void) {
     // Use wasInTx to determine direction: don't let a stray click during the drain
     // flip newTx and leave the radio keyed with the pipeline in the wrong state.
     auto newTx = !wasInTx;
-    if (wxGetApp().rigPttController != nullptr && wxGetApp().rigPttController->isConnected())
+    auto rigPtt = snapshotRigPttController();
+    if (rigPtt != nullptr && rigPtt->isConnected())
     {
-        wxGetApp().rigPttController->ptt(newTx);
+        rigPtt->ptt(newTx);
     }
 
     // reset level gauge
 
     m_maxLevel = 0;
-    m_gaugeLevel->SetValue(0);
+    m_maxLevelDbTx = -LEVEL_GAUGE_MIN_DB;
+    m_gaugeLevel->Reset();
+    m_gaugeLevel->SetZoneColours(newTx);
     
     // Report TX change to registered reporters
     for (auto& obj : wxGetApp().m_reporters)
@@ -1888,9 +1842,10 @@ void MainFrame::togglePTT(void) {
             m_totWarningTimer.Start(500, wxTIMER_CONTINUOUS);
         }
 
-        if (wxGetApp().m_pttInSerialPort)
+        auto pttInPort = snapshotPTTInSerialPort();
+        if (pttInPort)
         {
-            wxGetApp().m_pttInSerialPort->suspendChanges(false);
+            pttInPort->suspendChanges(false);
         }
     }
     
@@ -1913,26 +1868,8 @@ void MainFrame::togglePTT(void) {
     m_cboReportFrequency->Enable(!newTx);
     m_btnTogTune->Enable(!newTx);
 
-    if (newTx)
-    {
-        micSpeakerBox->SetLabel("Mic &Level");
-
-        m_sliderMicSpkrLevel->SetValue(wxGetApp().appConfiguration.filterConfiguration.micInChannel.volInDB * 10);
-        wxString fmtString = wxString::Format(MIC_SPKR_LEVEL_FORMAT_STR, wxNumberFormatter::ToString((double)wxGetApp().appConfiguration.filterConfiguration.micInChannel.volInDB, 1), DECIBEL_STR);
-        m_txtMicSpkrLevelNum->SetLabel(fmtString);
-    }
-    else
-    {
-        micSpeakerBox->SetLabel("Speaker &Level");
-
-        m_sliderMicSpkrLevel->SetValue(wxGetApp().appConfiguration.filterConfiguration.spkOutChannel.volInDB * 10);
-        wxString fmtString = wxString::Format(MIC_SPKR_LEVEL_FORMAT_STR, wxNumberFormatter::ToString((double)wxGetApp().appConfiguration.filterConfiguration.spkOutChannel.volInDB, 1), DECIBEL_STR);
-        m_txtMicSpkrLevelNum->SetLabel(fmtString);
-    }
-
     CallAfter([&]() {
         txChangeoverOccurring_ = false;
-        m_sliderMicSpkrLevel->Refresh(); // Redraw doesn't happen immediately otherwise in some environments
     });
 
     if (newTx && m_momentaryKeyReleasedDuringChangeover_)
@@ -1958,9 +1895,10 @@ void MainFrame::OnTogBtnTune(wxCommandEvent&)
     m_btnTogTune->SetBackgroundColour(newTx ? *wxRED : wxNullColour);
 
     // Update PTT state
-    if (wxGetApp().rigPttController != nullptr && wxGetApp().rigPttController->isConnected()) 
+    auto rigPtt = snapshotRigPttController();
+    if (rigPtt != nullptr && rigPtt->isConnected()) 
     {
-        wxGetApp().rigPttController->ptt(newTx);
+        rigPtt->ptt(newTx);
     }
 
     // Disable actual TX controls if needed
@@ -1976,12 +1914,12 @@ void MainFrame::OnTogBtnTune(wxCommandEvent&)
     if (newTx)
     {
         fmtString = wxString::Format(MIC_SPKR_LEVEL_FORMAT_STR, wxNumberFormatter::ToString((double)g_tuneLevel/10.0, 1), DECIBEL_STR);
-        m_txLevelBox->SetLabel("Tune &Attenuation");
+        m_txLevelBox->SetLabel(_("Tune &Attenuation"));
     }
     else
     {
         fmtString = wxString::Format(MIC_SPKR_LEVEL_FORMAT_STR, wxNumberFormatter::ToString((double)g_txLevel/10.0, 1), DECIBEL_STR);
-        m_txLevelBox->SetLabel("TX &Attenuation");
+        m_txLevelBox->SetLabel(_("TX &Attenuation"));
     }
 
     m_txtTxLevelNum->SetLabel(fmtString);
@@ -1993,9 +1931,14 @@ void MainFrame::OnTogBtnTune(wxCommandEvent&)
 
 HamlibRigController::Mode MainFrame::getCurrentMode_()
 {
-    bool useAnalog = 
-        wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes || g_analog.load(std::memory_order_relaxed);
-    return GetModeForFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency, useAnalog);
+    bool useAnalog = g_analog.load(std::memory_order_relaxed);
+    uint64_t frequency = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency;
+    // (On the sideband of a station FreeDV's gone to, while it's there.)
+    return GetModeForSideband(
+        frequency,
+        wxGetApp().followedSidebandAt(frequency),
+        wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes,
+        useAnalog);
 }
 
 //-------------------------------------------------------------------------
@@ -2003,19 +1946,21 @@ HamlibRigController::Mode MainFrame::getCurrentMode_()
 //-------------------------------------------------------------------------
 void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
 {
+    auto oldMode = getCurrentMode_();
+
     if (g_analog.load(std::memory_order_relaxed) == 0) {
         g_analog.store(1, std::memory_order_relaxed);
         m_panelSpectrum->setFreqScale(MODEM_STATS_NSPEC*((float)MAX_F_HZ/(FS/2)));
         m_panelWaterfall->setFs(FS);
         
-        m_togBtnAnalog->SetLabel(wxT("Switch to Di&gital"));
+        m_togBtnAnalog->SetLabel(_("Switch to Di&gital"));
     }
     else {
         g_analog.store(0, std::memory_order_relaxed);
         m_panelSpectrum->setFreqScale(MODEM_STATS_NSPEC*((float)MAX_F_HZ/(freedvInterface.getRxModemSampleRate()/2)));
         m_panelWaterfall->setFs(freedvInterface.getRxModemSampleRate());
         
-        m_togBtnAnalog->SetLabel(wxT("Switch to A&nalog"));
+        m_togBtnAnalog->SetLabel(_("Switch to A&nalog"));
     }
 
     // Report analog change to registered reporters
@@ -2027,12 +1972,45 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
         }
     }
     
-    if (wxGetApp().rigFrequencyController != nullptr && 
+    auto rigController = snapshotRigFrequencyController();
+    if (rigController != nullptr && 
         wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency > 0 &&
         wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges)
     {
         // Request mode change on the radio side
-        wxGetApp().rigFrequencyController->setMode(getCurrentMode_());
+        auto currentMode = getCurrentMode_();
+
+        // The shift is for going between sidebands: digital is usually on
+        // USB, but on a station's own sideband after going to it (and then
+        // stays on it in analog too).
+        constexpr int LSB_USB_FREQ_SHIFT_HZ = 3000;
+        if (IsLowerSidebandMode(currentMode) && !IsLowerSidebandMode(oldMode) && g_analog)
+        {
+            // If analog is enabled, we should add +3 kHz to the frequency to 
+            // ensure we're still listening to the same passband that we were
+            // previously prior to the analog switch.
+            wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = 
+                wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency + LSB_USB_FREQ_SHIFT_HZ;
+            rigController->setFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
+        }
+        else if (IsLowerSidebandMode(oldMode) && !IsLowerSidebandMode(currentMode) && !g_analog)
+        {
+            // Revert previous mode shift.
+            wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = 
+                wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency - LSB_USB_FREQ_SHIFT_HZ;
+            rigController->setFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
+
+            // Report analog change to registered reporters
+            for (auto& obj : wxGetApp().m_reporters)
+            {
+                if (obj != wxGetApp().m_sharedReporterObject || !m_reporterHidden->GetValue())
+                {
+                    obj->freqChange(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
+                }
+            }
+        }
+
+        rigController->setMode(currentMode);
     }
 
     g_State.store(0, std::memory_order_release);
@@ -2051,7 +2029,7 @@ void MainFrame::OnCallSignReset(wxCommandEvent&)
     m_txtCtrlCallSign->SetValue(s);
     
     m_lastReportedCallsignListView->DeleteAllItems();
-    m_cboLastReportedCallsigns->SetText(_(""));
+    m_cboLastReportedCallsigns->SetText(wxT(""));
 }
 
 void MainFrame::OnLogQSO(wxCommandEvent&)
@@ -2125,19 +2103,6 @@ void MainFrame::OnLogQSO(wxCommandEvent&)
     logDialog->Destroy();
 }
 
-// Force manual resync, just in case demod gets stuck on false sync
-
-void MainFrame::OnReSync(wxCommandEvent&)
-{
-    if (m_RxRunning.load(std::memory_order_acquire))  {
-        log_debug("OnReSync");
-        
-        // Resync must be triggered from the TX/RX thread, so pushing the button queues it until
-        // the next execution of the TX/RX loop.
-        g_queueResync.store(true, std::memory_order_release);
-    }
-}
-
 // Deselects item on right-click
 void MainFrame::OnRightClickCallsignList(wxMouseEvent&)
 {
@@ -2193,15 +2158,12 @@ void MainFrame::OnCloseCallsignList( wxCommandEvent& event )
 void MainFrame::resetStats_()
 {
     if (m_RxRunning.load(std::memory_order_acquire))  {
-        freedvInterface.resetBitStats();
         g_resyncs.store(0, std::memory_order_relaxed);
         int i;
         for(i=0; i<2*g_Nc; i++) {
             g_error_hist[i] = 0;
             g_error_histn[i] = 0;
         }
-        // resets variance stats every time it is called
-        freedvInterface.setEq(wxGetApp().appConfiguration.filterConfiguration.enable700CEqualizer);
     }
 }
 
@@ -2212,7 +2174,7 @@ void MainFrame::OnBerReset(wxCommandEvent&)
 
 void MainFrame::OnChangeReportFrequencyVerify( wxCommandEvent& event )
 {
-    if (wxGetApp().rigFrequencyController != nullptr && suppressFreqModeUpdates_)
+    if (snapshotRigFrequencyController() != nullptr && suppressFreqModeUpdates_)
     {
         return;
     }
@@ -2223,17 +2185,9 @@ void MainFrame::OnChangeReportFrequencyVerify( wxCommandEvent& event )
 void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
 {    
     wxString freqStr = m_cboReportFrequency->GetValue();
-    auto oldFreq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency;
+    auto oldFreq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
 
-    wxString oldFreqString;            
-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-    {
-        oldFreqString = wxNumberFormatter::ToString(oldFreq / 1000.0, 1);
-    }
-    else
-    {
-        oldFreqString = wxNumberFormatter::ToString(oldFreq / 1000.0 / 1000.0, 4);
-    }
+    wxString oldFreqString = reportFrequencyString_(oldFreq);
 
     // Whether what's in the box can be used: empty (no frequency) or a
     // frequency.
@@ -2272,21 +2226,26 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
     {
         log_info("Request frequency change to %" PRIu64 " Hz", wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get());
 
+        // Somewhere other than the station whose sideband FreeDV went to:
+        // the sideband usual here, now and if FreeDV comes back.
+        wxGetApp().forgetFollowedSidebandUnlessAt(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
+
         // Report current frequency to reporters
         for (auto& ptr : wxGetApp().m_reporters)
         {
             ptr->freqChange(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
         }
         
-        if (wxGetApp().rigFrequencyController != nullptr && 
+        auto rigController = snapshotRigFrequencyController();
+        if (rigController != nullptr && 
             wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency > 0 && 
             (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges || wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly))
         {
             // Request frequency/mode change on the radio side
-            wxGetApp().rigFrequencyController->setFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
+            rigController->setFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
             if (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges)
             {
-                wxGetApp().rigFrequencyController->setMode(getCurrentMode_());
+                rigController->setMode(getCurrentMode_());
             }
         }
     }
@@ -2335,9 +2294,7 @@ void MainFrame::OnSystemColorChanged(wxSysColourChangedEvent& event)
     // when the user switches between light and dark mode. (Red for what's in
     // the box, as when it was typed: a frequency kept from before something
     // that isn't one was typed over it doesn't make that right.)
-    uint64_t hz = ReportingConfiguration::DisplayedFrequencyToHz(
-        m_cboReportFrequency->GetValue(), wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
-    if ((hz + 50) / 100 * 100 > 0)
+    if (!reportFrequencyListString_(m_cboReportFrequency->GetValue()).IsEmpty())
     {
         m_cboReportFrequency->SetForegroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT));
     }
@@ -2351,6 +2308,139 @@ void MainFrame::OnSystemColorChanged(wxSysColourChangedEvent& event)
 void MainFrame::OnCenterRx(wxCommandEvent&)
 {
     clickTune(FDMDV_FCENTRE);
+}
+
+// The frequency typed or shown in the box as the predefined list shows it
+// (rounded to 100 Hz, as it's used), or empty if it isn't a frequency.
+wxString MainFrame::reportFrequencyString_(uint64_t hz)
+{
+    return wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ?
+        wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000.0 / 1000.0, 4);
+}
+
+wxString MainFrame::reportFrequencyListString_(wxString const& text)
+{
+    return ReportingConfiguration::ListedFrequency(
+        text, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
+}
+
+// Adds a frequency (as reportFrequencyListString_() gives it) to the
+// predefined list in its place in ascending order, and saves the list.
+void MainFrame::addReportFrequencyToList_(wxString const& freq)
+{
+    double value = 0;
+    wxNumberFormatter::FromString(freq, &value);
+
+    auto list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
+    if (std::find(list.begin(), list.end(), freq) != list.end())
+    {
+        return;
+    }
+    size_t index = ReportingConfiguration::SortedFrequencyIndex(list, value);
+    list.insert(list.begin() + index, freq);
+    wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList = list;
+    wxGetApp().appConfiguration.save(pConfig);
+
+    m_reportFrequencyList->Insert(freq, index);
+}
+
+// Right-click on the frequency box: add what's in it to the predefined
+// list. The entry's own menu is replaced, so its editing items are here too.
+void MainFrame::OnReportFrequencyContextMenu(wxContextMenuEvent&)
+{
+    if (!m_cboReportFrequency->IsEnabled())
+    {
+        return;
+    }
+
+    wxString freq = reportFrequencyListString_(m_cboReportFrequency->GetValue());
+    auto const& list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
+    bool listed = std::find(list.begin(), list.end(), freq) != list.end();
+    wxString units = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("kHz") : _("MHz");
+
+    wxMenu menu;
+    // Built a step at a time rather than with ?:, so that the choice isn't on
+    // the Format line, whose branches the coverage job doesn't count.
+    wxString addLabel = _("&Add frequency to list");
+    if (!freq.IsEmpty())
+    {
+        addLabel = wxString::Format(_("&Add %s%s to list"), freq, units);
+    }
+    wxMenuItem* addItem = menu.Append(wxID_ANY, addLabel);
+    addItem->Enable(!freq.IsEmpty() && !listed);
+    menu.Bind(wxEVT_MENU, [this, freq](wxCommandEvent&) { addReportFrequencyToList_(freq); }, addItem->GetId());
+
+    wxTextCtrl* text = m_cboReportFrequency->GetTextCtrl();
+    menu.AppendSeparator();
+    menu.Append(wxID_CUT, _("&Cut"))->Enable(text->CanCut());
+    menu.Append(wxID_COPY, _("C&opy"))->Enable(text->CanCopy());
+    menu.Append(wxID_PASTE, _("&Paste"))->Enable(text->CanPaste());
+    menu.Bind(wxEVT_MENU, [text](wxCommandEvent&) { text->Cut(); }, wxID_CUT);
+    menu.Bind(wxEVT_MENU, [text](wxCommandEvent&) { text->Copy(); }, wxID_COPY);
+    menu.Bind(wxEVT_MENU, [text](wxCommandEvent&) { text->Paste(); }, wxID_PASTE);
+
+    ShowPopupMenu(m_cboReportFrequency, &menu);
+}
+
+// Right-click on a frequency in the open list: delete it. The list closes
+// for the menu, so open it again afterwards where it was, ready for the
+// next one.
+void MainFrame::OnReportFrequencyItemMenu(int item)
+{
+    if (item < 0 || (unsigned)item >= m_reportFrequencyList->GetCount())
+    {
+        return;
+    }
+
+    wxString units = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("kHz") : _("MHz");
+#if wxCHECK_VERSION(3, 1, 0)
+    int top = m_reportFrequencyList->GetTopItem();
+#else
+    // GetTopItem() needs wxWidgets 3.1+; without it the list reopens at the top.
+    int top = wxNOT_FOUND;
+#endif // wxCHECK_VERSION(3, 1, 0)
+
+    wxMenu menu;
+    wxMenuItem* deleteItem = menu.Append(wxID_ANY,
+        wxString::Format(_("&Delete %s%s from list"), m_reportFrequencyList->GetString(item), units));
+    menu.Bind(wxEVT_MENU, [this, item, top](wxCommandEvent&) {
+        OnReportFrequencyItemDelete(item);
+        CallAfter([this, top]() {
+            if (m_reportFrequencyList->GetCount() == 0)
+            {
+                return;
+            }
+            m_cboReportFrequency->Popup();
+            if (top != wxNOT_FOUND)
+            {
+                m_reportFrequencyList->SetFirstItem(std::min(top, (int)m_reportFrequencyList->GetCount() - 1));
+            }
+        });
+    }, deleteItem->GetId());
+
+    ShowPopupMenu(m_cboReportFrequency, &menu);
+}
+
+// Deletes a frequency from the predefined list (Del on it in the open list,
+// or its right-click menu), and saves the list.
+void MainFrame::OnReportFrequencyItemDelete(int item)
+{
+    if (item < 0 || (unsigned)item >= m_reportFrequencyList->GetCount())
+    {
+        return;
+    }
+
+    wxString freq = m_reportFrequencyList->GetString(item);
+    auto list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
+    auto it = std::find(list.begin(), list.end(), freq);
+    if (it != list.end())
+    {
+        list.erase(it);
+        wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList = list;
+        wxGetApp().appConfiguration.save(pConfig);
+    }
+
+    m_reportFrequencyList->Delete(item);
 }
 
 void MainFrame::updateReportingFreqList_()
@@ -2372,18 +2462,14 @@ void MainFrame::updateReportingFreqList_()
     {
         prevSelected = wxNumberFormatter::ToString(freq, 4);
     }
-    m_cboReportFrequency->Clear();
-    
+    m_reportFrequencyList->Clear();
+
     for (auto& item : wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get())
     {
-        m_cboReportFrequency->Append(item);
+        m_reportFrequencyList->Append(item);
     }
-    
-    auto idx = m_cboReportFrequency->FindString(prevSelected);
-    if (idx >= 0)
-    {
-        m_cboReportFrequency->SetSelection(idx);
-    }
+
+    m_reportFrequencyList->SetStringValue(prevSelected);
     m_cboReportFrequency->SetValue(prevSelected);
     
     // Update associated label if the units have changed
@@ -2400,16 +2486,8 @@ void MainFrame::updateReportingFreqList_()
 void MainFrame::OnResetMicSpkrLevel(wxMouseEvent&)
 {
     auto sliderLevel = 0;
-    if (g_tx.load(std::memory_order_acquire))
-    {
-        wxGetApp().appConfiguration.filterConfiguration.micInChannel.volInDB = sliderLevel;
-        m_newMicInFilter.store(true, std::memory_order_release);
-    }
-    else
-    {
-        wxGetApp().appConfiguration.filterConfiguration.spkOutChannel.volInDB = sliderLevel;
-        m_newSpkOutFilter.store(true, std::memory_order_release);
-    }
+    wxGetApp().appConfiguration.filterConfiguration.spkOutChannel.volInDB = sliderLevel;
+    m_newSpkOutFilter.store(true, std::memory_order_release);
     
     wxString fmtString = wxString::Format(MIC_SPKR_LEVEL_FORMAT_STR, wxNumberFormatter::ToString((double)sliderLevel, 1), DECIBEL_STR);
     m_txtMicSpkrLevelNum->SetLabel(fmtString);
@@ -2432,11 +2510,11 @@ void MainFrame::OnToggleReporterVisibility (wxCommandEvent&)
 
     if (m_reporterHidden->GetValue())
     {
-        m_reporterHidden->SetLabel("Turn On");
+        m_reporterHidden->SetLabel(_("Turn On"));
     }
     else
     {
-        m_reporterHidden->SetLabel("Turn Off");
+        m_reporterHidden->SetLabel(_("Turn Off"));
     }
     
     wxGetApp().appConfiguration.reportingConfiguration.freedvReporterForcedOff = m_reporterHidden->GetValue();
@@ -2444,12 +2522,14 @@ void MainFrame::OnToggleReporterVisibility (wxCommandEvent&)
 
 void MainFrame::OnToolsExportConfigUI(wxUpdateUIEvent& event)
 {
-    event.Enable(!m_RxRunning.load(std::memory_order_acquire));
+    // (m_RxRunning is briefly clear while settings are applied, as the audio restarts.)
+    event.Enable(!m_RxRunning.load(std::memory_order_acquire) && !applyingSettings_);
 }
 
 void MainFrame::OnToolsImportConfigUI(wxUpdateUIEvent& event)
 {
-    event.Enable(!m_RxRunning.load(std::memory_order_acquire));
+    // (m_RxRunning is briefly clear while settings are applied, as the audio restarts.)
+    event.Enable(!m_RxRunning.load(std::memory_order_acquire) && !applyingSettings_);
 }
 
 void MainFrame::OnToolsExportConfig(wxCommandEvent& event)
@@ -2461,14 +2541,14 @@ void MainFrame::OnToolsExportConfig(wxCommandEvent& event)
         _("Export FreeDV Configuration"),
         wxGetApp().defaultConfigFilePath,
         wxEmptyString,
-        wxT("FreeDV configuration files (*.conf)|*.conf|All files (*.*)|*.*"),
+        _("FreeDV configuration files (*.conf)") + wxT("|*.conf|") + _("All files (*.*)") + wxT("|*.*"),
         wxFD_SAVE | wxFD_OVERWRITE_PROMPT
     );
 
-    if (saveFileDialog.ShowModal() == wxID_CANCEL)
+    wxString path;
+    if (ShowPathDialog(saveFileDialog, path) == wxID_CANCEL)
         return;
 
-    wxString path = saveFileDialog.GetPath();
     wxFileConfig* exportConfig = new wxFileConfig(wxT("FreeDV"), wxT("CODEC2-Project"), path, path, wxCONFIG_USE_LOCAL_FILE);
     exportConfiguration_(exportConfig);
     exportConfig->Flush();
@@ -2484,14 +2564,14 @@ void MainFrame::OnToolsImportConfig(wxCommandEvent& event)
         _("Import FreeDV Configuration"),
         wxGetApp().defaultConfigFilePath,
         wxEmptyString,
-        wxT("FreeDV configuration files (*.conf)|*.conf|All files (*.*)|*.*"),
+        _("FreeDV configuration files (*.conf)") + wxT("|*.conf|") + _("All files (*.*)") + wxT("|*.*"),
         wxFD_OPEN | wxFD_FILE_MUST_EXIST
     );
 
-    if (openFileDialog.ShowModal() == wxID_CANCEL)
+    wxString path;
+    if (ShowPathDialog(openFileDialog, path) == wxID_CANCEL)
         return;
 
-    wxString path = openFileDialog.GetPath();
 
     if (!wxFileExists(path))
     {
@@ -2512,13 +2592,13 @@ void MainFrame::OnToolsImportConfig(wxCommandEvent& event)
     wxFileName fn(path);
     wxGetApp().customConfigFileName = fn.GetFullName();
 
-    SetTitle(wxString::Format("%s (%s)", _("FreeDV ") + wxString::FromUTF8(GetFreeDVVersion().c_str()), wxGetApp().customConfigFileName));
+    SetTitle(wxString::Format("%s (%s)", wxT("FreeDV ") + wxString::FromUTF8(GetFreeDVVersion().c_str()), wxGetApp().customConfigFileName));
 #if defined(UNOFFICIAL_RELEASE)
     wxDateTime buildDate(wxInvalidDateTime);
     wxString::const_iterator iter;
     buildDate.ParseDate(FREEDV_BUILD_DATE, &iter);
     auto expireDate = buildDate + EXPIRES_AFTER_TIMEFRAME;
-    SetTitle(GetTitle() + wxString::Format(" [Expires %s]", expireDate.FormatDate()));
+    SetTitle(GetTitle() + wxString::Format(_(" [Expires %s]"), expireDate.FormatDate()));
 #endif // defined(UNOFFICIAL_RELEASE)
     setConfiguration_(importConfig);
 
@@ -2528,7 +2608,8 @@ void MainFrame::OnToolsImportConfig(wxCommandEvent& event)
 
 void MainFrame::OnToolsLoadDefaultConfigUI(wxUpdateUIEvent& event)
 {
-    event.Enable(!m_RxRunning.load(std::memory_order_acquire));
+    // (m_RxRunning is briefly clear while settings are applied, as the audio restarts.)
+    event.Enable(!m_RxRunning.load(std::memory_order_acquire) && !applyingSettings_);
 }
 
 void MainFrame::OnToolsLoadDefaultConfig(wxCommandEvent& event)
@@ -2540,7 +2621,7 @@ void MainFrame::OnToolsLoadDefaultConfig(wxCommandEvent& event)
         _("Load Default Configuration"),
         wxYES_NO | wxICON_QUESTION | wxCENTRE);
 
-    if (messageDialog.ShowModal() != wxID_YES)
+    if (ShowMessageDialog(messageDialog) != wxID_YES)
         return;
 
     // The default configuration is platform-appropriate: on Windows it's in
@@ -2577,12 +2658,12 @@ void MainFrame::OnToolsLoadDefaultConfig(wxCommandEvent& event)
 
     // Clear any custom config file indicator from the title bar.
     wxGetApp().customConfigFileName = wxEmptyString;
-    SetTitle(_("FreeDV ") + wxString::FromUTF8(GetFreeDVVersion().c_str()));
+    SetTitle(wxT("FreeDV ") + wxString::FromUTF8(GetFreeDVVersion().c_str()));
 #if defined(UNOFFICIAL_RELEASE)
     wxDateTime buildDate(wxInvalidDateTime);
     wxString::const_iterator iter;
     buildDate.ParseDate(FREEDV_BUILD_DATE, &iter);
     auto expireDate = buildDate + EXPIRES_AFTER_TIMEFRAME;
-    SetTitle(GetTitle() + wxString::Format(" [Expires %s]", expireDate.FormatDate()));
+    SetTitle(GetTitle() + wxString::Format(_(" [Expires %s]"), expireDate.FormatDate()));
 #endif // defined(UNOFFICIAL_RELEASE)
 }

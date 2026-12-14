@@ -56,58 +56,45 @@ FreeDVConfiguration::FreeDVConfiguration()
     /* Current tab view */
     , currentNotebookTab("/MainFrame/rxNbookCtrl", 0)
         
-    /* Squelch configuration */
-    , squelchActive("/Audio/SquelchActive", 1)
-    , squelchLevel("/Audio/SquelchLevel", (int)(SQ_DEFAULT_SNR*2))
-        
     /* Misc. audio settings */
-    , fifoSizeMs("/Audio/fifoSize_ms", (int)FIFO_SIZE)
+    , fifoSizeMs("/Audio/fifoSize_ms", (int)FIFO_SIZE, ConfigChange::RESTARTS_AUDIO)
     , transmitLevel("/Audio/transmitLevel", 0)
     , tuneLevel("/Audio/tuneLevel", 0)
     , txAttenByBand("/Audio/transmitLevelByBand", {})
     , tuneAttenByBand("/Audio/tuneLevelByBand", {})
         
     /* Recording settings */
-    , playFileToMicInPath("/File/playFileToMicInPath", _(""))
-    , playFileFromRadioPath("/File/playFileFromRadioPath", _(""))
+    , playFileToMicInPath("/File/playFileToMicInPath", wxT(""))
+    , playFileFromRadioPath("/File/playFileFromRadioPath", wxT(""))
         
     , enableSpaceBarForPTT("/Rig/EnableSpacebarForPTT", true)
     , pttKeyCode("/Rig/PttKeyCode", WXK_SPACE)
     , pttMomentaryMode("/Rig/PttMomentaryMode", false)
 
-    , voiceKeyerWaveFilePath("/VoiceKeyer/WaveFilePath", _(""))
-    , voiceKeyerWaveFile("/VoiceKeyer/WaveFile", _("voicekeyer.wav"))
+    , voiceKeyerWaveFilePath("/VoiceKeyer/WaveFilePath", wxT(""))
+    , voiceKeyerWaveFile("/VoiceKeyer/WaveFile", wxT("voicekeyer.wav"))
     , voiceKeyerRxPause("/VoiceKeyer/RxPause", 10)
     , voiceKeyerRepeats("/VoiceKeyer/Repeats", 5)
         
     , halfDuplexMode("/Rig/HalfDuplex", true)
-    , multipleReceiveEnabled("/Rig/MultipleRx", true)
-    , multipleReceiveOnSingleThread("/Rig/SingleRxThread", true)
         
-    , quickRecordRawPath("/QuickRecord/SavePath", _(""))
-    , quickRecordDecodedPath("/QuickRecord/SaveDecodedPath", _(""))
-        
-    , freedv700Clip("/FreeDV700/txClip", true)
-    , freedv700TxBPF("/FreeDV700/txBPF", true)
-        
-    , noiseSNR("/Noise/noise_snr", 2)
+    , quickRecordRawPath("/QuickRecord/SavePath", wxT(""))
+    , quickRecordDecodedPath("/QuickRecord/SaveDecodedPath", wxT(""))
         
     , debugConsoleEnabled("/Debug/console", false)
         
     , snrSlow("/Audio/snrSlow", false)
         
-    , debugVerbose("/Debug/verbose", false)
-    , apiVerbose("/Debug/APIverbose", false)
+    // Also RADE's own verbosity, which it only takes when the modem is opened.
+    , debugVerbose("/Debug/verbose", false, ConfigChange::RESTARTS_AUDIO)
         
     , waterfallColor("/Waterfall/Color", 0)
     , statsResetTimeSecs("/Stats/ResetTime", 10)
         
-    , currentFreeDVMode("/Audio/mode", FREEDV_MODE_RADE)
-        
     , currentSpectrumAveraging("/Plot/Spectrum/CurrentAveraging", 0)
     
     , experimentalFeatures("/ExperimentalFeatures", false)
-    , tabLayout("/MainFrame/TabLayout", _(""))
+    , tabLayout("/MainFrame/TabLayout", wxT(""))
 
     , monitorVoiceKeyerAudio("/Monitor/VoiceKeyerAudio", false)
     , monitorVoiceKeyerAudioVol("/Monitor/VoiceKeyerAudioVol", 0)
@@ -119,7 +106,6 @@ FreeDVConfiguration::FreeDVConfiguration()
     , reportingUserMsgColWidth("/Windows/FreeDVReporter/reportingUserMsgColWidth", 130)
         
     , showDecodeStats("/Debug/showDecodeStats", false)
-    , enableLegacyModes("/Modem/enableLegacyModes", false)
     , autoStartOnLaunch("/Modem/autoStartOnLaunch", false)
 {
     // Whatever's typed into Settings, or written into the config file, has
@@ -166,9 +152,6 @@ void FreeDVConfiguration::load(wxConfigBase* config)
     
     load_(config, currentNotebookTab);
     
-    load_(config, squelchActive);
-    load_(config, squelchLevel);
-    
     load_(config, fifoSizeMs);
     load_(config, transmitLevel);
     load_(config, tuneLevel);
@@ -213,34 +196,28 @@ void FreeDVConfiguration::load(wxConfigBase* config)
     else
     {
         // Make sure path isn't in the filename
-        voiceKeyerWaveFile->Replace(voiceKeyerWaveFilePath, "");
-        voiceKeyerWaveFile->Replace("/", "");
-        voiceKeyerWaveFile->Replace("\\", "");
+        wxString wavePath = voiceKeyerWaveFilePath.get();
+        voiceKeyerWaveFile.update([&](wxString& waveFile) {
+            waveFile.Replace(wavePath, "");
+            waveFile.Replace("/", "");
+            waveFile.Replace("\\", "");
+        });
     }
 
     load_(config, voiceKeyerRxPause);
     load_(config, voiceKeyerRepeats);
     
     load_(config, halfDuplexMode);
-    load_(config, multipleReceiveEnabled);
-    load_(config, multipleReceiveOnSingleThread);
-    
-    load_(config, freedv700Clip);
-    load_(config, freedv700TxBPF);
-    
-    load_(config, noiseSNR);
-    
+        
     load_(config, debugConsoleEnabled);
     
     load_(config, snrSlow);
     
     load_(config, debugVerbose);
-    load_(config, apiVerbose);
     
     load_(config, waterfallColor);
     
     load_(config, statsResetTimeSecs);
-    load_(config, currentFreeDVMode);
     
     load_(config, currentSpectrumAveraging);
     
@@ -262,7 +239,6 @@ void FreeDVConfiguration::load(wxConfigBase* config)
     load_(config, reportingUserMsgColWidth);
     
     load_(config, showDecodeStats);
-    load_(config, enableLegacyModes);
     load_(config, autoStartOnLaunch);
 
     load_(config, txAttenByBand);
@@ -299,9 +275,6 @@ void FreeDVConfiguration::save(wxConfigBase* config)
     
     save_(config, currentNotebookTab);
     
-    save_(config, squelchActive);
-    save_(config, squelchLevel);
-    
     save_(config, fifoSizeMs);
     save_(config, transmitLevel);
     save_(config, tuneLevel);
@@ -319,28 +292,19 @@ void FreeDVConfiguration::save(wxConfigBase* config)
     save_(config, voiceKeyerRepeats);
     
     save_(config, halfDuplexMode);
-    save_(config, multipleReceiveEnabled);
-    save_(config, multipleReceiveOnSingleThread);
     
     save_(config, quickRecordRawPath);
     save_(config, quickRecordDecodedPath);
-    
-    save_(config, freedv700Clip);
-    save_(config, freedv700TxBPF);
-    
-    save_(config, noiseSNR);
     
     save_(config, debugConsoleEnabled);
     
     save_(config, snrSlow);
     
     save_(config, debugVerbose);
-    save_(config, apiVerbose);
     
     save_(config, waterfallColor);
     
     save_(config, statsResetTimeSecs);
-    save_(config, currentFreeDVMode);
     
     save_(config, currentSpectrumAveraging);
     
@@ -357,11 +321,39 @@ void FreeDVConfiguration::save(wxConfigBase* config)
     save_(config, reportingUserMsgColWidth);
     
     save_(config, showDecodeStats);
-    save_(config, enableLegacyModes);
     save_(config, autoStartOnLaunch);
 
     save_(config, txAttenByBand);
     save_(config, tuneAttenByBand);
 
     config->Flush();
+}
+
+uint32_t FreeDVConfiguration::mergeChangesFrom(FreeDVConfiguration& original, FreeDVConfiguration& edited)
+{
+    // Not at all if they don't pair up: that would copy settings into others.
+    auto mine = elements();
+    auto originals = original.elements();
+    auto edits = edited.elements();
+    if (!elementsPairUp(mine, originals) || !elementsPairUp(mine, edits))
+    {
+        assert(false);
+        return ConfigChange::NONE;
+    }
+
+    uint32_t effects = ConfigChange::NONE;
+    for (size_t index = 0; index < mine.size(); index++)
+    {
+        if (!edits[index]->hasSameValueAs(*originals[index]) && !mine[index]->hasSameValueAs(*edits[index]))
+        {
+            mine[index]->copyValueFrom(*edits[index]);
+            effects |= mine[index]->getChangeEffects();
+        }
+    }
+
+    if (effects != ConfigChange::NONE)
+    {
+        onChanged(effects);
+    }
+    return effects;
 }

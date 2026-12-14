@@ -83,16 +83,25 @@ public:
     FilterChannel<MicIn> micInChannel;
     FilterChannel<SpkOut> spkOutChannel;
     
-    ConfigurationDataElement<bool> codec2LPCPostFilterEnable;
-    ConfigurationDataElement<bool> codec2LPCPostFilterBassBoost;
-    ConfigurationDataElement<float> codec2LPCPostFilterGamma;
-    ConfigurationDataElement<float> codec2LPCPostFilterBeta;
-    
     ConfigurationDataElement<bool> noiseReductionEnable;
     ConfigurationDataElement<bool> agcEnabled;
     ConfigurationDataElement<bool> bwExpandEnabled;
-    ConfigurationDataElement<bool> enable700CEqualizer;
-    
+
+    // Leveler gain state, saved at the end of each session and restored at
+    // the start of the next so it doesn't re-climb from 0dB.
+    ConfigurationDataElement<float> levelerGainDb;
+    ConfigurationDataElement<float> levelerIntegralErrorDb;
+    // TX input device (as selected in FreeDV's audio settings) the state
+    // above was saved with. If a different device is selected since, the
+    // leveler starts from 0dB instead. A different microphone on the same
+    // device, or a mixer gain change, can't be detected this way; the
+    // leveler corrects for those within a few seconds of speech.
+    ConfigurationDataElement<wxString> levelerMicDeviceName;
+
+    // Leveler loudness target. -26 LUFS rather than EBU R128's -23 leaves
+    // more headroom ahead of the limiter. Not exposed in the UI.
+    ConfigurationDataElement<float> levelerTargetLufs;
+
     virtual void load(wxConfigBase* config) override;
     virtual void save(wxConfigBase* config) override;
 };

@@ -27,6 +27,7 @@
 #include <string>
 #include <vector>
 #include <functional>
+#include <atomic>
 #include <mutex>
 #include <condition_variable>
 #include "AudioDeviceSpecification.h"
@@ -74,6 +75,8 @@ protected:
     // counts as in flight until the handler returns, which is what
     // setOnEngineError() waits on.
     void reportEngineError(std::string const& error);
+
+    std::atomic<int> initializedCount_;
 
 private:
     std::mutex errorCallbacksMutex_;

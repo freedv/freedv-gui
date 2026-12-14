@@ -40,7 +40,7 @@ bool loadConvertsToMHz()
     ReportingConfiguration config;
     config.reportingFrequencyAsKhz = false;
     config.reportingFrequencyList.setWithoutProcessing({ "14.236000", "7.177000", "3.625", "50", "1.997500" });
-    return listIs(config.reportingFrequencyList.get(), { "14.2360", "7.1770", "3.6250", "50.0000", "1.9975" });
+    return listIs(config.reportingFrequencyList.get(), { "1.9975", "3.6250", "7.1770", "14.2360", "50.0000" });
 }
 
 bool loadConvertsToKHz()
@@ -48,7 +48,7 @@ bool loadConvertsToKHz()
     ReportingConfiguration config;
     config.reportingFrequencyAsKhz = true;
     config.reportingFrequencyList.setWithoutProcessing({ "14.236000", "7.177000", "3.625", "50", "1.997500" });
-    return listIs(config.reportingFrequencyList.get(), { "14236.0", "7177.0", "3625.0", "50000.0", "1997.5" });
+    return listIs(config.reportingFrequencyList.get(), { "1997.5", "3625.0", "7177.0", "14236.0", "50000.0" });
 }
 
 bool saveConvertsFromMHz()
@@ -130,10 +130,20 @@ bool savedThenLoadedIsUnchanged(bool asKhz)
 
     StringList displayed = 
         asKhz ? 
-        StringList { "14236.0", "2002.0", "7177.5", "50313.0" } :
-        StringList { "14.2360", "2.0020", "7.1775", "50.3130" };
+        StringList { "2002.0", "7177.5", "14236.0", "50313.0" } :
+        StringList { "2.0020", "7.1775", "14.2360", "50.3130" };
     config.reportingFrequencyList = displayed;
     return listIs(config.reportingFrequencyList.get(), displayed);
+}
+
+// A frequency added to the list goes before the first one above it.
+bool sortedFrequencyIndex()
+{
+    StringList list { "3.6250", "7.1770", "14.2360" };
+    return ReportingConfiguration::SortedFrequencyIndex(list, 1.9975) == 0 &&
+           ReportingConfiguration::SortedFrequencyIndex(list, 10.136) == 2 &&
+           ReportingConfiguration::SortedFrequencyIndex(list, 28.33) == 3 &&
+           ReportingConfiguration::SortedFrequencyIndex(StringList {}, 7.0) == 0;
 }
 
 // What's typed as a frequency, in the units shown: only a frequency gives
@@ -166,13 +176,13 @@ bool loadDropsWhatIsNotAFrequency()
     config.reportingFrequencyAsKhz = false;
     config.reportingFrequencyList.setWithoutProcessing(
         { "14.236000", "-5.000000", "abc", "7.1x", "99999999999999999.0", "3.6250001", "1.-5" });
-    return listIs(config.reportingFrequencyList.get(), { "14.2360", "3.6250" });
+    return listIs(config.reportingFrequencyList.get(), { "3.6250", "14.2360" });
 }
 
 // Nor does a frequency too small for the list to show as one (under 50 Hz,
-// shown as "0.0000" or "0.0"): the 0.000000 an entry that isn't a frequency
-// is saved as, or one an older version let in. From 50 Hz it rounds to the
-// 100 Hz the list can show.
+// shown as "0.0000" or "0.0"), which nothing could select to remove: the
+// 0.000000 an entry that isn't a frequency is saved as, or one an older
+// version let in. From 50 Hz it rounds to the 100 Hz the list can show.
 bool loadDropsWhatTheListCannotShow(bool asKhz)
 {
     ReportingConfiguration config;
@@ -184,9 +194,9 @@ bool loadDropsWhatTheListCannotShow(bool asKhz)
         listIs(config.reportingFrequencyList.get(), { "0.0001", "14.2360" });
 }
 
-// Settings adds to the list through ListedFrequency: a frequency to the
-// nearest 100 Hz, as the list shows it, and nothing for one that rounds to
-// no frequency at all.
+// Settings and the main window both add to the list through ListedFrequency:
+// a frequency to the nearest 100 Hz, as the list shows it, and nothing for
+// one that rounds to no frequency at all.
 bool listedFrequency()
 {
     auto listed = [](const char* text, bool asKhz) { return ReportingConfiguration::ListedFrequency(text, asKhz); };
@@ -205,6 +215,18 @@ bool listedFrequency()
     }
     result &= listed("0.049", true).IsEmpty();
     return result;
+}
+
+// Entries that aren't a positive frequency (a cleared field, a stray zero,
+// something negative or blank) store as zero rather than as a garbage
+// frequency.
+bool nonPositiveEntriesStoreAsZero()
+{
+    ReportingConfiguration config;
+    config.reportingFrequencyAsKhz = false;
+    config.reportingFrequencyList = StringList { "0", "-1.5", "", "0.0000" };
+    return listIs(config.reportingFrequencyList.getWithoutProcessing(),
+                  { "0.000000", "0.000000", "0.000000", "0.000000" });
 }
 
 }
@@ -226,6 +248,8 @@ int main()
     executeTestCase("savedFrequencyIsExact (kHz)", []() { return savedFrequencyIsExact(true); });
     executeTestCase("savedThenLoadedIsUnchanged (MHz)", []() { return savedThenLoadedIsUnchanged(false); });
     executeTestCase("savedThenLoadedIsUnchanged (kHz)", []() { return savedThenLoadedIsUnchanged(true); });
+    executeTestCase("sortedFrequencyIndex", sortedFrequencyIndex);
+    executeTestCase("nonPositiveEntriesStoreAsZero", nonPositiveEntriesStoreAsZero);
     executeTestCase("displayedFrequencyToHz", displayedFrequencyToHz);
     executeTestCase("loadDropsWhatIsNotAFrequency", loadDropsWhatIsNotAFrequency);
     executeTestCase("loadDropsWhatTheListCannotShow (MHz)", []() { return loadDropsWhatTheListCannotShow(false); });

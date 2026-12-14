@@ -24,6 +24,7 @@
 #include <wx/stdpaths.h>
 #include <wx/filename.h>
 #include <inttypes.h>
+#include <algorithm>
 #include <cmath>
 
 #include "../defines.h"
@@ -31,29 +32,27 @@
 #include "ReportingConfiguration.h"
 
 ReportingConfiguration::ReportingConfiguration()
-    : reportingFreeTextString("/Data/CallSign", _(""))
-        
-    , reportingEnabled("/Reporting/Enable", false)
-    , reportingCallsign("/Reporting/Callsign", _(""))
-    , reportingGridSquare("/Reporting/GridSquare", _(""))
+    : reportingEnabled("/Reporting/Enable", false, ConfigChange::RESTARTS_AUDIO | ConfigChange::RESTARTS_REPORTING | ConfigChange::RECONNECTS_FREEDV_REPORTER)
+    , reportingCallsign("/Reporting/Callsign", wxT(""), ConfigChange::RESTARTS_REPORTING | ConfigChange::RECONNECTS_FREEDV_REPORTER)
+    , reportingGridSquare("/Reporting/GridSquare", wxT(""), ConfigChange::RESTARTS_REPORTING | ConfigChange::RECONNECTS_FREEDV_REPORTER)
         
     , reportingFrequency("/Reporting/Frequency", 0)
         
     , manualFrequencyReporting("/Reporting/ManualFrequencyReporting", false)
         
-    , pskReporterEnabled("/Reporting/PSKReporter/Enable", true)
+    , pskReporterEnabled("/Reporting/PSKReporter/Enable", true, ConfigChange::RESTARTS_REPORTING)
         
-    , freedvReporterEnabled("/Reporting/FreeDV/Enable", true)
+    , freedvReporterEnabled("/Reporting/FreeDV/Enable", true, ConfigChange::RESTARTS_REPORTING)
     , freedvReporterForcedOff("/Reporting/FreeDV/ForcedOff", false)
-    , freedvReporterHostname("/Reporting/FreeDV/Hostname", wxT(FREEDV_REPORTER_DEFAULT_HOSTNAME))
-    , freedvReporterUseTls("/Reporting/FreeDV/UseTls", true)
+    , freedvReporterHostname("/Reporting/FreeDV/Hostname", wxT(FREEDV_REPORTER_DEFAULT_HOSTNAME), ConfigChange::RESTARTS_REPORTING | ConfigChange::RECONNECTS_FREEDV_REPORTER)
+    , freedvReporterUseTls("/Reporting/FreeDV/UseTls", true, ConfigChange::RESTARTS_REPORTING | ConfigChange::RECONNECTS_FREEDV_REPORTER)
     , freedvReporterBandFilter("/Reporting/FreeDV/CurrentBandFilter", 0)
     , useMetricDistances("/Reporting/FreeDV/UseMetricDistances", true)
     , freedvReporterBandFilterTracksFrequency("/Reporting/FreeDV/BandFilterTracksFrequency", false)
-    , freedvReporterForceReceiveOnly("/Reporting/FreeDV/ForceReceiveOnly", false)
+    , freedvReporterForceReceiveOnly("/Reporting/FreeDV/ForceReceiveOnly", false, ConfigChange::RESTARTS_REPORTING | ConfigChange::RECONNECTS_FREEDV_REPORTER)
     , freedvReporterBandFilterTracksFreqBand("/Reporting/FreeDV/BandFilterTracking/TracksFreqBand", true)
     , freedvReporterBandFilterTracksExactFreq("/Reporting/FreeDV/BandFilterTracking/TracksExactFreq", false)
-    , freedvReporterStatusText("/Reporting/FreeDV/StatusText", _(""))
+    , freedvReporterStatusText("/Reporting/FreeDV/StatusText", wxT(""))
     , freedvReporterRecentStatusTexts("/Reporting/FreeDV/RecentStatusTexts", {})
     
     , freedvReporterColumnOrder("/Reporting/FreeDV/ColumnOrder", { }) /* empty means default ordering */
@@ -64,35 +63,35 @@ ReportingConfiguration::ReportingConfiguration()
     , freedvReporterColumnFilterOperators("/Reporting/FreeDV/ColumnFilterOperators", {})
     , freedvReporterColumnFilterValues("/Reporting/FreeDV/ColumnFilterValues", {})
 
-    , udpReportingEnabled("/Reporting/UDP/Enable", false)
-    , udpReportingHostname("/Reporting/UDP/Hostname", _("127.0.0.1"))
-    , udpReportingPort("/Reporting/UDP/Port", 2237)
+    , udpReportingEnabled("/Reporting/UDP/Enable", false, ConfigChange::RESTARTS_REPORTING)
+    , udpReportingHostname("/Reporting/UDP/Hostname", wxT("127.0.0.1"), ConfigChange::RESTARTS_REPORTING)
+    , udpReportingPort("/Reporting/UDP/Port", 2237, ConfigChange::RESTARTS_REPORTING)
 
-    , udpBroadcastEnabled("/Reporting/UDPBroadcast/Enable", false)
-    , udpBroadcastAddress("/Reporting/UDPBroadcast/Address", _("224.0.0.1"))
-    , udpBroadcastPort("/Reporting/UDPBroadcast/Port", 7177)
+    , udpBroadcastEnabled("/Reporting/UDPBroadcast/Enable", false, ConfigChange::RESTARTS_REPORTING)
+    , udpBroadcastAddress("/Reporting/UDPBroadcast/Address", wxT("224.0.0.1"), ConfigChange::RESTARTS_REPORTING)
+    , udpBroadcastPort("/Reporting/UDPBroadcast/Port", 7177, ConfigChange::RESTARTS_REPORTING)
 
     , useUTCForReporting("/CallsignList/UseUTCTime", false)
 
     , reportingFrequencyList("/Reporting/FrequencyList", {
-        _("1.8700"),
-        _("3.6250"),
-        _("3.6430"),
-        _("3.6930"),
-        _("3.6970"),
-        _("3.8030"),
-        _("5.4035"),
-        _("5.3685"),
-        _("7.1770"),
-        _("7.1970"),
-        _("14.2360"),
-        _("14.2400"),
-        _("18.1180"),
-        _("21.3130"),
-        _("24.9330"),
-        _("28.3300"),
-        _("28.7200"),
-        _("10489.6400"),
+        wxT("1.8700"),
+        wxT("3.6250"),
+        wxT("3.6430"),
+        wxT("3.6930"),
+        wxT("3.6970"),
+        wxT("3.8030"),
+        wxT("5.4035"),
+        wxT("5.3685"),
+        wxT("7.1770"),
+        wxT("7.1970"),
+        wxT("14.2360"),
+        wxT("14.2400"),
+        wxT("18.1180"),
+        wxT("21.3130"),
+        wxT("24.9330"),
+        wxT("28.3300"),
+        wxT("28.7200"),
+        wxT("10489.6400"),
     })
     , freedvReporterTxRowBackgroundColor("/Reporting/FreeDV/TxRowBackgroundColor", "#fc4500")
     , freedvReporterTxRowForegroundColor("/Reporting/FreeDV/TxRowForegroundColor", "#000000")
@@ -103,7 +102,7 @@ ReportingConfiguration::ReportingConfiguration()
         
     , reportingFrequencyAsKhz("/Reporting/FrequencyAsKHz", false)
     , reportingDirectionAsCardinal("/Reporting/DirectionAsCardinal", false)
-    , csvLogFilePath("/Reporting/CSV/LogFilePath", _(""))
+    , csvLogFilePath("/Reporting/CSV/LogFilePath", wxT(""), ConfigChange::RESTARTS_REPORTING)
 {
     // Ports, whatever's typed into Settings or written into the config file.
     udpReportingPort.setLimits(1, 65535);
@@ -111,7 +110,7 @@ ReportingConfiguration::ReportingConfiguration()
 
     // Special handling for the frequency list to properly handle locales
     reportingFrequencyList.setLoadProcessor([this](std::vector<wxString> const& list) {
-        std::vector<wxString> newList;
+        std::vector<uint64_t> freqs;
         for (auto& val : list)
         {
             // Frequencies are unfortunately saved in US format (legacy behavior). We need 
@@ -145,15 +144,23 @@ ReportingConfiguration::ReportingConfiguration()
                 continue;
             }
             // (One under 50 Hz would be shown as no frequency at all,
-            // "0.0000" or "0.0", and come back at every start. A list entry
-            // that isn't a frequency is saved as 0, and this is where it's
-            // dropped again.)
+            // "0.0000" or "0.0", which nothing could select to remove. A
+            // list entry that isn't a frequency is saved as 0, and this is
+            // where it's dropped again.)
             uint64_t freq = mhz * 1000000 + hz;
             if (freq < 50)
             {
                 continue;
             }
+            freqs.push_back(freq);
+        }
 
+        // Shown in ascending order, whatever order an older config has them in.
+        std::sort(freqs.begin(), freqs.end());
+
+        std::vector<wxString> newList;
+        for (auto freq : freqs)
+        {
             if (reportingFrequencyAsKhz)
             {
                 double khzFloat = freq / 1000.0;
@@ -198,8 +205,6 @@ void ReportingConfiguration::load(wxConfigBase* config)
     reportingEnabled.setDefaultVal(oldPskEnable);
     reportingCallsign.setDefaultVal(oldPskCallsign);
     reportingGridSquare.setDefaultVal(oldGridSquare);
-    
-    load_(config, reportingFreeTextString);
  
     load_(config, reportingEnabled);
     load_(config, reportingCallsign);
@@ -259,7 +264,7 @@ void ReportingConfiguration::load(wxConfigBase* config)
     load_(config, csvLogFilePath);
 
     // Set default CSV log file path to Documents/freedv_rx_log.csv if not configured.
-    if (csvLogFilePath->IsEmpty())
+    if (csvLogFilePath.get().IsEmpty())
     {
         wxString defaultPath;
         wxString logFileName = "freedv_rx_log.csv";
@@ -293,9 +298,7 @@ void ReportingConfiguration::load(wxConfigBase* config)
 }
 
 void ReportingConfiguration::save(wxConfigBase* config)
-{
-    save_(config, reportingFreeTextString);
- 
+{ 
     save_(config, reportingEnabled);
     save_(config, reportingCallsign);
     save_(config, reportingGridSquare);
@@ -350,7 +353,9 @@ void ReportingConfiguration::save(wxConfigBase* config)
 
     save_(config, csvLogFilePath);
 
-    // Special save handling for reporting below.
+    // Special save handling for reporting below. (Not through save_(), so
+    // it isn't one of elements(): it's the frequency the radio's on, kept up
+    // to date by the main window rather than edited in Settings.)
     wxString tempFreqStr = wxString::Format(wxT("%" PRIu64), reportingFrequency.getWithoutProcessing());
     config->Write(reportingFrequency.getElementName(), tempFreqStr);
 }
@@ -382,4 +387,19 @@ wxString ReportingConfiguration::ListedFrequency(wxString const& text, bool asKh
         return wxEmptyString;
     }
     return asKhz ? wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000000.0, 4);
+}
+
+size_t ReportingConfiguration::SortedFrequencyIndex(std::vector<wxString> const& list, double freq)
+{
+    size_t index = 0;
+    for (; index < list.size(); index++)
+    {
+        double existing = 0;
+        wxNumberFormatter::FromString(list[index], &existing);
+        if (existing > freq)
+        {
+            break;
+        }
+    }
+    return index;
 }
