@@ -947,7 +947,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Hamlib/OmniRig: add option to disable saving and restoring the radio's frequency on start and stop. (PR #1600)
     * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
-    * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649)
+    * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649, #1690) - thanks @barjac!
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
     * FreeDV Reporter: filter the list by conditions on any column (e.g. contains, starts with a number, within the last N minutes, several per column), save them as named filters chosen from the Filter menu or shared as files, and turn the filter off and on with one button. (PR #1677)
 2. Bugfixes:
@@ -958,7 +958,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: let a frequency too small to show, saved by an earlier version, be removed from the list. (PR #1660)
     * Settings and Setup Wizard: with reporting on, require a callsign FreeDV Reporter accepts, and show one it won't in red. The Setup Wizard says when a callsign imported from another program isn't one, instead of importing it. (PR #1670, #1672)
 3. Build system:
-    * Update wxWidgets to 3.3.4. (PR #1560, #1556)
+    * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
     * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)
 4. Other:
     * Remove legacy FreeDV modes (700D/700E/1600). (PR #1407, #1411, #1415)
@@ -1008,6 +1008,8 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Rig control: bounds-check the Hamlib model list, and make a second serial connect a no-op. (PR #1661)
     * Fix PTT input, Reporter queue and Time-Out Timer callbacks that outlive their objects. (PR #1668)
     * Reporting: refuse a callsign that FreeDV Reporter won't accept, and when its server refuses the one FreeDV has, say so and show the other stations instead of an empty list. Received callsigns are only reported when the whole text is one. (PR #1670)
+    * OmniRig: don't sometimes ignore the radio's first frequency report after connecting. (PR #1683) - thanks @sq9fk!
+    * Play the end of the EOO instead of discarding it when it doesn't fill a whole sound card buffer. (PR #1686) - thanks @sq9fk!
 2. Documentation:
     * User manual: Update reference to Experimental Features section. (PR #1613)
     * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
@@ -1128,6 +1130,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Windows audio thread timing improvements. (PR #1488)
     * Log when the sound server puts a PulseAudio stream on another device. (PR #1591)
     * Log from the audio threads without blocking them. (freedv-backend PR #60)
+    * Various packaging improvements. (PR #1693)
 
 ## V2.4.0 August 2026
 

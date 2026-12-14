@@ -53,8 +53,8 @@ RigControlConfiguration::RigControlConfiguration()
     , serialPTTInputPolarityCTS("/Rig/CTSPolarity", false, ConfigChange::REOPENS_PTT_INPUT)
         
     , leftChannelVoxTone("/Rig/leftChannelVoxTone",  false, ConfigChange::UPDATES_RUNNING_AUDIO)
-    , totTimerEnabled("/Rig/TotTimerEnabled", true)
-    , totTimerSecs("/Rig/TotTimerSecs", 180)
+    , totTimerEnabled("/Rig/TotTimerEnabled", true, ConfigChange::UPDATES_RUNNING_TOT)
+    , totTimerSecs("/Rig/TotTimerSecs", 180, ConfigChange::UPDATES_RUNNING_TOT)
 {
     // Whatever's typed into Settings, or written into the config file, has
     // to stay within what these are used for: a CI-V address is a byte, the

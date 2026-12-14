@@ -560,6 +560,7 @@ class MainFrame : public TopFrame
         void OnPttKeyPollTimer(wxTimerEvent& evt);
         void playTotBeep_();
         void stopTotBeep_();
+        void applyTotSettingsMidTx_();
         
         void OnSetMonitorVKAudio( wxCommandEvent& event );
         void OnSetMonitorTxAudio( wxCommandEvent& event );
