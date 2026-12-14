@@ -804,21 +804,18 @@ double radeBaselineLoss(int sampleRate, double seconds)
         char modelFile[1] = {0};
         struct rade* dv = rade_open(modelFile, RADE_USE_C_ENCODER | RADE_USE_C_DECODER | RADE_MODE_V2 | RADE_VERBOSE_0);
         assert(dv != nullptr);
-        LPCNetEncState* encState = lpcnet_encoder_create();
-        assert(encState != nullptr);
-        FARGANState fargan;
-        float zeros[320] = {0};
-        float inFeatures[5 * NB_TOTAL_FEATURES] = {0};
-        fargan_init(&fargan);
-        fargan_cont(&fargan, zeros, inFeatures);
+        rade_speech_enc* speechEnc = rade_speech_enc_open();
+        assert(speechEnc != nullptr);
+        rade_speech_dec* speechDec = rade_speech_dec_open();
+        assert(speechDec != nullptr);
 
         {
-            RADETransmitStep tx(dv, encState);
+            RADETransmitStep tx(dv, speechEnc);
             // As FreeDV sets it up for a microphone this slow (see
             // FreeDVInterface::createTransmitPipeline()).
             tx.setNarrowbandInput(sampleRate <= 8000);
             RADEReceiveStep rx(
-                dv, &fargan, nullptr,
+                dv, speechDec, nullptr,
                 +[](RADEReceiveStep*) FREEDV_NONBLOCKING {},
                 +[]() FREEDV_NONBLOCKING { return 0.0f; });
 
@@ -844,7 +841,8 @@ double radeBaselineLoss(int sampleRate, double seconds)
             }
         }
 
-        lpcnet_encoder_destroy(encState);
+        rade_speech_dec_close(speechDec);
+        rade_speech_enc_close(speechEnc);
         rade_close(dv);
     }
     utTxFeatureFile = oldTxFeatureFile;

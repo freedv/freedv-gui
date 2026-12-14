@@ -28,15 +28,6 @@
 #ifndef __MODEM_STATS__
 #define __MODEM_STATS__
 
-#ifdef __cplusplus
-extern "C"
-{
-#endif
-    #include "fargan_config.h"
-#ifdef __cplusplus
-}
-#endif
-
 #include "rade_api.h"
 #include "freedv_sanitizers.h"
 
