@@ -333,20 +333,21 @@ bool findsConditionsThatCantBothMatch()
 
 bool findsConflictsBetweenFilters()
 {
-    ReporterFilter::Conditions near {{Field::DISTANCE, Op::LESS_THAN, "1000"}, {Field::TX_MODE, Op::IS, "RADEV1"}};
-    ReporterFilter::Conditions far {{Field::DISTANCE, Op::MORE_THAN, "2000"}};
+    // (Not called near and far: Windows' headers define those as macros.)
+    ReporterFilter::Conditions nearby {{Field::DISTANCE, Op::LESS_THAN, "1000"}, {Field::TX_MODE, Op::IS, "RADEV1"}};
+    ReporterFilter::Conditions distant {{Field::DISTANCE, Op::MORE_THAN, "2000"}};
     ReporterFilter::Conditions impossible {{Field::SNR, Op::LESS_THAN, "0"}, {Field::SNR, Op::MORE_THAN, "10"}};
     ReporterFilter::Conditions callsign {{Field::CALLSIGN, Op::IS, "VK5DGR"}};
 
     bool result = true;
-    result &= ReporterFilter::Conflict(near, far);
-    result &= ReporterFilter::Conflict(far, near);
-    result &= !ReporterFilter::Conflict(near, callsign);
-    result &= !ReporterFilter::Conflict(near, {});
-    result &= !ReporterFilter::Conflict({}, far);
+    result &= ReporterFilter::Conflict(nearby, distant);
+    result &= ReporterFilter::Conflict(distant, nearby);
+    result &= !ReporterFilter::Conflict(nearby, callsign);
+    result &= !ReporterFilter::Conflict(nearby, {});
+    result &= !ReporterFilter::Conflict({}, distant);
 
     // One that can't match on its own isn't made worse by the other.
-    result &= !ReporterFilter::Conflict(near, impossible);
+    result &= !ReporterFilter::Conflict(nearby, impossible);
     return result;
 }
 
@@ -354,13 +355,13 @@ bool showsExampleDescriptionsInUnitsUsed()
 {
     bool result = true;
     auto metric = ReporterFilter::Examples(true);
-    auto near = metric[1];
-    result &= near.name == "Near";
+    auto nearby = metric[1];
+    result &= nearby.name == "Near";
 
     // Added in km, shown in miles, and back.
-    result &= ReporterFilter::UpdateExampleDescription(near, false) && near.description == "Within 600 miles";
-    result &= ReporterFilter::UpdateExampleDescription(near, true) && near.description == "Within 1000km";
-    result &= !ReporterFilter::UpdateExampleDescription(near, true);
+    result &= ReporterFilter::UpdateExampleDescription(nearby, false) && nearby.description == "Within 600 miles";
+    result &= ReporterFilter::UpdateExampleDescription(nearby, true) && nearby.description == "Within 1000km";
+    result &= !ReporterFilter::UpdateExampleDescription(nearby, true);
 
     // Changed by the user, or not an example: left alone.
     auto changed = metric[1];
