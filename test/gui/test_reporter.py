@@ -216,8 +216,16 @@ def column_titles(app, shown_only=True):
 
 
 def filtered_columns(app):
-    """The titles of the columns marked as in the Quick Filter."""
-    return [column["title"] for column in app.columns(LIST) if column["id"] <= LAST_UPDATE and column.get("icon")]
+    """The titles of the columns marked as in the Quick Filter: by an icon or,
+    on macOS, by an asterisk after the title."""
+    marked = []
+    for column in app.columns(LIST):
+        title = column["title"]
+        for mark in (" (*)", " *"):
+            title = title.removesuffix(mark)
+        if column["id"] <= LAST_UPDATE and (column.get("icon") or title != column["title"]):
+            marked.append(title)
+    return marked
 
 
 def check_heading_tooltips(app, expected, what="Heading tooltips"):
@@ -2698,9 +2706,22 @@ def test_filter_editor():
             app.set_value("filterEditor.condition1", "starts with a number")
             check_equal(app.get("filterEditor.value1")["enabled"], False, "Value box enabled")
 
-            # A row is selected, and removed, with the others left alone.
+            # Delete is for the text while the focus is in a text box, as it has
+            # been in the name since the editor was opened, but removes a row
+            # once the row's button has been used. (On macOS the button doesn't
+            # take the focus, as none of them do when clicked by a test.)
             app.click("filterEditor.btnAdd")
             wait_for_editor_rows(app, 3)
+            app.click("filterEditor.btnAdd")
+            wait_for_editor_rows(app, 4)
+            app.key("filterEditor.name", "Delete")
+            time.sleep(0.5)
+            check_equal(len(editor_rows(app)), 4, "Rows after Delete in a text box")
+            app.click("filterEditor.row3")
+            app.key("filterEditor.row3", "Delete")
+            wait_for_editor_rows(app, 3)
+
+            # A row is selected, and removed, with the others left alone.
             app.click("filterEditor.row1")
             check_equal([app.get("filterEditor.row%d" % row)["value"] for row in range(3)], [False, True, False],
                         "Selected row")
@@ -2903,7 +2924,12 @@ def test_filter_files():
                     read_in("other.txt", text)
                     shown = messages()
                     check(len(shown) == 1 and problem in shown[0], "Messages displayed: %r" % shown)
-                used = os.path.join(app.home_dir, ".local", "share", "freedv", "reporter-filters")
+                if freedvtest.audio.WINDOWS:
+                    used = os.path.join(app.home_dir, "reporter-filters")
+                elif freedvtest.audio.MACOS:
+                    used = os.path.join(app.home_dir, "Documents", "freedv", "reporter-filters")
+                else:
+                    used = os.path.join(app.home_dir, ".local", "share", "freedv", "reporter-filters")
                 check_equal(sorted(os.listdir(used)), ["NET 2.fdvfilter", "Near.fdvfilter", "NoRX.fdvfilter",
                                                        "TX30.fdvfilter", "uk net.fdvfilter"], "Filter files")
 
