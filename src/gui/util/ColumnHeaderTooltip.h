@@ -31,4 +31,8 @@
 void SetColumnHeaderTooltip(wxDataViewColumn* column, wxString const& tooltip);
 wxString GetColumnHeaderTooltip(wxDataViewColumn* column);
 
+// Whether this build has them: on Linux, only if it was built with the GTK3
+// development files.
+bool HasColumnHeaderTooltips();
+
 #endif // COLUMN_HEADER_TOOLTIP_H

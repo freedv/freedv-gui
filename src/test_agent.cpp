@@ -636,7 +636,8 @@ static void DescribeDataView_(yyjson_mut_doc* doc, yyjson_mut_val* obj, wxDataVi
 #if wxCHECK_VERSION(3,1,6)
         yyjson_mut_obj_add_bool(doc, columnObj, "icon", column->GetBitmapBundle().IsOk());
 #endif // wxCHECK_VERSION(3,1,6)
-        AddString_(doc, columnObj, "tooltip", GetColumnHeaderTooltip(column));
+        // (Left out if this build doesn't have them, so tests can tell.)
+        if (HasColumnHeaderTooltips()) AddString_(doc, columnObj, "tooltip", GetColumnHeaderTooltip(column));
         yyjson_mut_obj_add_str(
             doc, columnObj, "sort",
             !column->IsSortKey() ? "none" : (column->IsSortOrderAscending() ? "ascending" : "descending"));

@@ -55,3 +55,12 @@ wxString GetColumnHeaderTooltip(wxDataViewColumn* column)
     return wxString();
 #endif // defined(__WXGTK__) && defined(HAS_GTK3)
 }
+
+bool HasColumnHeaderTooltips()
+{
+#if defined(__WXGTK__) && defined(HAS_GTK3)
+    return true;
+#else
+    return false;
+#endif // defined(__WXGTK__) && defined(HAS_GTK3)
+}
