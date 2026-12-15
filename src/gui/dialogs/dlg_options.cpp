@@ -3176,7 +3176,7 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
         // still off (or PTT off by saying it's still on): nothing then
         // changes, so nothing else would end the test.
         enum { CONNECTING, KEYING, UNKEYING };
-        auto stage = std::make_shared<std::atomic<int>>(CONNECTING);
+        auto stage = std::make_shared<std::atomic<int>>(CONNECTING); // relaxed: nothing else depends on it
 
         tciRig->onRigError += [=, this](IRigController*, std::string const& error) {
             // Not once the test has been given up on (or Settings closed):
@@ -3190,7 +3190,7 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
                 gate->run([&]() {
                     CallAfter([=, this]() {
                         // TRANSLATORS: %s is the error message from TCI rig control.
-                        wxMessageBox(wxString::Format(_("Couldn't control the radio via TCI (%s)"), wxString::FromUTF8(error.c_str())),
+                        wxMessageBox(wxString::Format(_("Couldn't control the radio via TCI (%s)"), wxGetTranslation(wxString::FromUTF8(error.c_str()))),
                             _("Error"), wxOK | wxICON_ERROR, this);
                     });
                 });
@@ -3200,12 +3200,12 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
         // (As above: the handlers the controller holds mustn't hold it back.)
         std::weak_ptr<TciRigController> weakTciRig = tciRig;
         tciRig->onRigConnected += [=](IRigController*) {
-            *stage = KEYING;
+            stage->store(KEYING, std::memory_order_relaxed);
             if (auto rig = weakTciRig.lock()) rig->ptt(true);
         };
         tciRig->onPttChange += [=](IRigController*, bool state) {
             if (state) {
-                *stage = UNKEYING;
+                stage->store(UNKEYING, std::memory_order_relaxed);
                 std::this_thread::sleep_for(1s);
                 if (auto rig = weakTciRig.lock()) rig->ptt(false);
             }
@@ -3226,7 +3226,7 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
                 }
             }
             if (timedOut) {
-                int where = stage->load();
+                int where = stage->load(std::memory_order_relaxed);
                 log_warn("TCI: Test PTT got no answer from the server (%s)",
                     where == CONNECTING ? "connecting" : where == KEYING ? "turning PTT on" : "turning PTT off");
                 gate->run([&]() {

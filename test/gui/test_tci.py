@@ -174,7 +174,7 @@ def test_unreachable():
             app.wait_until(lambda: app.get("main.btnOnOff")["enabled"], description="FreeDV to start")
             app.wait_until(lambda: errors(app), timeout=30, description="FreeDV to say that it can't reach the radio")
             messages = errors(app)
-            expected = "Radio control via TCI: Could not connect to the TCI server at 127.0.0.1 port %d." % radio.port
+            expected = "Radio control via TCI (127.0.0.1 port %d): Could not connect to the TCI server." % radio.port
             check(all(message.startswith(expected) for message in messages), "Messages displayed are %r" % messages)
             app.message_boxes(clear=True)
             check_equal(app.state()["running"], True, "Running without the radio")
@@ -199,7 +199,7 @@ def test_lost():
 
             radio.stop()
             app.wait_until(lambda: errors(app), timeout=15, description="FreeDV to say that it lost the radio")
-            check_equal(errors(app), ["Radio control via TCI: The connection to the TCI server was lost."],
+            check_equal(errors(app), ["Radio control via TCI (127.0.0.1 port %d): The connection to the TCI server was lost." % radio.port],
                         "Messages displayed")
             app.message_boxes(clear=True)
 

@@ -5,6 +5,7 @@ add_library(fdv_rig_control STATIC
     SerialPortOutRigController.cpp
     tci/TciRigController.cpp
     tci/TciSession.cpp
+    tci/TciText.cpp
     tci/TciWebSocket.cpp
 )
 

@@ -23,7 +23,6 @@
 //=========================================================================
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <condition_variable>
@@ -47,6 +46,7 @@
 #include <websocketpp/sha1/sha1.hpp>
 
 #include "../tci/TciRigController.h"
+#include "../tci/TciText.h"
 #include "logging/ulog.h"
 #include "../../test/UnitTestCommon.h"
 
@@ -500,6 +500,25 @@ bool parsesCommands()
     cmds = TciSession::ParseCommands(buffer);
     return cmds.size() == 1 && cmds[0].name == "trx" &&
         cmds[0].args == std::vector<std::string>({ "0", "true" }) && buffer.empty();
+}
+
+bool readsAndWritesText()
+{
+    uint64_t value = 7;
+    bool parsed = TciText::ParseUnsigned("14236000", value) && value == 14236000 &&
+        TciText::ParseUnsigned("18446744073709551615", value) && value == UINT64_MAX;
+    // Too big, signed, empty or not a whole number: left alone.
+    bool refused = !TciText::ParseUnsigned("18446744073709551616", value) && !TciText::ParseUnsigned("-1", value) &&
+        !TciText::ParseUnsigned("", value) && !TciText::ParseUnsigned("1.5", value) && value == UINT64_MAX;
+    bool text = TciText::ToLower("DigU") == "digu" && TciText::Trim(" \t usb \r\n") == "usb" && TciText::Trim(" ").empty();
+    bool formatted = TciText::FormatCommand("vfo", { "0", "0", "14236000" }) == "vfo:0,0,14236000;" &&
+        TciText::FormatCommand("start", {}) == "start;";
+    if (!(parsed && refused && text && formatted))
+    {
+        std::cout << "[parsed " << parsed << ", refused " << refused << ", text " << text << ", formatted " << formatted << "] ";
+        return false;
+    }
+    return true;
 }
 
 bool mapsModes()
@@ -1021,6 +1040,7 @@ int main()
 #endif // !defined(_WIN32)
 
     executeTestCase("parsesCommands", parsesCommands);
+    executeTestCase("readsAndWritesText", readsAndWritesText);
     executeTestCase("mapsModes", mapsModes);
     executeTestCase("connectsAndReportsState", connectsAndReportsState);
     executeTestCase("controlsChosenTransceiver", controlsChosenTransceiver);

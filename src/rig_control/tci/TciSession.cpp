@@ -22,15 +22,19 @@
 //=========================================================================
 
 #include <algorithm>
-#include <cctype>
 #include <map>
 #include <mutex>
 #include <set>
 #include <sstream>
 
 #include "TciSession.h"
+#include "TciText.h"
 #include "TciWebSocket.h"
+#include "../RigMessages.h"
 #include "logging/ulog.h"
+
+using TciText::ToLower;
+using TciText::Trim;
 
 // How long the server has to complete the WebSocket handshake once the TCP
 // connection's made.
@@ -43,31 +47,11 @@
 // Received text without a ';' in it is dropped beyond this.
 #define TCI_MAX_PENDING_TEXT (64 * 1024)
 
-namespace
-{
-
-std::string ToLower_(std::string str)
-{
-    std::transform(str.begin(), str.end(), str.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-    return str;
-}
-
-std::string Trim_(std::string const& str)
-{
-    auto begin = str.find_first_not_of(" \t\r\n");
-    if (begin == std::string::npos)
-    {
-        return "";
-    }
-    auto end = str.find_last_not_of(" \t\r\n");
-    return str.substr(begin, end - begin + 1);
-}
-
 // How many of a command's leading arguments say what it's about (which
 // transceiver, which of its channels): a later command with the same ones
 // replaces it in the server's state. Commands not listed are about the
 // server as a whole.
-size_t NumKeyArgs_(std::string const& name)
+static size_t NumKeyArgs_(std::string const& name)
 {
     static const std::set<std::string> perChannel = {
         "vfo", "if", "rx_channel_enable", "rx_balance",
@@ -83,7 +67,7 @@ size_t NumKeyArgs_(std::string const& name)
     return 0;
 }
 
-bool SameSubject_(TciSession::Command const& a, TciSession::Command const& b)
+static bool SameSubject_(TciSession::Command const& a, TciSession::Command const& b)
 {
     if (a.name != b.name)
     {
@@ -103,14 +87,12 @@ bool SameSubject_(TciSession::Command const& a, TciSession::Command const& b)
     return true;
 }
 
-std::mutex RegistryMutex_;
-std::map<std::string, std::weak_ptr<TciSession>> Registry_;
+static std::mutex RegistryMutex_;
+static std::map<std::string, std::weak_ptr<TciSession>> Registry_;
 
-std::string RegistryKey_(std::string const& host, int port)
+static std::string RegistryKey_(std::string const& host, int port)
 {
     return host + ":" + std::to_string(port);
-}
-
 }
 
 std::shared_ptr<TciSession> TciSession::Get(std::string const& host, int port)
@@ -128,16 +110,16 @@ std::shared_ptr<TciSession> TciSession::Get(std::string const& host, int port)
 }
 
 TciSession::TciSession(std::string host, int port)
-    : ThreadedObject("TCI")
+    : ThreadedObject("TciSession")
     , host_(std::move(host))
     , port_(port)
     , state_(State::Disconnected)
     , generation_(0)
     , wsOpen_(false)
     , connectTimer_(TCI_CONNECT_TIMEOUT_MS, [this](ThreadedTimer&) {
-        auto generation = generation_.load();
+        auto generation = generation_.load(std::memory_order_relaxed);
         enqueue_([this, generation]() {
-            if (generation == generation_.load()) onConnectTimeout_();
+            if (generation == generation_.load(std::memory_order_relaxed)) onConnectTimeout_();
         });
     }, false)
 {
@@ -210,7 +192,7 @@ std::vector<TciSession::Command> TciSession::ParseCommands(std::string& buffer)
     size_t end = 0;
     while ((end = buffer.find(';', start)) != std::string::npos)
     {
-        std::string text = Trim_(buffer.substr(start, end - start));
+        std::string text = Trim(buffer.substr(start, end - start));
         start = end + 1;
         if (text.empty())
         {
@@ -219,14 +201,14 @@ std::vector<TciSession::Command> TciSession::ParseCommands(std::string& buffer)
 
         Command cmd;
         auto colon = text.find(':');
-        cmd.name = ToLower_(Trim_(text.substr(0, colon)));
+        cmd.name = ToLower(Trim(text.substr(0, colon)));
         if (colon != std::string::npos)
         {
             std::stringstream args(text.substr(colon + 1));
             std::string arg;
             while (std::getline(args, arg, ','))
             {
-                cmd.args.push_back(Trim_(arg));
+                cmd.args.push_back(Trim(arg));
             }
         }
 
@@ -286,7 +268,7 @@ void TciSession::detachImpl_(Client* client)
 void TciSession::connectImpl_()
 {
     state_ = State::Connecting;
-    auto generation = ++generation_;
+    auto generation = generation_.fetch_add(1, std::memory_order_relaxed) + 1;
 
     wsOpen_ = false;
     rxBuffer_.clear();
@@ -297,27 +279,24 @@ void TciSession::connectImpl_()
     ws_ = std::make_unique<TciWebSocket>(
         [this, generation]() {
             enqueue_([this, generation]() {
-                if (generation == generation_.load()) onWsOpen_();
+                if (generation == generation_.load(std::memory_order_relaxed)) onWsOpen_();
             });
         },
         [this, generation]() {
             enqueue_([this, generation]() {
-                if (generation == generation_.load()) onWsClose_();
+                if (generation == generation_.load(std::memory_order_relaxed)) onWsClose_();
             });
         },
         [this, generation](std::string const& text) {
             enqueue_([this, generation, text]() {
-                if (generation == generation_.load()) onWsText_(text);
+                if (generation == generation_.load(std::memory_order_relaxed)) onWsText_(text);
             });
         });
 
     log_info("TCI: connecting to %s port %d", host_.c_str(), port_);
     if (!ws_->open(host_, port_))
     {
-        std::stringstream ss;
-        ss << "Could not connect to the TCI server at " << host_ << " port " << port_
-           << ". Make sure the radio's software is running and its TCI server is enabled.";
-        fail_(ss.str());
+        fail_(RIG_TRANSLATE("Could not connect to the TCI server. Make sure the radio's software is running and its TCI server is enabled."));
         return;
     }
 
@@ -343,15 +322,11 @@ void TciSession::onWsClose_()
 {
     if (state_ == State::Connecting)
     {
-        std::stringstream ss;
-        ss << "The TCI server at " << host_ << " port " << port_
-           << " closed the connection. Make sure the host and port are those of a TCI server.";
-        fail_(ss.str());
+        fail_(RIG_TRANSLATE("The TCI server closed the connection. Make sure the host and port are those of a TCI server."));
     }
     else if (state_ == State::Ready)
     {
-        log_warn("TCI: connection to %s port %d lost", host_.c_str(), port_);
-        fail_("The connection to the TCI server was lost.");
+        fail_(RIG_TRANSLATE("The connection to the TCI server was lost."));
     }
 }
 
@@ -414,10 +389,7 @@ void TciSession::onConnectTimeout_()
     }
     else
     {
-        std::stringstream ss;
-        ss << "The TCI server at " << host_ << " port " << port_
-           << " did not answer. Make sure the host and port are those of a TCI server.";
-        fail_(ss.str());
+        fail_(RIG_TRANSLATE("The TCI server did not answer. Make sure the host and port are those of a TCI server."));
     }
 }
 
@@ -467,7 +439,7 @@ void TciSession::cacheCommand_(Command const& cmd)
 
 void TciSession::fail_(std::string const& error)
 {
-    log_error("TCI: %s", error.c_str());
+    log_error("TCI: %s (%s port %d)", error.c_str(), host_.c_str(), port_);
 
     auto clients = clients_;
     clients_.clear();
@@ -484,7 +456,7 @@ void TciSession::dropConnection_()
     connectTimer_.stop();
 
     // Anything still to come from this connection is ignored.
-    generation_++;
+    generation_.fetch_add(1, std::memory_order_relaxed);
     ws_.reset();
 
     wsOpen_ = false;
