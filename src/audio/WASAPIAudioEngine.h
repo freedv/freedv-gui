@@ -29,7 +29,7 @@
 #include <functional>
 #include <initguid.h>
 #include <mmdeviceapi.h>
-#include "../util/Win32COMObject.h"
+#include "Win32COMObject.h"
 #include "Win32COMPointer.h"
 #include "IAudioEngine.h"
 
