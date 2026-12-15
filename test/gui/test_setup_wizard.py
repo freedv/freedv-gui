@@ -1177,6 +1177,7 @@ def test_import():
                 Rig=rig,
                 CATSerialPort="/dev/ttyFreeDVTest0",
                 CATSerialRate="19200",
+                CATHandshake=r"@Variant(\0\0\0\x7f\0\0\0\x1eTransceiverFactory::Handshake\0\0\0\0\x11handshake_none\0)",
                 PTTMethod=r"@Variant(\0\0\0\x7f\0\0\0\x1eTransceiverFactory::PTTMethod\0\0\0\0\x11PTT_method_RTS\0)",
                 PTTport="/dev/ttyFreeDVTest1",
                 DataMode=r"@Variant(\0\0\0\x7f\0\0\0\x1dTransceiverFactory::DataMode\0\0\0\0\x0edata_mode_USB\0)")
@@ -1195,6 +1196,7 @@ def test_import():
                 "cbRigName": rig,
                 "cbSerialPort": "/dev/ttyFreeDVTest0",
                 "cbSerialRate": "19200",
+                "cbSerialHandshake": "None",
                 "cbPttMethod": "RTS",
                 "cbPttSerialPort": "/dev/ttyFreeDVTest1",
                 "ckUseAnalogModes": True,
@@ -1215,6 +1217,7 @@ def test_import():
                 CATNetworkPort="",
                 CATSerialPort="/dev/ttyFreeDVTest0",
                 CATSerialRate="19200",
+                CATHandshake="handshake_hardware",
                 PTTMethod="PTT_method_CAT",
                 PTTport="CAT",
                 TXAudioSource="TX_audio_source_rear",
@@ -1228,6 +1231,8 @@ def test_import():
                 "ckHamlib": True,
                 "cbRigName": network_rig,
                 "cbSerialRate": "default",
+                # (Like the serial port's speed, its handshake isn't used.)
+                "cbSerialHandshake": "Default",
                 "cbPttMethod": "CAT via Data port",
                 "cbPttSerialPort": "",
                 "ckUseAnalogModes": False,

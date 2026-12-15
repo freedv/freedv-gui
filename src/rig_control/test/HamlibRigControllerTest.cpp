@@ -1670,6 +1670,24 @@ bool passesSerialHandshakeToHamlib()
         hasSetting(yaesuDefaults, "serial_handshake", "None");
 }
 
+// The drop downs save what Hamlib is given, not their (translated) labels.
+bool mapsSerialHandshakeChoicesToValues()
+{
+    bool result = true;
+    const char* expected[] = { "Default", "None", "Hardware", "XONXOFF" };
+    for (int index = 0; index < 4; index++)
+    {
+        result &= HamlibRigController::SerialHandshakeValue(index) == expected[index];
+        result &= HamlibRigController::SerialHandshakeIndex(expected[index]) == index;
+    }
+    // Anything else is Default.
+    result &= HamlibRigController::SerialHandshakeValue(-1) == "Default";
+    result &= HamlibRigController::SerialHandshakeValue(4) == "Default";
+    result &= HamlibRigController::SerialHandshakeIndex("Ingen") == 0;
+    result &= HamlibRigController::SerialHandshakeIndex("") == 0;
+    return result;
+}
+
 bool passesCivAddressToIcomRadios()
 {
     auto settings = settingsGivenToHamlib(
@@ -2129,6 +2147,7 @@ int main()
     executeTestCase("usesSeparatePttPortOnlyForControlLines", usesSeparatePttPortOnlyForControlLines);
     executeTestCase("forcesControlLinesOnWhenAsked", forcesControlLinesOnWhenAsked);
     executeTestCase("passesSerialHandshakeToHamlib", passesSerialHandshakeToHamlib);
+    executeTestCase("mapsSerialHandshakeChoicesToValues", mapsSerialHandshakeChoicesToValues);
     executeTestCase("passesCivAddressToIcomRadios", passesCivAddressToIcomRadios);
     executeTestCase("limitsTimeToWaitForRadio", limitsTimeToWaitForRadio);
     executeTestCase("destroysCleanlyWhileConnected", destroysCleanlyWhileConnected);

@@ -52,6 +52,13 @@ public:
     // Hamlib's "serial_handshake" values, plus this one meaning "leave the
     // radio's own choice alone".
     static constexpr const char* SERIAL_HANDSHAKE_DEFAULT = "Default";
+    // What's saved for each choice, in the order the drop downs offer them
+    // (their labels are translated, so it's this that goes in the config).
+    static constexpr const char* SERIAL_HANDSHAKE_VALUES[] = { SERIAL_HANDSHAKE_DEFAULT, "None", "Hardware", "XONXOFF" };
+    // The value at a drop down position (Default for one out of range), and
+    // the position of a value (Default's for one that isn't offered).
+    static std::string SerialHandshakeValue(int index);
+    static int SerialHandshakeIndex(std::string const& value);
 
     HamlibRigController(std::string rigName, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn, std::string serialHandshake = SERIAL_HANDSHAKE_DEFAULT);
     HamlibRigController(int rigIndex, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn, std::string serialHandshake = SERIAL_HANDSHAKE_DEFAULT);

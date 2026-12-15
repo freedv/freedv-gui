@@ -267,6 +267,22 @@ int HamlibRigController::getRigResponseTimeMicroseconds()
     return rigResponseTime_;
 }
 
+std::string HamlibRigController::SerialHandshakeValue(int index)
+{
+    constexpr int count = sizeof(SERIAL_HANDSHAKE_VALUES) / sizeof(SERIAL_HANDSHAKE_VALUES[0]);
+    return (index >= 0 && index < count) ? SERIAL_HANDSHAKE_VALUES[index] : SERIAL_HANDSHAKE_DEFAULT;
+}
+
+int HamlibRigController::SerialHandshakeIndex(std::string const& value)
+{
+    constexpr int count = sizeof(SERIAL_HANDSHAKE_VALUES) / sizeof(SERIAL_HANDSHAKE_VALUES[0]);
+    for (int index = 0; index < count; index++)
+    {
+        if (value == SERIAL_HANDSHAKE_VALUES[index]) return index;
+    }
+    return 0;
+}
+
 int HamlibRigController::RigNameToIndex(std::string const& rigName)
 {
     InitializeHamlibLibrary();

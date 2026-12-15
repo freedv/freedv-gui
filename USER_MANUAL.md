@@ -186,7 +186,9 @@ for some radios means waiting for a CTS line that never comes: USB to
 serial interfaces often carry only the TX, RX and ground wires.  If FreeDV
 times out while connecting to a radio that works with other programs,
 change the Serial Handshake drop down box to "None".  "Default" leaves
-whatever Hamlib has for the radio in place.
+whatever Hamlib has for the radio in place.  Importing settings from WSJT-X
+(or WS, JTDX or JS8Call) in the Setup Wizard brings its handshake setting
+across too.
 
 When **Test** is pressed, the "Serial Params" field is populated and
 displayed.  This will help track down any mismatches between Hamlib
