@@ -18,7 +18,7 @@
   published by the Free Software Foundation.  This program is
   distributed in the hope that it will be useful, but WITHOUT ANY
   WARRANTY; without even the implied warranty of MERCHANTABILITY or
-  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
   License for more details.
 
   You should have received a copy of the GNU Lesser General Public License
@@ -27,15 +27,6 @@
 
 #ifndef __MODEM_STATS__
 #define __MODEM_STATS__
-
-#ifdef __cplusplus
-extern "C"
-{
-#endif
-    #include "fargan_config.h"
-#ifdef __cplusplus
-}
-#endif
 
 #include "rade_api.h"
 #include "freedv_sanitizers.h"

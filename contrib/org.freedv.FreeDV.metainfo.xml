@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.freedv.FreeDV</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LGPL-2.1-only</project_license>
+  <name>FreeDV</name>
+  <summary>Digital voice for HF radio</summary>
+  <description>
+    <p>
+      FreeDV is a digital voice mode for amateur (ham) radio. Connected to an
+      HF transceiver through a sound card, it encodes your voice into a signal
+      that fits in an ordinary SSB channel, and decodes the signals of other
+      FreeDV stations.
+    </p>
+    <p>Features:</p>
+    <ul>
+      <li>RADE, a machine learning based mode that works at low signal-to-noise ratios</li>
+      <li>Rig control through Hamlib, and push-to-talk through serial ports</li>
+      <li>Spectrum and waterfall displays</li>
+      <li>Reporting to FreeDV Reporter and PSK Reporter</li>
+      <li>A voice keyer, and recording and playback of audio</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">freedv.desktop</launchable>
+  <provides>
+    <binary>freedv</binary>
+  </provides>
+  <url type="homepage">https://freedv.org</url>
+  <url type="bugtracker">https://github.com/freedv/freedv-gui/issues</url>
+  <url type="help">https://github.com/freedv/freedv-gui/blob/master/USER_MANUAL.md</url>
+  <url type="vcs-browser">https://github.com/freedv/freedv-gui</url>
+  <developer id="org.freedv">
+    <name>The FreeDV project</name>
+  </developer>
+  <screenshots>
+    <screenshot type="default">
+      <caption>The main window, with the spectrum and waterfall</caption>
+      <image>https://raw.githubusercontent.com/freedv/freedv-gui/master/contrib/multiple_panes.png</image>
+    </screenshot>
+  </screenshots>
+  <categories>
+    <category>HamRadio</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="2.4.1" date="2026-10-30"/>
+    <release version="2.4.0" date="2026-08-25"/>
+  </releases>
+</component>

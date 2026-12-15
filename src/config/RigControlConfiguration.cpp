@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -33,6 +33,7 @@ RigControlConfiguration::RigControlConfiguration()
     , hamlibSerialRate("/Hamlib/SerialRate", 0, ConfigChange::RECONNECTS_RADIO)
     , hamlibSerialPort("/Hamlib/SerialPort", "", ConfigChange::RECONNECTS_RADIO)
     , hamlibPttSerialPort("/Hamlib/PttSerialPort", "", ConfigChange::RECONNECTS_RADIO)
+    , hamlibSerialHandshake("/Hamlib/SerialHandshake", "Default", ConfigChange::RECONNECTS_RADIO)
     , hamlibForceRTSOn("/Hamlib/ForceRTSOn", false, ConfigChange::RECONNECTS_RADIO)
     , hamlibForceDTROn("/Hamlib/ForceDTROn", false, ConfigChange::RECONNECTS_RADIO)
         
@@ -53,8 +54,8 @@ RigControlConfiguration::RigControlConfiguration()
     , serialPTTInputPolarityCTS("/Rig/CTSPolarity", false, ConfigChange::REOPENS_PTT_INPUT)
         
     , leftChannelVoxTone("/Rig/leftChannelVoxTone",  false, ConfigChange::UPDATES_RUNNING_AUDIO)
-    , totTimerEnabled("/Rig/TotTimerEnabled", true)
-    , totTimerSecs("/Rig/TotTimerSecs", 180)
+    , totTimerEnabled("/Rig/TotTimerEnabled", true, ConfigChange::UPDATES_RUNNING_TOT)
+    , totTimerSecs("/Rig/TotTimerSecs", 180, ConfigChange::UPDATES_RUNNING_TOT)
 {
     // Whatever's typed into Settings, or written into the config file, has
     // to stay within what these are used for: a CI-V address is a byte, the
@@ -84,6 +85,7 @@ void RigControlConfiguration::load(wxConfigBase* config)
     auto tmp = hamlibSerialPort.getWithoutProcessing();
     hamlibPttSerialPort.setDefaultVal(tmp);
     load_(config, hamlibPttSerialPort);
+    load_(config, hamlibSerialHandshake);
     load_(config, hamlibForceRTSOn);
     load_(config, hamlibForceDTROn);
 
@@ -122,6 +124,7 @@ void RigControlConfiguration::save(wxConfigBase* config)
     save_(config, hamlibSerialRate);
     save_(config, hamlibSerialPort);
     save_(config, hamlibPttSerialPort);
+    save_(config, hamlibSerialHandshake);
     save_(config, hamlibForceRTSOn);
     save_(config, hamlibForceDTROn);
 

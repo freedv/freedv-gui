@@ -8,14 +8,14 @@
 //  All rights reserved.
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //=========================================================================
@@ -64,13 +64,17 @@ SerialPortInRigController::~SerialPortInRigController()
 {
     // Stop polling from the controller's own thread. A disconnect requested
     // just before destruction may still be in progress there, and that uses
-    // the polling thread. The disconnection handlers are dropped too, so the
-    // disconnect ~SerialPortRigController() makes doesn't report one to an
-    // application that's letting go of this controller.
+    // the polling thread. The handlers are dropped too, so nothing after this
+    // (the disconnect ~SerialPortRigController() makes, say) reports to an
+    // application that's letting go of this controller. A poll queued ahead
+    // of this still can, which is why MainFrame's handlers go through its
+    // rigCallbackGate_.
     std::shared_ptr<std::promise<void>> prom = std::make_shared<std::promise<void>>();
     auto fut = prom->get_future();
     enqueue_([this, prom]() {
         onRigDisconnected.clear();
+        onRigError.clear();
+        onPttChange.clear();
 
         threadExiting_ = true;
         if (pollThread_.joinable())

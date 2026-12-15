@@ -22,7 +22,7 @@ endif(APPLE)
 
 target_include_directories(fdv_gui_controls PRIVATE ${CODEC2_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${CMAKE_CURRENT_BINARY_DIR}/../..)
 target_compile_options(fdv_gui_controls PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
-target_link_libraries(fdv_gui_controls PUBLIC fdv_util fdv_audio_pipeline)
+target_link_libraries(fdv_gui_controls PUBLIC FreeDVBackend::fdv_util FreeDVBackend::fdv_audio_pipeline)
 
 if(BOOTSTRAP_WXWIDGETS)
     add_dependencies(fdv_gui_controls wx::core wx::base wx::aui wx::html wx::net wx::adv wx::propgrid)
@@ -54,5 +54,5 @@ if(UNITTEST)
     # Header-only logic, so the tests need none of the plot classes.
     DefineFreeDVUnitTest(gui_controls WaterfallRowTest)
     DefineFreeDVUnitTest(gui_controls WaterfallScaleTest)
-    DefineFreeDVUnitTest(gui_controls PlotSamplesTest fdv_util)
+    DefineFreeDVUnitTest(gui_controls PlotSamplesTest FreeDVBackend::fdv_util)
 endif(UNITTEST)

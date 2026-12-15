@@ -8,14 +8,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -1980,6 +1980,10 @@ MainFrame::~MainFrame()
     // to finish first, as OnTogBtnOnOff() does when closing while running.
     waitForRigDisconnect_();
 
+    // Whatever hasn't finished by now (an unresponsive radio), and the PTT
+    // input port's teardown below, mustn't call into what's left of us.
+    rigCallbackGate_->close();
+
     takeRigPttController();
     takeRigFrequencyController();
     takePTTInSerialPort();
@@ -3245,6 +3249,11 @@ void MainFrame::closeRigControllers_()
     // down below: these only enqueue onto each controller's own thread, so
     // they don't block, and the radio is told to unkey before it stops
     // getting audio.
+    // The handlers stay in place: on stopping, the application is still
+    // there to hear the disconnection (it clears the radio's mode from the
+    // Stats box). This teardown, and what a controller does while it's being
+    // destroyed below, can land after MainFrame is gone, so the handlers go
+    // through rigCallbackGate_, which ~MainFrame() closes.
     if (pttControllerToClose != nullptr && pttControllerToClose->isConnected())
     {
         pttControllerToClose->ptt(false);
@@ -3351,6 +3360,12 @@ void MainFrame::onSettingsChanged_(uint32_t effects)
     {
         updateRunningAudio_();
         effects &= ~ConfigChange::UPDATES_RUNNING_AUDIO;
+    }
+
+    if (effects & ConfigChange::UPDATES_RUNNING_TOT)
+    {
+        applyTotSettingsMidTx_();
+        effects &= ~ConfigChange::UPDATES_RUNNING_TOT;
     }
 
     if (effects == ConfigChange::NONE ||

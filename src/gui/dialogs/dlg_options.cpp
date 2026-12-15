@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -207,7 +207,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     // Hamlib settings
     wxStaticBox* hamlibBox = new wxStaticBox(m_radioTab, wxID_ANY, _("Hamlib Settings"));
     wxStaticBoxSizer* sizerHamlib = new wxStaticBoxSizer(hamlibBox, wxHORIZONTAL);
-    wxGridSizer* gridSizerhl = new wxGridSizer(8, 2, 0, 0);
+    wxGridSizer* gridSizerhl = new wxGridSizer(9, 2, 0, 0);
     sizerHamlib->Add(gridSizerhl, 1, static_cast<int>(wxEXPAND)|wxALIGN_LEFT, 5);
 
     m_ckUseHamlibPTT = new wxCheckBox(hamlibBox, wxID_ANY, _("Enable CAT control via Hamlib"), wxDefaultPosition, wxSize(-1, -1), 0);
@@ -244,6 +244,17 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
                       0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
     m_cbSerialRate = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(140, -1), 0, NULL, wxCB_DROPDOWN);
     gridSizerhl->Add(m_cbSerialRate, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
+
+    gridSizerhl->Add(new wxStaticText(hamlibBox, wxID_ANY, _("Serial Handshake:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
+    m_cbSerialHandshake = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(140, -1), 0, NULL, wxCB_DROPDOWN | wxCB_READONLY);
+    m_cbSerialHandshake->SetToolTip(_("Flow control on the Hamlib serial port; choose None for radios whose USB interface has no RTS/CTS lines"));
+    // In the order of HamlibRigController::SERIAL_HANDSHAKE_VALUES.
+    m_cbSerialHandshake->Append(_("Default"));
+    m_cbSerialHandshake->Append(_("None"));
+    m_cbSerialHandshake->Append(_("Hardware"));
+    m_cbSerialHandshake->Append(wxT("XONXOFF"));
+    gridSizerhl->Add(m_cbSerialHandshake, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
 
     gridSizerhl->Add(new wxStaticText(hamlibBox, wxID_ANY, _("PTT uses:"), wxDefaultPosition, wxDefaultSize, 0),
                       0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
@@ -1198,6 +1209,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_cbSerialPort->SetName("settings.cbSerialPort");
     m_cbPttSerialPort->SetName("settings.cbPttSerialPort");
     m_cbSerialRate->SetName("settings.cbSerialRate");
+    m_cbSerialHandshake->SetName("settings.cbSerialHandshake");
     m_tcIcomCIVHex->SetName("settings.tcIcomCIVHex");
     m_cbPttMethod->SetName("settings.cbPttMethod");
     m_ckForceRTSOn->SetName("settings.ckForceRTSOn");
@@ -1440,12 +1452,39 @@ OptionsDlg::~OptionsDlg()
     m_btnRefreshRxAudio->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnRefreshAudioDevices), NULL, this);
     m_btnRefreshTxAudio->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnRefreshAudioDevices), NULL, this);
 
+    // A Test PTT still running would otherwise wait for a dialog that isn't
+    // there to tell it it's over, holding the radio while it does.
+    endTestPtt_();
+
     if (m_audioPlotThread != nullptr)
     {
         m_audioPlotThread->join();
         delete m_audioPlotThread;
         m_audioPlotThread = nullptr;
     }
+}
+
+// Ends a Test PTT and waits for its thread to hand the radio off. Its
+// controller can live on after that (see OnTestPTT()), so the gate is closed
+// first: wxWidgets drops what this dialog had queued, and the gate stops
+// anything new being queued for it.
+void OptionsDlg::endTestPtt_()
+{
+    // First, so that nothing a controller still running does from here on
+    // (an error from a slow connect, say) reaches this dialog.
+    m_testPttGate->close();
+
+    if (m_testPttFinished == nullptr) return;
+
+    {
+        std::lock_guard<std::mutex> lk(*m_testPttMtx);
+        *m_testPttFinished = true;
+    }
+    m_testPttCv->notify_all();
+
+    if (m_testPttThread.joinable()) m_testPttThread.join();
+
+    m_testPttFinished = nullptr;
 }
 
 
@@ -1493,6 +1532,10 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         }
 
         m_tcIcomCIVHex->SetValue(wxString::Format(wxT("%02X"), editedConfig_.rigControlConfiguration.hamlibIcomCIVAddress.get()));
+        // Anything the list doesn't offer (a hand-edited config, say) falls
+        // back to "Default".
+        m_cbSerialHandshake->SetSelection(HamlibRigController::SerialHandshakeIndex(
+            std::string(editedConfig_.rigControlConfiguration.hamlibSerialHandshake.get().ToUTF8())));
         m_cbPttMethod->SetSelection((int)editedConfig_.rigControlConfiguration.hamlibPTTType);
         m_ckForceRTSOn->SetValue(editedConfig_.rigControlConfiguration.hamlibForceRTSOn);
         m_ckForceDTROn->SetValue(editedConfig_.rigControlConfiguration.hamlibForceDTROn);
@@ -1973,6 +2016,8 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
             }
         }
 
+        editedConfig_.rigControlConfiguration.hamlibSerialHandshake = wxString::FromUTF8(
+            HamlibRigController::SerialHandshakeValue(m_cbSerialHandshake->GetSelection()).c_str());
         editedConfig_.rigControlConfiguration.hamlibPTTType = m_cbPttMethod->GetSelection();
         editedConfig_.rigControlConfiguration.hamlibForceRTSOn = m_ckForceRTSOn->GetValue();
         editedConfig_.rigControlConfiguration.hamlibForceDTROn = m_ckForceDTROn->GetValue();
@@ -2732,6 +2777,7 @@ void OptionsDlg::updateRadioControlState()
     m_cbRigName->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
     m_cbSerialPort->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
     m_cbSerialRate->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+    m_cbSerialHandshake->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
     m_tcIcomCIVHex->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
     m_cbPttMethod->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
     m_cbPttSerialPort->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
@@ -2817,19 +2863,45 @@ void OptionsDlg::OnHamlibPttMethodChanged(wxCommandEvent&)
 
 void OptionsDlg::OnTestPTT(wxCommandEvent&)
 {
-    std::shared_ptr<std::mutex> mtx = std::make_shared<std::mutex>();
-    std::shared_ptr<std::condition_variable> cv = std::make_shared<std::condition_variable>();
+    // The previous test's thread has run out by the time the button can be
+    // pressed again (its controller is gone, too: see releaseController
+    // below), but it still has to be collected before a new one starts.
+    if (m_testPttThread.joinable()) m_testPttThread.join();
+
+    m_testPttMtx = std::make_shared<std::mutex>();
+    m_testPttCv = std::make_shared<std::condition_variable>();
 
     // Says the test is over. Kept track of, rather than only signalled: a
     // port that can't be opened says so before the thread below has
     // started waiting for it, and that thread would otherwise wait forever.
-    std::shared_ptr<bool> finished = std::make_shared<bool>(false);
+    // Held by the dialog so that closing it can say the same thing.
+    m_testPttFinished = std::make_shared<bool>(false);
+
+    auto mtx = m_testPttMtx;
+    auto cv = m_testPttCv;
+    auto finished = m_testPttFinished;
     auto finish = [mtx, cv, finished]() {
         {
             std::unique_lock<std::mutex> lk(*mtx);
             *finished = true;
         }
         cv->notify_one();
+    };
+
+    // Lets go of a controller off to the side -- its destructor waits for
+    // the disconnection, which can be long against an unresponsive radio,
+    // and the test's thread is joined when the dialog closes -- and only
+    // then lets Test PTT be clicked again. (A new connection made while
+    // rigctld is closing the old one can be dropped by it, and a serial port
+    // still open can't be opened again.) The dialog may be gone by then.
+    auto gate = m_testPttGate;
+    auto releaseController = [this, gate](std::shared_ptr<IRigController> controller) {
+        std::thread([this, gate, controller = std::move(controller)]() mutable {
+            controller = nullptr;
+            gate->run([this]() {
+                CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
+            });
+        }).detach();
     };
 
     if (m_ckLeftChannelVoxTone->GetValue()) {
@@ -2870,15 +2942,18 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
                     (pttType == HamlibRigController::PTT_VIA_CAT) ? (const char*)port.mb_str(wxConvUTF8) : (const char*)pttPort.mb_str(wxConvUTF8),
                     false, false,
                     m_ckForceRTSOn->GetValue(),
-                    m_ckForceDTROn->GetValue());
+                    m_ckForceDTROn->GetValue(),
+                    HamlibRigController::SerialHandshakeValue(m_cbSerialHandshake->GetSelection()));
 
             hamlib->onRigError += [=, this](IRigController*, std::string const& error) {
-                CallAfter([=, this]() {
-                    // TRANSLATORS: %s is the error message returned by Hamlib.
-                    wxMessageBox(wxString::Format(_("Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial Device, Rate, and Params match your radio"), error),
-                        _("Error"), wxOK | wxICON_ERROR, this);
-                    finish();
+                gate->run([&]() {
+                    CallAfter([=, this]() {
+                        // TRANSLATORS: %s is the error message returned by Hamlib.
+                        wxMessageBox(wxString::Format(_("Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial Device, Rate, and Params match your radio"), error),
+                            _("Error"), wxOK | wxICON_ERROR, this);
+                    });
                 });
+                finish();
             };
             // These handlers are held by the controller itself, so they mustn't
             // hold it back: that's a cycle, and the controller's own thread is
@@ -2893,21 +2968,17 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
                 else        { finish(); }
             };
 
-            std::thread([=, this]() mutable {
+            m_testPttThread = std::thread([=]() mutable {
                 hamlib->connect();
                 {
                     std::unique_lock<std::mutex> lk(*mtx);
                     cv->wait(lk, [finished]() { return *finished; });
                 }
-                // Let go of the radio before Test PTT can be clicked again:
-                // disconnect() only asks for it, and it's the controller's
-                // destructor that waits until it's done. (A new connection
-                // made while rigctld is closing the old one can be dropped
-                // by it.)
+                // Let go of the radio: disconnect() only asks for it, and it's
+                // the controller's destructor that waits until it's done.
                 hamlib->disconnect();
-                hamlib.reset();
-                CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
-            }).detach();
+                releaseController(std::move(hamlib));
+            });
         } else {
             isTesting_ = false;
             updateRadioControlState();
@@ -2922,16 +2993,18 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
                     m_rbUseDTR->GetValue(), m_ckDTRPos->IsChecked());
 
             serialPort->onRigError += [=, this](IRigController*, std::string const& error) {
-                CallAfter([=, this]() {
-                    // TRANSLATORS: The first %s is the serial port and the second is the error message returned by the operating system.
-                    wxMessageBox(wxString::Format(_("Couldn't open serial port %s (%s). This is likely due to not having permission to access the chosen port."), ctrlport, error),
-                        _("Error"), wxOK | wxICON_ERROR, this);
+                gate->run([&]() {
+                    CallAfter([=, this]() {
+                        // TRANSLATORS: The first %s is the serial port and the second is the error message returned by the operating system.
+                        wxMessageBox(wxString::Format(_("Couldn't open serial port %s (%s). This is likely due to not having permission to access the chosen port."), ctrlport, error),
+                            _("Error"), wxOK | wxICON_ERROR, this);
+                    });
                 });
                 finish();
             };
             serialPort->onRigConnected += [=](IRigController*) { finish(); };
 
-            std::thread([=, this]() mutable {
+            m_testPttThread = std::thread([=]() mutable {
                 serialPort->connect();
                 {
                     std::unique_lock<std::mutex> lk(*mtx);
@@ -2943,12 +3016,10 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
                     serialPort->ptt(false);
                     serialPort->disconnect();
                 }
-                // ptt() and disconnect() only queue the work: it's the
-                // destructor that waits for it, so the port's lines are back
-                // to normal and it's closed before Test PTT can be used again.
-                serialPort.reset();
-                CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
-            }).detach();
+                // ptt() and disconnect() only queue the work; the controller's
+                // destructor waits for it.
+                releaseController(std::move(serialPort));
+            });
         } else {
             isTesting_ = false;
             updateRadioControlState();
@@ -2960,12 +3031,14 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
             std::make_shared<OmniRigController>(m_cbOmniRigRigId->GetCurrentSelection());
 
         omniRig->onRigError += [=, this](IRigController*, std::string error) {
-            CallAfter([=, this]() {
-                // TRANSLATORS: %s is the error message returned by OmniRig.
-                wxMessageBox(wxString::Format(_("Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and OmniRig configuration is correct."), error),
-                    _("Error"), wxOK | wxICON_ERROR, this);
-                finish();
+            gate->run([&]() {
+                CallAfter([=, this]() {
+                    // TRANSLATORS: %s is the error message returned by OmniRig.
+                    wxMessageBox(wxString::Format(_("Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and OmniRig configuration is correct."), error),
+                        _("Error"), wxOK | wxICON_ERROR, this);
+                });
             });
+            finish();
         };
         // (As above: the handlers the controller holds mustn't hold it back.)
         std::weak_ptr<OmniRigController> weakOmniRig = omniRig;
@@ -2977,17 +3050,16 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
             else        { finish(); }
         };
 
-        std::thread([=, this]() mutable {
+        m_testPttThread = std::thread([=]() mutable {
             omniRig->connect();
             {
                 std::unique_lock<std::mutex> lk(*mtx);
                 cv->wait(lk, [finished]() { return *finished; });
             }
-            // (As above: let go of the radio before Test PTT can be used again.)
+            // (As above: let go of the radio.)
             omniRig->disconnect();
-            omniRig.reset();
-            CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
-        }).detach();
+            releaseController(std::move(omniRig));
+        });
     }
 #endif
 }

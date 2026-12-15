@@ -8,14 +8,14 @@
 //  All rights reserved.
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //=========================================================================
@@ -38,6 +38,7 @@ public:
     virtual void connect() override;
     virtual void disconnect() override;
     virtual bool isConnected() override;
+    void stopReporting();
     virtual void ptt(bool state) override;
     virtual void setFrequency(uint64_t frequency) override;
     virtual void setMode(IRigFrequencyController::Mode mode) override;
@@ -59,8 +60,8 @@ private:
     bool restoreOnDisconnect_;
     long writableParams_; // used to help determine VFO
     bool freqOnly_;
-    int rigResponseTime_;
-    bool destroying_;
+    std::atomic<int> rigResponseTime_;
+    std::atomic<bool> destroying_;
     bool pttSet_;
 
     void connectImpl_();

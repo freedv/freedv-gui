@@ -33,7 +33,7 @@ MICROPHONE_IN = VirtualAudioDevices.input_name(MICROPHONE)
 
 # The controls on the Radio Control page that belong to each way of keying
 # the radio.
-HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbPttMethod"]
+HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbSerialHandshake", "cbPttMethod"]
 SERIAL_PTT_CONTROLS = ["cbCtlDevicePath", "rbUseRTS", "ckRTSPos", "rbUseDTR", "ckDTRPos"]
 
 # Values of the Hamlib "PTT uses" setting.
@@ -687,6 +687,13 @@ def test_radio_control():
         app.set_value("wizard.cbRigName", rig)
         check_values(app, {"cbSerialRate": "19200"})
 
+        # Flow control: what Hamlib is asked for, with "Default" meaning the
+        # radio's own (some radios' USB interfaces have no RTS/CTS to wait for).
+        check_equal([item["label"] for item in app.get("wizard.cbSerialHandshake")["items"]],
+                    ["Default", "None", "Hardware", "XONXOFF"], "Serial handshake choices")
+        check_values(app, {"cbSerialHandshake": "Default"})
+        app.set_value("wizard.cbSerialHandshake", "None")
+
         # Serial devices can be typed in as well as chosen.
         app.set_value("wizard.cbSerialPort", "/dev/ttyFreeDVTest0")
         app.set_value("wizard.cbPttSerialPort", "/dev/ttyFreeDVTest1")
@@ -714,6 +721,7 @@ def test_radio_control():
             "cbSerialRate": "19200",
             "cbPttMethod": "RTS",
             "cbPttSerialPort": "/dev/ttyFreeDVTest1",
+            "cbSerialHandshake": "None",
             "ckUseAnalogModes": True,
             "ckSerialPTT": False,
         }
@@ -726,6 +734,7 @@ def test_radio_control():
             "hamlibSerialRate": 19200,
             "hamlibPTTType": PTT_VIA_RTS,
             "hamlibPttSerialPort": "/dev/ttyFreeDVTest1",
+            "hamlibSerialHandshake": "None",
             "hamlibUseAnalogModes": True,
             "useSerialPTT": False,
         })
@@ -1168,6 +1177,7 @@ def test_import():
                 Rig=rig,
                 CATSerialPort="/dev/ttyFreeDVTest0",
                 CATSerialRate="19200",
+                CATHandshake=r"@Variant(\0\0\0\x7f\0\0\0\x1eTransceiverFactory::Handshake\0\0\0\0\x11handshake_none\0)",
                 PTTMethod=r"@Variant(\0\0\0\x7f\0\0\0\x1eTransceiverFactory::PTTMethod\0\0\0\0\x11PTT_method_RTS\0)",
                 PTTport="/dev/ttyFreeDVTest1",
                 DataMode=r"@Variant(\0\0\0\x7f\0\0\0\x1dTransceiverFactory::DataMode\0\0\0\0\x0edata_mode_USB\0)")
@@ -1186,6 +1196,7 @@ def test_import():
                 "cbRigName": rig,
                 "cbSerialPort": "/dev/ttyFreeDVTest0",
                 "cbSerialRate": "19200",
+                "cbSerialHandshake": "None",
                 "cbPttMethod": "RTS",
                 "cbPttSerialPort": "/dev/ttyFreeDVTest1",
                 "ckUseAnalogModes": True,
@@ -1198,6 +1209,16 @@ def test_import():
                                                   "txtCallsign", "txtGridSquare"], True)
             check_enabled(app, SERIAL_PTT_CONTROLS, False)
 
+            # WSJT-X's other handshakes, unwrapped this time (as with
+            # PTTMethod, Qt writes either form).
+            for wsjtx_handshake, handshake in (("handshake_XonXoff", "XONXOFF"),
+                                               ("handshake_hardware", "Hardware"),
+                                               ("handshake_default", "Default")):
+                write_wsjtx_settings(Rig=rig, CATSerialPort="/dev/ttyFreeDVTest0",
+                                     CATHandshake=wsjtx_handshake)
+                app.click("wizard.btnImport")
+                check_values(app, {"cbSerialHandshake": handshake})
+
             # A radio controlled over the network, keyed by CAT with its
             # audio going in through the data port. WSJT-X leaves the address
             # blank to mean Hamlib's default.
@@ -1206,6 +1227,7 @@ def test_import():
                 CATNetworkPort="",
                 CATSerialPort="/dev/ttyFreeDVTest0",
                 CATSerialRate="19200",
+                CATHandshake="handshake_hardware",
                 PTTMethod="PTT_method_CAT",
                 PTTport="CAT",
                 TXAudioSource="TX_audio_source_rear",
@@ -1219,6 +1241,8 @@ def test_import():
                 "ckHamlib": True,
                 "cbRigName": network_rig,
                 "cbSerialRate": "default",
+                # (Like the serial port's speed, its handshake isn't used.)
+                "cbSerialHandshake": "Default",
                 "cbPttMethod": "CAT via Data port",
                 "cbPttSerialPort": "",
                 "ckUseAnalogModes": False,

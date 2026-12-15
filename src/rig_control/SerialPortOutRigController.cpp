@@ -8,14 +8,14 @@
 //  All rights reserved.
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //=========================================================================
@@ -43,6 +43,10 @@ void SerialPortOutRigController::onConnected_()
 
 SerialPortOutRigController::~SerialPortOutRigController()
 {
+    // As in ~SerialPortRigController(): the unkey done below isn't something
+    // to report to an application that has let go of this controller.
+    stopReporting();
+
     // Disable PTT before shutdown.
     std::shared_ptr<std::promise<void>> prom = std::make_shared<std::promise<void> >();
     auto fut = prom->get_future();
@@ -54,6 +58,12 @@ SerialPortOutRigController::~SerialPortOutRigController()
     fut.wait();
     
     waitForAllTasksComplete_();
+}
+
+void SerialPortOutRigController::stopReporting()
+{
+    SerialPortRigController::stopReporting();
+    enqueue_([this]() { onPttChange.clear(); });
 }
 
 void SerialPortOutRigController::ptt(bool state)
