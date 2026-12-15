@@ -1209,6 +1209,16 @@ def test_import():
                                                   "txtCallsign", "txtGridSquare"], True)
             check_enabled(app, SERIAL_PTT_CONTROLS, False)
 
+            # WSJT-X's other handshakes, unwrapped this time (as with
+            # PTTMethod, Qt writes either form).
+            for wsjtx_handshake, handshake in (("handshake_XonXoff", "XONXOFF"),
+                                               ("handshake_hardware", "Hardware"),
+                                               ("handshake_default", "Default")):
+                write_wsjtx_settings(Rig=rig, CATSerialPort="/dev/ttyFreeDVTest0",
+                                     CATHandshake=wsjtx_handshake)
+                app.click("wizard.btnImport")
+                check_values(app, {"cbSerialHandshake": handshake})
+
             # A radio controlled over the network, keyed by CAT with its
             # audio going in through the data port. WSJT-X leaves the address
             # blank to mean Hamlib's default.

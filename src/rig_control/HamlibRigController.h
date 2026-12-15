@@ -52,11 +52,11 @@ public:
     // Hamlib's "serial_handshake" values, plus this one meaning "leave the
     // radio's own choice alone".
     static constexpr const char* SERIAL_HANDSHAKE_DEFAULT = "Default";
-    // What's saved for each choice, in the order the drop downs offer them
-    // (their labels are translated, so it's this that goes in the config).
-    static constexpr const char* SERIAL_HANDSHAKE_VALUES[] = { SERIAL_HANDSHAKE_DEFAULT, "None", "Hardware", "XONXOFF" };
-    // The value at a drop down position (Default for one out of range), and
-    // the position of a value (Default's for one that isn't offered).
+    // What's saved for each drop down position (in SERIAL_HANDSHAKE_VALUES's
+    // order: Default, None, Hardware, XONXOFF; Default for one out of range,
+    // such as -1 with nothing selected), and the position of a value
+    // (Default's for one that isn't offered). The labels shown are
+    // translated, so it's these values that go in the config.
     static std::string SerialHandshakeValue(int index);
     static int SerialHandshakeIndex(std::string const& value);
 
@@ -86,6 +86,10 @@ public:
     virtual int getRigResponseTimeMicroseconds() override;
 
 private:
+    // The values, in the order the drop downs offer them. (Use the functions
+    // above rather than indexing this.)
+    static constexpr const char* SERIAL_HANDSHAKE_VALUES[] = { SERIAL_HANDSHAKE_DEFAULT, "None", "Hardware", "XONXOFF" };
+
     // Lets unit tests reach the (simulated) radio behind the controller.
     friend struct HamlibRigControllerTestAccess;
 
