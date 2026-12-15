@@ -112,6 +112,7 @@ SetupWizard::SetupWizard(wxWindow* parent)
     m_cbRigName->SetName("wizard.cbRigName");
     m_cbSerialPort->SetName("wizard.cbSerialPort");
     m_cbSerialRate->SetName("wizard.cbSerialRate");
+    m_cbSerialHandshake->SetName("wizard.cbSerialHandshake");
     m_cbPttMethod->SetName("wizard.cbPttMethod");
     m_cbPttSerialPort->SetName("wizard.cbPttSerialPort");
     m_ckSerialPTT->SetName("wizard.ckSerialPTT");
@@ -293,7 +294,7 @@ wxPanel* SetupWizard::makeRadioPage()
     m_ckHamlib = new wxCheckBox(hamlibSB, wxID_ANY, _("Enable CAT control via Hamlib"));
     hamlibBox->Add(m_ckHamlib, 0, static_cast<int>(wxALL), 4);
 
-    wxFlexGridSizer* hGrid = new wxFlexGridSizer(5, 2, 6, 8);
+    wxFlexGridSizer* hGrid = new wxFlexGridSizer(6, 2, 6, 8);
     hGrid->AddGrowableCol(1, 1);
 
     m_stRigName = new wxStaticText(hamlibSB, wxID_ANY, _("Rig Model:"));
@@ -322,6 +323,18 @@ wxPanel* SetupWizard::makeRadioPage()
                                      wxDefaultPosition, wxSize(110, -1), 0, nullptr,
                                      wxCB_DROPDOWN);
     hGrid->Add(m_cbSerialRate, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
+
+    m_stSerialHandshake = new wxStaticText(hamlibSB, wxID_ANY, _("Serial Handshake:"));
+    hGrid->Add(m_stSerialHandshake, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
+    m_cbSerialHandshake = new wxComboBox(hamlibSB, wxID_ANY, wxEmptyString,
+                                          wxDefaultPosition, wxSize(110, -1), 0, nullptr,
+                                          wxCB_DROPDOWN | wxCB_READONLY);
+    m_cbSerialHandshake->SetToolTip(_("Flow control on the Hamlib serial port; choose None for radios whose USB interface has no RTS/CTS lines"));
+    m_cbSerialHandshake->Append(wxString(HamlibRigController::SERIAL_HANDSHAKE_DEFAULT));
+    m_cbSerialHandshake->Append(_("None"));
+    m_cbSerialHandshake->Append(_("Hardware"));
+    m_cbSerialHandshake->Append(wxT("XONXOFF"));
+    hGrid->Add(m_cbSerialHandshake, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
 
     m_stPttMethod = new wxStaticText(hamlibSB, wxID_ANY, _("PTT uses:"));
     hGrid->Add(m_stPttMethod, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
@@ -1078,6 +1091,9 @@ void SetupWizard::loadConfig()
             m_cbSerialRate->SetValue(
                 wxString::Format("%i", cfg.rigControlConfiguration.hamlibSerialRate.get()));
     }
+    // Anything the list doesn't offer falls back to "Default".
+    auto handshakeChoice = m_cbSerialHandshake->FindString(cfg.rigControlConfiguration.hamlibSerialHandshake.get());
+    m_cbSerialHandshake->SetSelection(handshakeChoice >= 0 ? handshakeChoice : 0);
     m_cbPttMethod->SetSelection((int)cfg.rigControlConfiguration.hamlibPTTType);
 
     // Serial PTT
@@ -1173,6 +1189,7 @@ void SetupWizard::saveConfig()
                 (rateStr.Strip(wxString::both).ToLong(&r) && r > 0) ? (unsigned int)r : 0;
         }
     }
+    cfg.rigControlConfiguration.hamlibSerialHandshake = m_cbSerialHandshake->GetStringSelection();
     cfg.rigControlConfiguration.hamlibPTTType = m_cbPttMethod->GetCurrentSelection();
 
     // Serial PTT
@@ -1256,6 +1273,8 @@ void SetupWizard::updateRadioState()
     m_cbSerialPort->Enable(hl);
     m_stSerialRate->Enable(hl);
     m_cbSerialRate->Enable(hl);
+    m_stSerialHandshake->Enable(hl);
+    m_cbSerialHandshake->Enable(hl);
     m_stPttMethod->Enable(hl);
     m_cbPttMethod->Enable(hl);
     bool pttNeedsSep = hl &&

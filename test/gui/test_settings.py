@@ -503,7 +503,7 @@ def find_rig(app, rig):
     return rig
 
 
-HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbPttMethod"]
+HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbSerialHandshake", "cbPttMethod"]
 SERIAL_PTT_CONTROLS = ["cbCtlDevicePath", "rbUseRTS", "ckRTSPos", "rbUseDTR", "ckDTRPos"]
 PTT_INPUT_CONTROLS = ["cbCtlDevicePathPttIn", "ckCTSPos"]
 
@@ -563,6 +563,13 @@ def test_radio():
         check_values(app, {"cbPttSerialPort": "/dev/ttyFreeDVTest1"})
         set_value(app, "ckForceRTSOn", True)
 
+        # Flow control: what Hamlib is asked for, with "Default" meaning the
+        # radio's own (some radios' USB interfaces have no RTS/CTS to wait for).
+        check_equal([item["label"] for item in app.get(name("cbSerialHandshake"))["items"]],
+                    ["Default", "None", "Hardware", "XONXOFF"], "Serial handshake choices")
+        check_values(app, {"cbSerialHandshake": "Default"})
+        set_value(app, "cbSerialHandshake", "None")
+
         # Hamlib and serial port PTT can't both be used...
         set_value(app, "ckUseSerialPTT", True)
         check_values(app, {"ckUseHamlibPTT": False})
@@ -615,6 +622,7 @@ def test_radio():
             "tcIcomCIVHex": "94", "cbPttMethod": "RTS", "cbPttSerialPort": "/dev/ttyFreeDVTest1",
             "ckForceRTSOn": True, "ckForceDTROn": False, "ckUseSerialPTT": False,
             "ckUsePTTInput": True, "cbCtlDevicePathPttIn": "/dev/ttyFreeDVTest3", "ckCTSPos": True,
+            "cbSerialHandshake": "None",
         }
         check_values(app, hamlib_values)
         press_apply(app)
@@ -622,6 +630,7 @@ def test_radio():
             "/Hamlib/UseForPTT": 1, "/Hamlib/RigNameStr": icom, "/Hamlib/SerialPort": "/dev/ttyFreeDVTest2",
             "/Hamlib/SerialRate": 19200, "/Hamlib/IcomCIVHex": 0x94, "/Hamlib/PttType": PTT_VIA_RTS,
             "/Hamlib/PttSerialPort": "/dev/ttyFreeDVTest1", "/Hamlib/ForceRTSOn": 1, "/Hamlib/ForceDTROn": 0,
+            "/Hamlib/SerialHandshake": "None",
             "/Rig/UseSerialPTT": 0, "/Rig/UseSerialPTTInput": 1, "/Rig/PttInPort": "/dev/ttyFreeDVTest3",
             "/Rig/CTSPolarity": 1,
         })

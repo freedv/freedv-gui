@@ -33,7 +33,7 @@ MICROPHONE_IN = VirtualAudioDevices.input_name(MICROPHONE)
 
 # The controls on the Radio Control page that belong to each way of keying
 # the radio.
-HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbPttMethod"]
+HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbSerialHandshake", "cbPttMethod"]
 SERIAL_PTT_CONTROLS = ["cbCtlDevicePath", "rbUseRTS", "ckRTSPos", "rbUseDTR", "ckDTRPos"]
 
 # Values of the Hamlib "PTT uses" setting.
@@ -687,6 +687,13 @@ def test_radio_control():
         app.set_value("wizard.cbRigName", rig)
         check_values(app, {"cbSerialRate": "19200"})
 
+        # Flow control: what Hamlib is asked for, with "Default" meaning the
+        # radio's own (some radios' USB interfaces have no RTS/CTS to wait for).
+        check_equal([item["label"] for item in app.get("wizard.cbSerialHandshake")["items"]],
+                    ["Default", "None", "Hardware", "XONXOFF"], "Serial handshake choices")
+        check_values(app, {"cbSerialHandshake": "Default"})
+        app.set_value("wizard.cbSerialHandshake", "None")
+
         # Serial devices can be typed in as well as chosen.
         app.set_value("wizard.cbSerialPort", "/dev/ttyFreeDVTest0")
         app.set_value("wizard.cbPttSerialPort", "/dev/ttyFreeDVTest1")
@@ -714,6 +721,7 @@ def test_radio_control():
             "cbSerialRate": "19200",
             "cbPttMethod": "RTS",
             "cbPttSerialPort": "/dev/ttyFreeDVTest1",
+            "cbSerialHandshake": "None",
             "ckUseAnalogModes": True,
             "ckSerialPTT": False,
         }
@@ -726,6 +734,7 @@ def test_radio_control():
             "hamlibSerialRate": 19200,
             "hamlibPTTType": PTT_VIA_RTS,
             "hamlibPttSerialPort": "/dev/ttyFreeDVTest1",
+            "hamlibSerialHandshake": "None",
             "hamlibUseAnalogModes": True,
             "useSerialPTT": False,
         })

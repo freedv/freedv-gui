@@ -49,8 +49,12 @@ public:
         PTT_VIA_CAT_DATA,
     };
     
-    HamlibRigController(std::string rigName, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn);
-    HamlibRigController(int rigIndex, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn);
+    // Hamlib's "serial_handshake" values, plus this one meaning "leave the
+    // radio's own choice alone".
+    static constexpr const char* SERIAL_HANDSHAKE_DEFAULT = "Default";
+
+    HamlibRigController(std::string rigName, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn, std::string serialHandshake = SERIAL_HANDSHAKE_DEFAULT);
+    HamlibRigController(int rigIndex, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn, std::string serialHandshake = SERIAL_HANDSHAKE_DEFAULT);
     virtual ~HamlibRigController();
     
     virtual void connect() override;
@@ -89,6 +93,7 @@ private:
     std::string pttSerialPort_;
     const bool forceRtsOn_;
     const bool forceDtrOn_;
+    const std::string serialHandshake_;
 
     std::atomic<RIG*> rig_;
     bool multipleVfos_;
