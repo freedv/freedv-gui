@@ -37,7 +37,7 @@ add_library(fdv_audio STATIC
     ${AUDIO_ENGINE_LIBRARY_SPECIFIC_FILES}
 )
 
-target_link_libraries(fdv_audio PUBLIC fdv_util)
+target_link_libraries(fdv_audio PUBLIC FreeDVBackend::fdv_util)
 
 if(APPLE AND NATIVE_AUDIO_AVAILABLE)
     target_link_libraries(fdv_audio PUBLIC
@@ -62,7 +62,7 @@ endif(BOOTSTRAP_WXWIDGETS)
 if(UNITTEST AND LINUX AND NATIVE_AUDIO_AVAILABLE)
     # PulseAudioDevice and PulseAudioEngine are only built (and only used)
     # on Linux.
-    DefineFreeDVUnitTest(audio PulseAudioDeviceTest fdv_audio fdv_util ${FREEDV_LINK_LIBS})
+    DefineFreeDVUnitTest(audio PulseAudioDeviceTest fdv_audio FreeDVBackend::fdv_util ${FREEDV_LINK_LIBS})
     target_include_directories(PulseAudioDeviceTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
     FreeDVUnitTestUsesWxWidgets(PulseAudioDeviceTest)
 endif()
@@ -81,6 +81,6 @@ endif()
 # The factory itself is built on every platform; only the engine it makes
 # differs.
 if(UNITTEST)
-    DefineFreeDVUnitTest(audio AudioEngineFactoryTest fdv_audio fdv_util ${FREEDV_LINK_LIBS})
+    DefineFreeDVUnitTest(audio AudioEngineFactoryTest fdv_audio FreeDVBackend::fdv_util ${FREEDV_LINK_LIBS})
     FreeDVUnitTestUsesWxWidgets(AudioEngineFactoryTest)
 endif()

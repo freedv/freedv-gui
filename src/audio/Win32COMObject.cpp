@@ -46,7 +46,7 @@ Win32COMObject::Win32COMObject(std::string name)
         HRESULT res = CoInitializeEx(nullptr, COINIT_MULTITHREADED | COINIT_DISABLE_OLE1DDE);
         if (FAILED(res))
         {
-            log_warn("Could not initialize COM (res = %d)", res);
+            log_warn("Could not initialize COM (res = 0x%08lx)", static_cast<unsigned long>(res));
         }
     });
 }

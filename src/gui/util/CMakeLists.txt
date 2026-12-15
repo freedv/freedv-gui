@@ -11,7 +11,7 @@ add_library(fdv_gui_util STATIC
     WindowPositionRestore.cpp)
 
 target_compile_options(fdv_gui_util PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
-target_link_libraries(fdv_gui_util PUBLIC fdv_util)
+target_link_libraries(fdv_gui_util PUBLIC FreeDVBackend::fdv_util)
 
 # The icon's images, for the windows (see AppIcon.cpp). Windows has them in
 # its resources, and macOS in the app bundle.
@@ -36,16 +36,16 @@ endif(BOOTSTRAP_WXWIDGETS)
 
 if(UNITTEST)
 # Header-only; only needs what HamlibRigController.h itself needs.
-DefineFreeDVUnitTest(gui_util FrequencyOpsTest fdv_util)
+DefineFreeDVUnitTest(gui_util FrequencyOpsTest FreeDVBackend::fdv_util)
 if(HAMLIB_ADD_DEPENDENCY)
     add_dependencies(FrequencyOpsTest hamlib)
 endif(HAMLIB_ADD_DEPENDENCY)
 
 # Header-only.
-DefineFreeDVUnitTest(gui_util FilterFrequencyTest fdv_util)
+DefineFreeDVUnitTest(gui_util FilterFrequencyTest FreeDVBackend::fdv_util)
 
 # Header-only.
-DefineFreeDVUnitTest(gui_util ActionQueueTest fdv_util)
+DefineFreeDVUnitTest(gui_util ActionQueueTest FreeDVBackend::fdv_util)
 
 DefineFreeDVUnitTest(gui_util CallsignTest fdv_gui_util ${FREEDV_LINK_LIBS})
 FreeDVUnitTestUsesWxWidgets(CallsignTest)
