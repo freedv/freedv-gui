@@ -94,6 +94,7 @@ ReporterFilterEditor::ReporterFilterEditor(wxWindow* parent, ReporterFilter::Nam
                wxDefaultPosition, wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER)
     , originalName_(filter.name)
     , selectedRow_(wxNOT_FOUND)
+    , focusWhenPicked_(nullptr)
     , metricDistances_(metricDistances)
     , frequencyInKhz_(frequencyInKhz)
     , idleMinutes_(idleMinutes)
@@ -180,6 +181,17 @@ ReporterFilterEditor::ReporterFilterEditor(wxWindow* parent, ReporterFilter::Nam
     saveButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { save_(true); });
     saveAsNewButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { save_(false); });
     Bind(wxEVT_CHAR_HOOK, &ReporterFilterEditor::onCharHook_, this);
+    for (wxTextCtrl* box : {name_, description_})
+    {
+        box->Bind(wxEVT_SET_FOCUS, [this](wxFocusEvent& event) {
+            focusWhenPicked_ = nullptr;
+            event.Skip();
+        });
+        box->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event) {
+            focusWhenPicked_ = nullptr;
+            event.Skip();
+        });
+    }
 
     // Cancel and Escape close it, rather than only hiding it as they would
     // a dialog that isn't modal.
@@ -243,16 +255,24 @@ void ReporterFilterEditor::rebuildRows_()
         rowSizer_->Add(controls.unit, 0, wxALIGN_CENTER_VERTICAL);
         rowControls_.push_back(controls);
 
-        controls.selector->Bind(wxEVT_TOGGLEBUTTON, [this, index](wxCommandEvent&) { selectRow_(index); });
+        controls.selector->Bind(wxEVT_TOGGLEBUTTON, [this, index](wxCommandEvent&) {
+            selectRow_(index);
+            focusWhenPicked_ = wxWindow::FindFocus();
+        });
 
         // Using anything in a row selects it.
         auto focused = [this, index](wxFocusEvent& event) {
             selectRow_(index);
+            focusWhenPicked_ = nullptr;
             event.Skip();
         };
         controls.field->Bind(wxEVT_SET_FOCUS, focused);
         controls.op->Bind(wxEVT_SET_FOCUS, focused);
         controls.value->Bind(wxEVT_SET_FOCUS, focused);
+        controls.value->Bind(wxEVT_LEFT_DOWN, [this](wxMouseEvent& event) {
+            focusWhenPicked_ = nullptr;
+            event.Skip();
+        });
 
         controls.field->Bind(wxEVT_COMBOBOX, [this, index](wxCommandEvent&) {
             selectRow_(index);
@@ -350,6 +370,7 @@ void ReporterFilterEditor::removeSelectedRow_()
 
         // So that Delete can be pressed again.
         if (selectedRow_ != wxNOT_FOUND) rowControls_[selectedRow_].selector->SetFocus();
+        focusWhenPicked_ = wxWindow::FindFocus();
     });
 }
 
@@ -362,12 +383,18 @@ void ReporterFilterEditor::onCharHook_(wxKeyEvent& event)
     isDelete |= key == WXK_BACK;
 #endif // defined(__APPLE__)
 
+    // Any other key means that the text box with the focus is being used.
+    if (!isDelete) focusWhenPicked_ = nullptr;
+
     // While typing, it deletes text.
     bool isTyping = hasFocus(name_) || hasFocus(description_);
     for (auto& controls : rowControls_)
     {
         isTyping |= hasFocus(controls.value);
     }
+
+    // Not if a row's button has been used since, though.
+    isTyping &= focusWhenPicked_ == nullptr || wxWindow::FindFocus() != focusWhenPicked_;
 
     if (isDelete && !isTyping && selectedRow_ != wxNOT_FOUND)
     {

@@ -99,6 +99,10 @@ private:
     std::vector<RowState> rows_;
     std::vector<RowControls> rowControls_;
     int selectedRow_;
+
+    // What had the keyboard focus when a row's button was last used. On macOS
+    // buttons don't take it, so it can still be a text box.
+    wxWindow* focusWhenPicked_;
     bool metricDistances_;
     bool frequencyInKhz_;
     int idleMinutes_;
