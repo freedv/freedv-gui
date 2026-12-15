@@ -2374,6 +2374,25 @@ wxBitmapBundle filterIcon(bool on)
     return on ? onIcon : offIcon;
 }
 
+// Whether a heading can have an icon as well as its title. On macOS wxWidgets
+// removes the title when the icon's set, so headings are marked with text
+// there instead.
+#if defined(__WXOSX__)
+constexpr bool HEADINGS_HAVE_ICONS = false;
+#else
+constexpr bool HEADINGS_HAVE_ICONS = true;
+#endif // defined(__WXOSX__)
+
+// A heading's title marked as being in the Quick Filter: "Callsign *" while
+// that's on, "Callsign (*)" while it's off.
+wxString markedTitle(wxString title, bool hasFilter, bool on)
+{
+    const wxString onMark = " *";
+    const wxString offMark = " (*)";
+    if (!title.EndsWith(offMark, &title)) title.EndsWith(onMark, &title);
+    return hasFilter ? title + (on ? onMark : offMark) : title;
+}
+
 } // namespace
 
 void FreeDVReporterDialog::updateColumnFilterIndicators_()
@@ -2400,17 +2419,25 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
         bool hasFilter = !conditions.IsEmpty();
         bool on = model->isQuickFilterOn();
 
-        // (Set only when it changes: on GTK, setting it redraws the heading.)
-        // (Which funnel is remembered: the heading only says if there's one.)
-        int icon = !hasFilter ? 0 : (on ? 1 : 2);
-        auto shown = columnFilterIcon_.find(col);
-        bool change = hasFilter
-            ? (!column->GetBitmapBundle().IsOk() || shown == columnFilterIcon_.end() || shown->second != icon)
-            : column->GetBitmapBundle().IsOk();
-        if (change)
+        if (HEADINGS_HAVE_ICONS)
         {
-            column->SetBitmap(hasFilter ? filterIcon(on) : wxBitmapBundle());
-            columnFilterIcon_[col] = icon;
+            // (Set only when it changes: on GTK, setting it redraws the heading.)
+            // (Which funnel is remembered: the heading only says if there's one.)
+            int icon = !hasFilter ? 0 : (on ? 1 : 2);
+            auto shown = columnFilterIcon_.find(col);
+            bool change = hasFilter
+                ? (!column->GetBitmapBundle().IsOk() || shown == columnFilterIcon_.end() || shown->second != icon)
+                : column->GetBitmapBundle().IsOk();
+            if (change)
+            {
+                column->SetBitmap(hasFilter ? filterIcon(on) : wxBitmapBundle());
+                columnFilterIcon_[col] = icon;
+            }
+        }
+        else
+        {
+            wxString title = markedTitle(column->GetTitle(), hasFilter, on);
+            if (title != column->GetTitle()) column->SetTitle(title);
         }
 
         wxString tip;
