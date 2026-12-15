@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -58,8 +58,8 @@ RigControlConfiguration::RigControlConfiguration()
     , serialPTTInputPolarityCTS("/Rig/CTSPolarity", false, ConfigChange::REOPENS_PTT_INPUT)
         
     , leftChannelVoxTone("/Rig/leftChannelVoxTone",  false, ConfigChange::UPDATES_RUNNING_AUDIO)
-    , totTimerEnabled("/Rig/TotTimerEnabled", true)
-    , totTimerSecs("/Rig/TotTimerSecs", 180)
+    , totTimerEnabled("/Rig/TotTimerEnabled", true, ConfigChange::UPDATES_RUNNING_TOT)
+    , totTimerSecs("/Rig/TotTimerSecs", 180, ConfigChange::UPDATES_RUNNING_TOT)
 {
     // Whatever's typed into Settings, or written into the config file, has
     // to stay within what these are used for: a CI-V address is a byte, the

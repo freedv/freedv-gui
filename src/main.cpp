@@ -8,14 +8,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -264,6 +264,7 @@ std::mutex g_mutexProtectingRecordFiles;
 
 // End of TX state control
 std::atomic<bool> endingTx;
+extern std::atomic<bool> g_eoo_enqueued;
 
 // Running state
 std::atomic<bool> isModemRunning;
@@ -1543,6 +1544,7 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV 
 
     suppressFreqModeUpdates_ = false;
     reportedSideband_ = IReporter::Sideband::UNKNOWN;
+    firstFreqUpdateOnConnect_ = false;
     lastBand_ = BAND_OTHER;
     
     tools->AppendSeparator();
@@ -3383,6 +3385,12 @@ void MainFrame::onSettingsChanged_(uint32_t effects)
         effects &= ~ConfigChange::UPDATES_RUNNING_AUDIO;
     }
 
+    if (effects & ConfigChange::UPDATES_RUNNING_TOT)
+    {
+        applyTotSettingsMidTx_();
+        effects &= ~ConfigChange::UPDATES_RUNNING_TOT;
+    }
+
     if (effects == ConfigChange::NONE ||
         (!m_RxRunning.load(std::memory_order_acquire) && !onOffInProgress_))
     {
@@ -4927,7 +4935,8 @@ void MainFrame::OnTxOutAudioData_(IAudioDevice& dev, void* data, size_t size, vo
 
     auto toRead = std::min((size_t)cbData->outfifo1->numUsed(), size);
     auto isTuning = cbData->isTuning.load(std::memory_order_acquire);
-    if (toRead < size && !isTuning)
+    bool underflow = toRead < size && !isTuning;
+    if (underflow)
     {
         g_outfifo1_empty.fetch_add(1, std::memory_order_relaxed);
         if (g_tx.load(std::memory_order_acquire))
@@ -4935,9 +4944,24 @@ void MainFrame::OnTxOutAudioData_(IAudioDevice& dev, void* data, size_t size, vo
             g_outfifo1_emptyWhileTransmitting.fetch_add(1, std::memory_order_relaxed);
         }
     }
-    else
+
+    // At the end of an over, once the EOO is queued, what's left in outfifo1
+    // is the end of it (and of the silence after it), which needn't fill a
+    // whole callback. togglePTT() takes this underflow to mean that all of it
+    // has gone out, and anything still in outfifo1 is thrown away when TX
+    // ends, so play it now, padded with silence. Mid-over, a short FIFO is
+    // left as it is so that the audio stays in one piece once it catches up.
+    bool playPartial = underflow && toRead > 0 &&
+        endingTx.load(std::memory_order_acquire) &&
+        g_eoo_enqueued.load(std::memory_order_acquire);
+
+    if (!underflow || playPartial)
     {
-        if (toRead >= size && cbData->outfifo1->read(tmpOutput, size) != 0)
+        if (playPartial && cbData->outfifo1->read(tmpOutput, toRead) != 0)
+        {
+            toRead = 0;
+        }
+        else if (!playPartial && toRead >= size && cbData->outfifo1->read(tmpOutput, size) != 0)
         {
             // Raced with a concurrent reset(); nothing was actually copied
             // into tmpOutput, so fall back to silence below instead of

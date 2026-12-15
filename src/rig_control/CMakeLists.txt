@@ -21,7 +21,7 @@ if(WIN32)
     target_compile_definitions(fdv_tci PRIVATE LIBRESSL_DISABLE_OVERRIDE_WINCRYPT_DEFINES_WARNING)
 endif(WIN32)
 
-target_link_libraries(fdv_tci PUBLIC fdv_util)
+target_link_libraries(fdv_tci PUBLIC FreeDVBackend::fdv_util)
 target_compile_options(fdv_tci PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
 
 add_library(fdv_rig_control STATIC
@@ -44,7 +44,7 @@ add_subdirectory(omnirig)
 target_link_libraries(fdv_rig_control PUBLIC fdv_rig_control_omnirig)
 endif(WIN32)
 
-target_link_libraries(fdv_rig_control PUBLIC fdv_util fdv_tci)
+target_link_libraries(fdv_rig_control PUBLIC FreeDVBackend::fdv_util fdv_tci)
 target_compile_options(fdv_rig_control PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
 
 if(UNITTEST)
