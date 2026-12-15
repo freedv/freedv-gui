@@ -128,7 +128,8 @@ jobs:
       run: |
         mkdir build_osx
         cd build_osx
-        CC=clang CXX=clang++ cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=1 ..
+        # Debug, so clang-tidy sees the asserts (as it did before RelWithDebInfo became the default).
+        CC=clang CXX=clang++ cmake -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=1 ..
         # Build so we have all required .h and .c/.cpp files
         make -j$(sysctl -n hw.logicalcpu)
     

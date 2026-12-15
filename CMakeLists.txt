@@ -5,7 +5,7 @@
 # Please report questions, comments, problems, or patches to the freetel
 # mailing list: https://lists.sourceforge.net/lists/listinfo/freetel-codec2
 #
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.16)
 
 # Avoid warning about DOWNLOAD_EXTRACT_TIMESTAMP in CMake 3.24.
 if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.24.0")
@@ -100,7 +100,7 @@ configure_file(cmake/CTestCustom.cmake ${CMAKE_BINARY_DIR})
 
 # Set default build type
 if(NOT CMAKE_BUILD_TYPE)
-    set(CMAKE_BUILD_TYPE "Debug")
+    set(CMAKE_BUILD_TYPE "RelWithDebInfo")
     message(STATUS "Build type not specified, defaulting to ${CMAKE_BUILD_TYPE}")
 endif(NOT CMAKE_BUILD_TYPE)
 
@@ -149,6 +149,16 @@ set(BOOTSTRAP_WXWIDGETS FALSE CACHE BOOL
     "Download and build static wxWidgets instead of the system library.")
 set(USE_NATIVE_AUDIO TRUE CACHE BOOL
     "Use native audio code instead of PortAudio for audio I/O. Defaults to true.")
+option(FREEDV_SYSTEM_DEPS
+    "Only use installed libraries, and download nothing (for distribution packages)" OFF)
+
+# Where FreeDV would otherwise download and build a library itself: with
+# FREEDV_SYSTEM_DEPS, an error instead.
+macro(freedv_require_system_dep what hint)
+    if(FREEDV_SYSTEM_DEPS)
+        message(FATAL_ERROR "FREEDV_SYSTEM_DEPS is set, but no usable installed ${what} was found: ${hint}")
+    endif()
+endmacro()
 set(SIGN_WINDOWS_BINARIES FALSE CACHE BOOL
     "Enable signing of Windows binaries. See CODE_SIGNING.md for info.")
 set(ENABLE_ASAN FALSE CACHE BOOL
@@ -352,6 +362,7 @@ endif()
 
 if(BOOTSTRAP_WXWIDGETS)
     message(STATUS "Adding wxWidgets build target...")
+    freedv_require_system_dep("wxWidgets (3.0 or later)" "install its development package, or point WXCONFIG at its wx-config.")
     include(cmake/BuildWxWidgets.cmake)
     include(cmake/ReleaseBuildOfDependency.cmake)
     freedv_release_build_of_dependency("${wxwidgets_SOURCE_DIR}")
@@ -489,6 +500,7 @@ if(NOT USE_STATIC_PORTAUDIO AND NOT NATIVE_AUDIO_AVAILABLE)
         endif()
     else(PORTAUDIO_USABLE)
         message(STATUS "Will attempt static build of portaudio.")
+        freedv_require_system_dep("PortAudio" "install its development package (or use native audio, -DUSE_NATIVE_AUDIO=ON).")
         include(cmake/Buildportaudio-2.0.cmake)
     endif(PORTAUDIO_USABLE)
 elseif(USE_NATIVE_AUDIO AND LINUX)
@@ -512,6 +524,7 @@ elseif(USE_NATIVE_AUDIO AND WIN32)
     message(STATUS "Using FreeDV-developed WASAPI implementation for Windows")
 elseif(NOT NATIVE_AUDIO_AVAILABLE)
     message(STATUS "Will attempt static build of portaudio.")
+    freedv_require_system_dep("PortAudio" "install its development package (or use native audio, -DUSE_NATIVE_AUDIO=ON).")
     include(cmake/Buildportaudio-2.0.cmake)
 else()
     message(FATAL_ERROR "Cannot enable both native audio and PortAudio at the same time.")
@@ -581,6 +594,7 @@ if(HAMLIB_USABLE)
     endif (NOT HAMLIB_RIG_STATE_H STREQUAL "HAMLIB_RIG_STATE_H-NOTFOUND")
 else(HAMLIB_USABLE)
     message(STATUS "Using own Hamlib build")
+    freedv_require_system_dep("Hamlib" "install its development package.")
     include(cmake/BuildHamlib.cmake)
 endif(HAMLIB_USABLE)
 
@@ -602,6 +616,8 @@ if(NOT USE_STATIC_SNDFILE)
     endif(LIBSNDFILE AND LIBSNDFILE_INCLUDE_DIR)
 
     if(LIBSNDFILE_USABLE)
+        include_directories(${LIBSNDFILE_INCLUDE_DIR})
+
         # Some Linux distros don't include MP3 support for libsamplefile. 
         # Check for this, and if we don't have the needed config, disable 
         # MP3 support in the app.
@@ -627,10 +643,12 @@ if(NOT USE_STATIC_SNDFILE)
         list(APPEND FREEDV_LINK_LIBS ${LIBSNDFILE})
     else(LIBSNDFILE_USABLE)
         message(STATUS "Will attempt static build of sndfile.")
+        freedv_require_system_dep("libsndfile" "install its development package.")
         include(cmake/BuildSndfile.cmake)
     endif(LIBSNDFILE_USABLE)
 else(NOT USE_STATIC_SNDFILE)
     message(STATUS "Will attempt static build of sndfile.")
+    freedv_require_system_dep("libsndfile" "install its development package.")
     include(cmake/BuildSndfile.cmake)
 endif(NOT USE_STATIC_SNDFILE)
 
@@ -714,10 +732,18 @@ install(
     DESTINATION share/freedv-gui
     FILES_MATCHING PATTERN "*.wav")
 
-# Install documentation for the current version.
+# Install documentation for the current version: in the usual place for
+# documentation on Linux etc., and alongside FreeDV's other files elsewhere
+# (the Windows installer links to it there).
+if(UNIX AND NOT APPLE)
+    include(GNUInstallDirs)
+    set(FREEDV_DOC_DIR ${CMAKE_INSTALL_DATAROOTDIR}/doc/freedv-gui)
+else()
+    set(FREEDV_DOC_DIR share/freedv-gui)
+endif()
 install(
     FILES USER_MANUAL.pdf USER_MANUAL.html USER_MANUAL.md
-    DESTINATION share/freedv-gui
+    DESTINATION ${FREEDV_DOC_DIR}
 )    
 
 if(WIN32)

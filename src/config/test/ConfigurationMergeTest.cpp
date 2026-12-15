@@ -177,6 +177,13 @@ bool saysWhatChangesNeed()
         result &= check("VOX tone", m.merge(), (uint32_t)ConfigChange::UPDATES_RUNNING_AUDIO);
     }
     {
+        // The Time-Out Timer of a transmission in progress follows it.
+        Merge m;
+        m.edited.rigControlConfiguration.totTimerEnabled = !m.live.rigControlConfiguration.totTimerEnabled.get();
+        m.edited.rigControlConfiguration.totTimerSecs = m.live.rigControlConfiguration.totTimerSecs.get() + 60;
+        result &= check("Time-Out Timer", m.merge(), (uint32_t)ConfigChange::UPDATES_RUNNING_TOT);
+    }
+    {
         // Taken up as they're used: nothing to do, and no event.
         Merge m;
         m.edited.transmitLevel = -10;

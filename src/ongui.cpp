@@ -1394,6 +1394,59 @@ void MainFrame::OnTOTTimer(wxTimerEvent&)
     }
 }
 
+//-------------------------------------------------------------------------
+// applyTotSettingsMidTx_()
+// The TOT reads its settings when TX starts. Apply changes made in the
+// Settings dialog during TX (OK or Apply) to the TOT already running.
+//-------------------------------------------------------------------------
+void MainFrame::applyTotSettingsMidTx_()
+{
+    // Not transmitting, or TX starting/ending: togglePTT() handles the TOT.
+    if (!g_tx.load(std::memory_order_acquire) || txChangeoverOccurring_)
+        return;
+
+    auto& rigConfig = wxGetApp().appConfiguration.rigControlConfiguration;
+    bool enabled = rigConfig.totTimerEnabled && rigConfig.totTimerSecs > 0;
+
+    if (!enabled)
+    {
+        if (m_totCurrentDurationMs <= 0)
+            return;
+
+        log_info("Time-Out Timer (TOT) disabled during TX");
+        if (m_totTimer.IsRunning())
+            m_totTimer.Stop();
+        if (m_totWarningTimer.IsRunning())
+            m_totWarningTimer.Stop();
+        if (m_totWarningDialog_)
+        {
+            auto dlg = m_totWarningDialog_;
+            m_totWarningDialog_ = nullptr;
+            dlg->Destroy();
+        }
+        m_totCurrentDurationMs = 0;
+        stopTotBeep_();
+        return;
+    }
+
+    int newMs = rigConfig.totTimerSecs * 1000;
+
+    if (m_totCurrentDurationMs <= 0 || newMs != m_totCurrentDurationMs)
+    {
+        // Enabled, or length changed, during TX: start the new period from now.
+        log_info("Time-Out Timer (TOT) %s during TX -- restarting (%d seconds)",
+                 m_totCurrentDurationMs <= 0 ? "enabled" : "changed",
+                 rigConfig.totTimerSecs.get());
+        m_totTxStartTime = std::chrono::high_resolution_clock::now();
+        m_totCurrentDurationMs = newMs;
+        m_totTimer.Start(newMs, wxTIMER_ONE_SHOT);
+        if (!m_totWarningTimer.IsRunning())
+            m_totWarningTimer.Start(500, wxTIMER_CONTINUOUS);
+        // OnTOTWarningTimer() closes or updates any warning already showing
+        // and resets the beep.
+    }
+}
+
 void MainFrame::OnPttKeyPollTimer(wxTimerEvent&)
 {
     if (!PttKeyDown_)
@@ -1440,6 +1493,9 @@ void MainFrame::OnTOTWarningTimer(wxTimerEvent&)
                     m_totWarningDialog_ = nullptr;
                     
                     if (!g_tx.load(std::memory_order_acquire) || m_totCurrentDurationMs <= 0)
+                        return;
+                    if (!wxGetApp().appConfiguration.rigControlConfiguration.totTimerEnabled ||
+                        wxGetApp().appConfiguration.rigControlConfiguration.totTimerSecs <= 0)
                         return;
 
                     m_totCurrentDurationMs = wxGetApp().appConfiguration.rigControlConfiguration.totTimerSecs * 1000;
