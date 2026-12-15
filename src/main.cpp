@@ -4903,7 +4903,9 @@ void MainFrame::onAudioEngineError_(IAudioEngine&, std::string const& error, voi
 
 void MainFrame::onAudioDeviceError_(std::string error)
 {
-    wxMessageBox(wxString::Format(_("Error encountered while processing audio: %s"), std::move(error)), _("Error"), wxOK);
+    // Some devices' messages are in the catalog (TCI audio's, which are
+    // TciSession's); for the others this changes nothing.
+    wxMessageBox(wxString::Format(_("Error encountered while processing audio: %s"), wxGetTranslation(wxString(error))), _("Error"), wxOK);
 }
 
 void MainFrame::OnAudioDeviceError_(IAudioDevice&, std::string const& error, void* state)

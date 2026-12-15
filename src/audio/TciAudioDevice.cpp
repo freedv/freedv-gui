@@ -70,7 +70,7 @@ TciAudioDevice::~TciAudioDevice()
 
 void TciAudioDevice::start()
 {
-    if (running_.exchange(true))
+    if (running_.exchange(true, std::memory_order_relaxed))
     {
         return;
     }
@@ -98,7 +98,7 @@ void TciAudioDevice::stop()
 
 void TciAudioDevice::stopImpl_()
 {
-    if (!running_.exchange(false))
+    if (!running_.exchange(false, std::memory_order_relaxed))
     {
         return;
     }
@@ -123,7 +123,7 @@ void TciAudioDevice::stopImpl_()
 
 bool TciAudioDevice::isRunning()
 {
-    return running_.load();
+    return running_.load(std::memory_order_relaxed);
 }
 
 int64_t TciAudioDevice::getLatencyInMicroseconds()
@@ -143,9 +143,13 @@ void TciAudioDevice::onTciCommand(TciSession::Command const&)
 
 void TciAudioDevice::onTciClosed(std::string const& error)
 {
+    log_error("TCI audio: %s of transceiver %d (%s port %d): %s",
+        direction_ == IAudioEngine::AUDIO_ENGINE_IN ? "input" : "output", trx_, host_.c_str(), port_, error.c_str());
+
+    // The session's message as it is, so the GUI can translate it.
     if (onAudioErrorFunction)
     {
-        onAudioErrorFunction(*this, "TCI audio: " + error, onAudioErrorState);
+        onAudioErrorFunction(*this, error, onAudioErrorState);
     }
 }
 

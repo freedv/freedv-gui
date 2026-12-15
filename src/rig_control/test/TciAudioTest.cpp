@@ -168,6 +168,12 @@ struct AudioData
         std::unique_lock<SpinLock> lk(mtx);
         return !errors.empty();
     }
+
+    std::string firstError()
+    {
+        std::unique_lock<SpinLock> lk(mtx);
+        return errors.empty() ? "" : errors.front();
+    }
 };
 
 struct Device
@@ -300,7 +306,16 @@ bool reportsLostConnection()
     if (!server.acceptAndInit() || !ExpectAudioStart(server, 0)) return false;
 
     server.closeClient();
-    return WaitUntil([&]() { return input.data.hasError(); });
+    if (!WaitUntil([&]() { return input.data.hasError(); })) return false;
+
+    // As TciSession says it, which is what the GUI looks up to translate.
+    auto error = input.data.firstError();
+    if (error != "The connection to the TCI server was lost.")
+    {
+        std::cout << "[error: " << error << "] ";
+        return false;
+    }
+    return true;
 }
 
 //-------------------------------------------------------------------------

@@ -76,6 +76,9 @@ private:
     int trx_;
     IAudioEngine::AudioDirection direction_;
 
+    // Makes start() and stop() do nothing when already done. They're called
+    // from one thread at a time, so it guards nothing else and is relaxed;
+    // isRunning() only reports it.
     std::atomic<bool> running_;
     std::shared_ptr<TciSession> session_;
 

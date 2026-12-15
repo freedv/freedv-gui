@@ -506,13 +506,13 @@ void TciSession::updateAudio_()
             if (!audioFormatSet_)
             {
                 // Mono: in TCI, two channels of a data mode are I and Q.
-                commands += "audio_samplerate:" + std::to_string(AUDIO_SAMPLE_RATE) + ";";
-                commands += "audio_stream_sample_type:float32;";
-                commands += "audio_stream_channels:1;";
-                commands += "audio_stream_samples:" + std::to_string(AUDIO_FRAME_SAMPLES) + ";";
+                commands += TciText::FormatCommand("audio_samplerate", { std::to_string(AUDIO_SAMPLE_RATE) });
+                commands += TciText::FormatCommand("audio_stream_sample_type", { "float32" });
+                commands += TciText::FormatCommand("audio_stream_channels", { "1" });
+                commands += TciText::FormatCommand("audio_stream_samples", { std::to_string(AUDIO_FRAME_SAMPLES) });
                 audioFormatSet_ = true;
             }
-            commands += "audio_start:" + std::to_string(trx) + ";";
+            commands += TciText::FormatCommand("audio_start", { std::to_string(trx) });
             log_info("TCI: starting audio of transceiver %d", trx);
         }
     }
@@ -520,7 +520,7 @@ void TciSession::updateAudio_()
     {
         if (wanted.count(trx) == 0)
         {
-            commands += "audio_stop:" + std::to_string(trx) + ";";
+            commands += TciText::FormatCommand("audio_stop", { std::to_string(trx) });
             log_info("TCI: stopping audio of transceiver %d", trx);
         }
     }
