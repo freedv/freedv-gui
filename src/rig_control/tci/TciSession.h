@@ -144,7 +144,12 @@ private:
 
     // Only used on this object's thread, except where noted.
     State state_;
-    std::atomic<uint64_t> generation_; // changes with every connection made and dropped
+    // Changes with every connection made and dropped. Checked when an event
+    // from the socket or the connect timer is run on this thread, to drop
+    // events from a connection that's since gone. Only written on this
+    // thread, and relaxed: the only other read is by the timer, which is
+    // started after the change, so nothing more is needed.
+    std::atomic<uint64_t> generation_;
     std::unique_ptr<TciWebSocket> ws_;
     bool wsOpen_;
     std::string rxBuffer_;

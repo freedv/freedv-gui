@@ -85,8 +85,19 @@ private:
 
     // Everything below is only used on this object's thread, except where
     // noted.
-    std::atomic<State> state_;
-    std::atomic<uint64_t> epoch_; // changes with every connection made and dropped
+    //
+    // The atomics are written on this object's thread (destroying_ by the
+    // destructor), and all use relaxed ordering. Nothing else is published
+    // through them: whatever they guard is only touched on this thread, and
+    // the hand-offs between threads (the task queues, the session's attach
+    // and detach, starting the timer) already order what's needed.
+    std::atomic<State> state_; // also read by isConnected()
+    // Changes with every connection made and dropped. Read when an event is
+    // queued from the session or the timer, and again when it's run, to drop
+    // events from a connection that's since gone. The session only passes
+    // events on between attach() and the end of detach(), and the epoch
+    // changes on this thread before the one and after the other.
+    std::atomic<uint64_t> epoch_;
     std::shared_ptr<TciSession> session_;
     std::vector<std::string> modulations_;
 
@@ -107,8 +118,8 @@ private:
     bool pttOnDeferred_; // PTT on held back until the server's finished turning it off
     bool pttContrary_;   // the server's reported the other PTT state while waiting
     std::chrono::steady_clock::time_point pttRequestedAt_;
-    std::atomic<int> rigResponseTime_;
-    std::atomic<bool> destroying_;
+    std::atomic<int> rigResponseTime_; // a statistic, read by getRigResponseTimeMicroseconds()
+    std::atomic<bool> destroying_; // set by the destructor, before it queues the disconnect
 
     ThreadedTimer pttAckTimer_;
 
@@ -134,7 +145,8 @@ private:
     void failConnect_(std::string const& error);
     void dropConnection_();
     void reportFreqMode_();
-    void send_(std::string const& cmd);
+    // Sends "name:trx,args...;" for this object's transceiver.
+    void send_(std::string const& name, std::vector<std::string> const& args = {});
     void notePttAnswered_();
     bool isOurTrx_(Command const& cmd);
 };

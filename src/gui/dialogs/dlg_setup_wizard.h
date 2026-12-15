@@ -68,6 +68,8 @@ private:
     wxComboBox*    m_cbSerialPort;
     wxStaticText*  m_stSerialRate;
     wxComboBox*    m_cbSerialRate;
+    wxStaticText*  m_stSerialHandshake;
+    wxComboBox*    m_cbSerialHandshake;
     wxStaticText*  m_stPttMethod;
     wxComboBox*    m_cbPttMethod;
     wxStaticText*  m_stPttSerialPort;

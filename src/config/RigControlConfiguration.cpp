@@ -33,6 +33,7 @@ RigControlConfiguration::RigControlConfiguration()
     , hamlibSerialRate("/Hamlib/SerialRate", 0, ConfigChange::RECONNECTS_RADIO)
     , hamlibSerialPort("/Hamlib/SerialPort", "", ConfigChange::RECONNECTS_RADIO)
     , hamlibPttSerialPort("/Hamlib/PttSerialPort", "", ConfigChange::RECONNECTS_RADIO)
+    , hamlibSerialHandshake("/Hamlib/SerialHandshake", "Default", ConfigChange::RECONNECTS_RADIO)
     , hamlibForceRTSOn("/Hamlib/ForceRTSOn", false, ConfigChange::RECONNECTS_RADIO)
     , hamlibForceDTROn("/Hamlib/ForceDTROn", false, ConfigChange::RECONNECTS_RADIO)
         
@@ -94,6 +95,7 @@ void RigControlConfiguration::load(wxConfigBase* config)
     auto tmp = hamlibSerialPort.getWithoutProcessing();
     hamlibPttSerialPort.setDefaultVal(tmp);
     load_(config, hamlibPttSerialPort);
+    load_(config, hamlibSerialHandshake);
     load_(config, hamlibForceRTSOn);
     load_(config, hamlibForceDTROn);
 
@@ -137,6 +139,7 @@ void RigControlConfiguration::save(wxConfigBase* config)
     save_(config, hamlibSerialRate);
     save_(config, hamlibSerialPort);
     save_(config, hamlibPttSerialPort);
+    save_(config, hamlibSerialHandshake);
     save_(config, hamlibForceRTSOn);
     save_(config, hamlibForceDTROn);
 

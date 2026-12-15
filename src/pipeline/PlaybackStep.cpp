@@ -95,6 +95,12 @@ int PlaybackStep::getOutputSampleRate() const FREEDV_NONBLOCKING
 
 short* PlaybackStep::execute(short*, int numInputSamples, int* numOutputSamples) FREEDV_NONBLOCKING
 {
+    // shortcut: outputSamples_ holds one second of audio and callers pass
+    // 20 ms blocks; truncate anything longer rather than fill past the end of
+    // it (the FIFO keeps the rest), and don't turn a negative count into an
+    // enormous one below.
+    numInputSamples = std::max(0, std::min(numInputSamples, inputSampleRate_));
+
     unsigned int nsf = numInputSamples * getOutputSampleRate()/getInputSampleRate();
     *numOutputSamples = std::min((unsigned int)outputFifo_.numUsed(), nsf);
     

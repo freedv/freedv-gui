@@ -185,6 +185,15 @@ Hamlib comes with a default serial rate for each radio.  If your radio
 has a different serial rate change the Serial Rate drop down box to
 match your radio.
 
+Hamlib also chooses how the serial port's flow control is handled, which
+for some radios means waiting for a CTS line that never comes: USB to
+serial interfaces often carry only the TX, RX and ground wires.  If FreeDV
+times out while connecting to a radio that works with other programs,
+change the Serial Handshake drop down box to "None".  "Default" leaves
+whatever Hamlib has for the radio in place.  Importing settings from WSJT-X
+(or WS, JTDX or JS8Call) in the Setup Wizard brings its handshake setting
+across too.
+
 When **Test** is pressed, the "Serial Params" field is populated and
 displayed.  This will help track down any mismatches between Hamlib
 and your radio.
@@ -962,6 +971,8 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649, #1690) - thanks @barjac!
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
+    * Move every Predefined Frequency below 10 MHz down by 3 kHz, except for 60 meters (one time only). (PR #1663)
+    * Hamlib: Add serial flow control option. (PR #1699)
     * Add rig control (PTT, frequency and mode) via TCI, the network interface provided by SDR software such as ExpertSDR, Thetis and AetherSDR. (PR #1679)
     * Add a "TCI" sound device, for the radio's audio over TCI. The Setup Wizard now sets up radio control before the audio devices, so that it can be chosen there. (PR #1681)
 2. Bugfixes:
@@ -971,6 +982,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings and Setup Wizard: with reporting on, require a callsign and a valid grid square/locator before saving, and show a grid square that isn't one in red. The Setup Wizard says when a grid square imported from another program isn't one, instead of importing it. (PR #1655, #1659)
     * Settings: let a frequency too small to show, saved by an earlier version, be removed from the list. (PR #1660)
     * Settings and Setup Wizard: with reporting on, require a callsign FreeDV Reporter accepts, and show one it won't in red. The Setup Wizard says when a callsign imported from another program isn't one, instead of importing it. (PR #1670, #1672)
+    * Various memory safety improvements. (PR #1687)
 3. Build system:
     * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
     * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)

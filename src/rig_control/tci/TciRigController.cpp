@@ -22,47 +22,21 @@
 //=========================================================================
 
 #include <algorithm>
-#include <cctype>
-#include <cerrno>
-#include <cstdlib>
 #include <future>
 
 #include "TciRigController.h"
+#include "TciText.h"
+#include "../RigMessages.h"
 #include "logging/ulog.h"
+
+using TciText::ToLower;
+using TciText::ParseUnsigned;
 
 // How long the server has to confirm a PTT change.
 #define TCI_PTT_ACK_TIMEOUT_MS (1000)
 
-namespace
-{
-
-std::string ToLower_(std::string str)
-{
-    std::transform(str.begin(), str.end(), str.begin(), [](unsigned char c) { return (char)std::tolower(c); });
-    return str;
-}
-
-// A whole decimal number that fits in 64 bits.
-bool ParseUnsigned_(std::string const& str, uint64_t& result)
-{
-    if (str.empty() || !std::all_of(str.begin(), str.end(), [](unsigned char c) { return std::isdigit(c); }))
-    {
-        return false;
-    }
-    errno = 0;
-    auto value = std::strtoull(str.c_str(), nullptr, 10);
-    if (errno == ERANGE)
-    {
-        return false;
-    }
-    result = value;
-    return true;
-}
-
-}
-
 TciRigController::TciRigController(std::string host, int port, int trx, bool restoreOnDisconnect, bool freqOnly)
-    : ThreadedObject("TCI")
+    : ThreadedObject("TciRigController")
     , host_(std::move(host))
     , port_(port)
     , trx_(trx)
@@ -84,9 +58,9 @@ TciRigController::TciRigController(std::string host, int port, int trx, bool res
     , rigResponseTime_(0)
     , destroying_(false)
     , pttAckTimer_(TCI_PTT_ACK_TIMEOUT_MS, [this](ThreadedTimer&) {
-        auto epoch = epoch_.load();
+        auto epoch = epoch_.load(std::memory_order_relaxed);
         enqueue_([this, epoch]() {
-            if (epoch == epoch_.load()) onPttAckTimeout_();
+            if (epoch == epoch_.load(std::memory_order_relaxed)) onPttAckTimeout_();
         });
     }, false)
 {
@@ -95,7 +69,7 @@ TciRigController::TciRigController(std::string host, int port, int trx, bool res
 
 TciRigController::~TciRigController()
 {
-    destroying_ = true;
+    destroying_.store(true, std::memory_order_relaxed);
 
     // Disconnect in a synchronous fashion before killing our thread.
     auto prom = std::make_shared<std::promise<void>>();
@@ -125,7 +99,7 @@ void TciRigController::disconnect()
 
 bool TciRigController::isConnected()
 {
-    return state_.load() == State::Connected;
+    return state_.load(std::memory_order_relaxed) == State::Connected;
 }
 
 void TciRigController::ptt(bool state)
@@ -151,12 +125,12 @@ void TciRigController::requestCurrentFrequencyMode()
 
 int TciRigController::getRigResponseTimeMicroseconds()
 {
-    return rigResponseTime_.load();
+    return rigResponseTime_.load(std::memory_order_relaxed);
 }
 
 IRigFrequencyController::Mode TciRigController::ModeFromTciName(std::string const& name)
 {
-    auto lower = ToLower_(name);
+    auto lower = ToLower(name);
     if (lower == "usb") return USB;
     if (lower == "lsb") return LSB;
     if (lower == "digu") return DIGU;
@@ -208,14 +182,14 @@ std::string TciRigController::TciNameForMode(Mode mode, std::vector<std::string>
 
 void TciRigController::connectImpl_()
 {
-    if (state_.load() != State::Disconnected)
+    if (state_.load(std::memory_order_relaxed) != State::Disconnected)
     {
         log_warn("TCI: connect() called while already connected or connecting; ignoring");
         return;
     }
 
-    state_ = State::Connecting;
-    epoch_++;
+    state_.store(State::Connecting, std::memory_order_relaxed);
+    epoch_.fetch_add(1, std::memory_order_relaxed);
 
     modulations_.clear();
     origFreq_ = 0;
@@ -236,7 +210,7 @@ void TciRigController::connectImpl_()
 
 void TciRigController::disconnectImpl_()
 {
-    auto state = state_.load();
+    auto state = state_.load(std::memory_order_relaxed);
     if (state == State::Disconnected)
     {
         return;
@@ -249,18 +223,18 @@ void TciRigController::disconnectImpl_()
         // Don't leave the radio transmitting.
         if (pttSet_ || pttReported_)
         {
-            send_("trx:" + std::to_string(trx_) + ",false;");
+            send_("trx", {"false"});
         }
 
         if (restoreOnDisconnect_)
         {
             if (origFreq_ > 0)
             {
-                send_("vfo:" + std::to_string(trx_) + ",0," + std::to_string(origFreq_) + ";");
+                send_("vfo", {"0", std::to_string(origFreq_)});
             }
             if (!freqOnly_ && !origMode_.empty())
             {
-                send_("modulation:" + std::to_string(trx_) + "," + origMode_ + ";");
+                send_("modulation", {origMode_});
             }
         }
     }
@@ -281,7 +255,7 @@ void TciRigController::disconnectImpl_()
 
 void TciRigController::pttImpl_(bool state)
 {
-    if (state_.load() != State::Connected)
+    if (state_.load(std::memory_order_relaxed) != State::Connected)
     {
         log_warn("TCI: not connected, ignoring PTT %s", state ? "on" : "off");
         return;
@@ -312,19 +286,20 @@ void TciRigController::pttImpl_(bool state)
 
 void TciRigController::sendPtt_(bool state)
 {
+    std::vector<std::string> args = { state ? "true" : "false" };
+
     // Keying with TCI as the source has the server transmit the audio sent
     // to it over TCI (by a TCI audio device) rather than its usual input.
-    std::string source;
     if (state && session_ && session_->hasTxAudio(trx_))
     {
-        source = ",tci";
+        args.push_back("tci");
     }
-    send_("trx:" + std::to_string(trx_) + "," + (state ? "true" : "false") + source + ";");
+    send_("trx", args);
 }
 
 void TciRigController::setFrequencyImpl_(uint64_t frequencyHz)
 {
-    if (state_.load() != State::Connected)
+    if (state_.load(std::memory_order_relaxed) != State::Connected)
     {
         pendingFreq_ = frequencyHz;
         return;
@@ -343,12 +318,12 @@ void TciRigController::setFrequencyImpl_(uint64_t frequencyHz)
     }
 
     log_info("TCI: set frequency to %llu", (unsigned long long)frequencyHz);
-    send_("vfo:" + std::to_string(trx_) + ",0," + std::to_string(frequencyHz) + ";");
+    send_("vfo", {"0", std::to_string(frequencyHz)});
 }
 
 void TciRigController::setModeImpl_(IRigFrequencyController::Mode mode)
 {
-    if (state_.load() != State::Connected)
+    if (state_.load(std::memory_order_relaxed) != State::Connected)
     {
         pendingMode_ = mode;
         return;
@@ -357,7 +332,7 @@ void TciRigController::setModeImpl_(IRigFrequencyController::Mode mode)
     auto name = TciNameForMode(mode, modulations_);
     if (name.empty())
     {
-        onRigError(this, "Unknown mode passed into TCI.");
+        onRigError(this, RIG_TRANSLATE("Unknown mode passed into TCI."));
         return;
     }
 
@@ -367,47 +342,47 @@ void TciRigController::setModeImpl_(IRigFrequencyController::Mode mode)
     }
 
     log_info("TCI: set mode to %s", name.c_str());
-    send_("modulation:" + std::to_string(trx_) + "," + name + ";");
+    send_("modulation", {name});
 }
 
 void TciRigController::requestCurrentFrequencyModeImpl_()
 {
     // The server tells us about changes as they happen, so this is only a
     // refresh. Not while transmitting, as with other kinds of rig control.
-    if (state_.load() == State::Connected && !pttSet_)
+    if (state_.load(std::memory_order_relaxed) == State::Connected && !pttSet_)
     {
-        send_("vfo:" + std::to_string(trx_) + ",0;");
-        send_("modulation:" + std::to_string(trx_) + ";");
+        send_("vfo", {"0"});
+        send_("modulation");
     }
 }
 
 void TciRigController::onTciReady()
 {
-    auto epoch = epoch_.load();
+    auto epoch = epoch_.load(std::memory_order_relaxed);
     enqueue_([this, epoch]() {
-        if (epoch == epoch_.load() && state_.load() == State::Connecting) onReady_();
+        if (epoch == epoch_.load(std::memory_order_relaxed) && state_.load(std::memory_order_relaxed) == State::Connecting) onReady_();
     });
 }
 
 void TciRigController::onTciCommand(Command const& cmd)
 {
-    auto epoch = epoch_.load();
+    auto epoch = epoch_.load(std::memory_order_relaxed);
     enqueue_([this, epoch, cmd]() {
-        if (epoch == epoch_.load()) handleCommand_(cmd);
+        if (epoch == epoch_.load(std::memory_order_relaxed)) handleCommand_(cmd);
     });
 }
 
 void TciRigController::onTciClosed(std::string const& error)
 {
-    auto epoch = epoch_.load();
+    auto epoch = epoch_.load(std::memory_order_relaxed);
     enqueue_([this, epoch, error]() {
-        if (epoch == epoch_.load()) onSessionClosed_(error);
+        if (epoch == epoch_.load(std::memory_order_relaxed)) onSessionClosed_(error);
     });
 }
 
 void TciRigController::onSessionClosed_(std::string const& error)
 {
-    auto state = state_.load();
+    auto state = state_.load(std::memory_order_relaxed);
     if (state == State::Connecting)
     {
         failConnect_(error);
@@ -422,7 +397,7 @@ void TciRigController::onSessionClosed_(std::string const& error)
 
 void TciRigController::onPttAckTimeout_()
 {
-    if (!pttAckPending_ || state_.load() != State::Connected)
+    if (!pttAckPending_ || state_.load(std::memory_order_relaxed) != State::Connected)
     {
         return;
     }
@@ -445,7 +420,7 @@ void TciRigController::onPttAckTimeout_()
         if (pttSet_)
         {
             log_warn("TCI: server left PTT off when asked to turn it on");
-            onRigError(this, "The TCI server didn't key the radio.");
+            onRigError(this, RIG_TRANSLATE("The TCI server didn't key the radio."));
         }
         else
         {
@@ -468,7 +443,7 @@ void TciRigController::onPttAckTimeout_()
 bool TciRigController::isOurTrx_(Command const& cmd)
 {
     uint64_t trx = 0;
-    return !cmd.args.empty() && ParseUnsigned_(cmd.args[0], trx) && trx == (uint64_t)trx_;
+    return !cmd.args.empty() && ParseUnsigned(cmd.args[0], trx) && trx == (uint64_t)trx_;
 }
 
 void TciRigController::handleCommand_(Command const& cmd)
@@ -478,7 +453,7 @@ void TciRigController::handleCommand_(Command const& cmd)
         modulations_.clear();
         for (auto& arg : cmd.args)
         {
-            modulations_.push_back(ToLower_(arg));
+            modulations_.push_back(ToLower(arg));
         }
     }
     else if (cmd.name == "vfo")
@@ -486,15 +461,15 @@ void TciRigController::handleCommand_(Command const& cmd)
         // vfo:trx,channel,frequency; channel 0 (A) is the one tuned.
         uint64_t channel = 0;
         uint64_t freq = 0;
-        if (isOurTrx_(cmd) && cmd.args.size() >= 3 && ParseUnsigned_(cmd.args[1], channel) && channel == 0 &&
-            ParseUnsigned_(cmd.args[2], freq) && freq > 0)
+        if (isOurTrx_(cmd) && cmd.args.size() >= 3 && ParseUnsigned(cmd.args[1], channel) && channel == 0 &&
+            ParseUnsigned(cmd.args[2], freq) && freq > 0)
         {
             currFreq_ = freq;
             if (origFreq_ == 0)
             {
                 origFreq_ = freq;
             }
-            if (state_.load() == State::Connected)
+            if (state_.load(std::memory_order_relaxed) == State::Connected)
             {
                 reportFreqMode_();
             }
@@ -504,13 +479,13 @@ void TciRigController::handleCommand_(Command const& cmd)
     {
         if (isOurTrx_(cmd) && cmd.args.size() >= 2 && !cmd.args[1].empty())
         {
-            currModeName_ = ToLower_(cmd.args[1]);
+            currModeName_ = ToLower(cmd.args[1]);
             currMode_ = ModeFromTciName(currModeName_);
             if (origMode_.empty())
             {
                 origMode_ = currModeName_;
             }
-            if (state_.load() == State::Connected)
+            if (state_.load(std::memory_order_relaxed) == State::Connected)
             {
                 reportFreqMode_();
             }
@@ -520,7 +495,7 @@ void TciRigController::handleCommand_(Command const& cmd)
     {
         if (isOurTrx_(cmd) && cmd.args.size() >= 2)
         {
-            bool state = ToLower_(cmd.args[1]) == "true";
+            bool state = ToLower(cmd.args[1]) == "true";
             log_info("TCI: server reports PTT %s", state ? "on" : "off");
             if (pttOnDeferred_)
             {
@@ -550,7 +525,7 @@ void TciRigController::handleCommand_(Command const& cmd)
                     pttAckTimer_.restart();
                 }
             }
-            if (state_.load() == State::Connected)
+            if (state_.load(std::memory_order_relaxed) == State::Connected)
             {
                 handlePttReport_(state);
             }
@@ -571,10 +546,11 @@ void TciRigController::handleCommand_(Command const& cmd)
         }
         log_warn("TCI: server reported error: %s", args.c_str());
 
-        if (!cmd.args.empty() && ToLower_(cmd.args[0]) == "trx" && pttAckPending_ && pttSet_ && !pttOnDeferred_)
+        if (!cmd.args.empty() && ToLower(cmd.args[0]) == "trx" && pttAckPending_ && pttSet_ && !pttOnDeferred_)
         {
             notePttAnswered_();
-            onRigError(this, "The TCI server refused to key the radio (" + args + ").");
+            // What it said is logged above.
+            onRigError(this, RIG_TRANSLATE("The TCI server refused to key the radio. FreeDV's log shows what it answered."));
         }
     }
 }
@@ -589,7 +565,7 @@ void TciRigController::handlePttReport_(bool state)
     pttReported_ = state;
     onPttChange(this, state);
 
-    if (!state && !destroying_)
+    if (!state && !destroying_.load(std::memory_order_relaxed))
     {
         requestCurrentFrequencyMode();
     }
@@ -602,12 +578,12 @@ void TciRigController::notePttAnswered_()
 
     auto elapsed = std::chrono::steady_clock::now() - pttRequestedAt_;
     auto elapsedUs = (int)std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count();
-    rigResponseTime_ = std::max(rigResponseTime_.load(), elapsedUs);
+    rigResponseTime_.store(std::max(rigResponseTime_.load(std::memory_order_relaxed), elapsedUs), std::memory_order_relaxed);
 }
 
 void TciRigController::onReady_()
 {
-    state_ = State::Connected;
+    state_.store(State::Connected, std::memory_order_relaxed);
     log_info("TCI: transceiver %d ready (frequency %llu Hz, mode %s)", trx_, (unsigned long long)currFreq_, currModeName_.c_str());
 
     onRigConnected(this);
@@ -650,12 +626,12 @@ void TciRigController::dropConnection_()
         session_->detach(this).wait();
         session_.reset();
     }
-    epoch_++;
+    epoch_.fetch_add(1, std::memory_order_relaxed);
 
     pttAckPending_ = false;
     pttOnDeferred_ = false;
     pttContrary_ = false;
-    state_ = State::Disconnected;
+    state_.store(State::Disconnected, std::memory_order_relaxed);
 }
 
 void TciRigController::reportFreqMode_()
@@ -666,10 +642,12 @@ void TciRigController::reportFreqMode_()
     }
 }
 
-void TciRigController::send_(std::string const& cmd)
+void TciRigController::send_(std::string const& name, std::vector<std::string> const& args)
 {
     if (session_)
     {
-        session_->sendText(cmd);
+        std::vector<std::string> allArgs = { std::to_string(trx_) };
+        allArgs.insert(allArgs.end(), args.begin(), args.end());
+        session_->sendText(TciText::FormatCommand(name, allArgs));
     }
 }

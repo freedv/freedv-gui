@@ -665,6 +665,7 @@ bool MainFrame::OpenHamlibRig() {
     
     wxString port = wxGetApp().appConfiguration.rigControlConfiguration.hamlibSerialPort;
     wxString pttPort = wxGetApp().appConfiguration.rigControlConfiguration.hamlibPttSerialPort;
+    wxString handshake = wxGetApp().appConfiguration.rigControlConfiguration.hamlibSerialHandshake;
     auto pttType = (HamlibRigController::PttType)wxGetApp().appConfiguration.rigControlConfiguration.hamlibPTTType.get();
     
     int serial_rate = wxGetApp().appConfiguration.rigControlConfiguration.hamlibSerialRate;
@@ -678,34 +679,39 @@ bool MainFrame::OpenHamlibRig() {
                 wxGetApp().appConfiguration.rigControlConfiguration.hamlibSaveRestoreFrequency,
             wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly,
             wxGetApp().appConfiguration.rigControlConfiguration.hamlibForceRTSOn,
-            wxGetApp().appConfiguration.rigControlConfiguration.hamlibForceDTROn);
+            wxGetApp().appConfiguration.rigControlConfiguration.hamlibForceDTROn,
+            std::string((const char*)handshake.mb_str(wxConvUTF8)));
 
         // Hamlib also controls PTT.
         firstFreqUpdateOnConnect_ = false;
         
-        tmp->onRigError += [this](IRigController*, std::string const& err)
+        // (Each through rigCallbackGate_, as the controller can outlive us.)
+        auto gate = rigCallbackGate_;
+        tmp->onRigError += [this, gate](IRigController*, std::string const& err)
         {
-            CallAfter([&, err]() {
-                // TRANSLATORS: %s is the error message returned by Hamlib.
-                wxString fullErr = wxString::Format(_("Couldn't connect to Radio with hamlib: %s"), wxString::FromUTF8(err.c_str()));
-                wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+            gate->run([&]() {
+                CallAfter([&, err]() {
+                    // TRANSLATORS: %s is the error message returned by Hamlib.
+                    wxString fullErr = wxString::Format(_("Couldn't connect to Radio with hamlib: %s"), wxString::FromUTF8(err.c_str()));
+                    wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+                });
             });
         };
 
-        tmp->onRigConnected += [&](IRigController* ptr) {
-            onRadioConnected_(ptr);
+        tmp->onRigConnected += [this, gate](IRigController* ptr) {
+            gate->run([&]() { onRadioConnected_(ptr); });
         };
 
-        tmp->onRigDisconnected += [&](IRigController* ptr) {
-            onRadioDisconnected_(ptr);
+        tmp->onRigDisconnected += [this, gate](IRigController* ptr) {
+            gate->run([&]() { onRadioDisconnected_(ptr); });
         };
 
-        tmp->onFreqModeChange += [&](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
-            onFrequencyModeChange_(ptr, freq, mode);
+        tmp->onFreqModeChange += [this, gate](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
+            gate->run([&]() { onFrequencyModeChange_(ptr, freq, mode); });
         };
         
-        tmp->onPttChange += [&](IRigPttController*, bool state) {
-            onRigPttChange_(state);
+        tmp->onPttChange += [this, gate](IRigPttController*, bool state) {
+            gate->run([&]() { onRigPttChange_(state); });
         };
         // Publish once the handlers are wired but before connecting: this
         // runs on either the UI thread (Settings) or the "TurningOn" worker,
@@ -735,31 +741,35 @@ void MainFrame::OpenOmniRig()
     // OmniRig also controls PTT. Wire handlers on the local object first,
     // then publish under the handle lock; this runs on either the UI
     // thread (Settings) or the "TurningOn" worker.
-    tmp->onRigError += [this](IRigController*, std::string err)
+    // (Each through rigCallbackGate_, as the controller can outlive us.)
+    auto gate = rigCallbackGate_;
+    tmp->onRigError += [this, gate](IRigController*, std::string err)
     {
-        CallAfter([&, err]() {
-            // TRANSLATORS: %s is the error message returned by OmniRig.
-            wxString fullErr = wxString::Format(_("Couldn't connect to Radio with OmniRig: %s"), wxString::FromUTF8(err.c_str()));
-            wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+        gate->run([&]() {
+            CallAfter([&, err]() {
+                // TRANSLATORS: %s is the error message returned by OmniRig.
+                wxString fullErr = wxString::Format(_("Couldn't connect to Radio with OmniRig: %s"), wxString::FromUTF8(err.c_str()));
+                wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+            });
         });
     };
 
-    tmp->onRigConnected += [&](IRigController* ptr) {
-        onRadioConnected_(ptr);
+    tmp->onRigConnected += [this, gate](IRigController* ptr) {
+        gate->run([&]() { onRadioConnected_(ptr); });
     };
 
-    tmp->onRigDisconnected += [&](IRigController* ptr) {
-        onRadioDisconnected_(ptr);
+    tmp->onRigDisconnected += [this, gate](IRigController* ptr) {
+        gate->run([&]() { onRadioDisconnected_(ptr); });
     };
 
-    tmp->onFreqModeChange += [&](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
-        onFrequencyModeChange_(ptr, freq, mode);
+    tmp->onFreqModeChange += [this, gate](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
+        gate->run([&]() { onFrequencyModeChange_(ptr, freq, mode); });
     };
 
     if (!snapshotRigPttController())
     {
-        tmp->onPttChange += [&](IRigPttController*, bool state) {
-            onRigPttChange_(state);
+        tmp->onPttChange += [this, gate](IRigPttController*, bool state) {
+            gate->run([&]() { onRigPttChange_(state); });
         };
         publishRigPttController(tmp);
     }
@@ -781,12 +791,20 @@ void MainFrame::OpenTciRig()
         freqModeChanges && rigConfig.hamlibSaveRestoreFrequency,
         rigConfig.hamlibEnableFreqChangesOnly);
 
+    // For error messages. (As UTF-8: the handler runs on the controller's
+    // thread.)
+    std::string tciHost = (const char*)rigConfig.tciHost.get().ToUTF8();
+    int tciPort = (int)rigConfig.tciPort.get();
+
     // As for OmniRig: handlers first, then published under the handle lock.
-    tmp->onRigError += [this](IRigController*, std::string const& err)
+    tmp->onRigError += [this, tciHost, tciPort](IRigController*, std::string const& err)
     {
-        CallAfter([&, err]() {
-            // TRANSLATORS: %s is the error message from TCI rig control.
-            wxString fullErr = wxString::Format(_("Radio control via TCI: %s"), wxString::FromUTF8(err.c_str()));
+        CallAfter([&, tciHost, tciPort, err]() {
+            // TRANSLATORS: the first %s is the TCI server's host name, %d its
+            // port and the last %s the error message from TCI rig control.
+            wxString fullErr = wxString::Format(_("Radio control via TCI (%s port %d): %s"),
+                wxString::FromUTF8(tciHost.c_str()), tciPort,
+                wxGetTranslation(wxString::FromUTF8(err.c_str())));
             wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
         });
     };

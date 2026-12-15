@@ -75,6 +75,10 @@ public:
 
     ConfigurationDataElement<bool> useUTCForReporting;
     
+    // Older versions kept this as /Reporting/FrequencyList, whose frequencies
+    // below 10 MHz (other than 60 m) were LSB dial readings and are now 3 kHz
+    // lower; load() copies one of those over, moved, when nothing is saved
+    // here yet.
     ConfigurationDataElement<std::vector<wxString> > reportingFrequencyList;
 
     ConfigurationDataElement<wxString> freedvReporterTxRowBackgroundColor;
@@ -106,6 +110,16 @@ public:
     // user, or read back from a list of them, goes through this before it
     // becomes a frequency, rather than having a made-up one cast out of it.
     static uint64_t DisplayedFrequencyToHz(wxString const& text, bool asKhz);
+
+    // The frequency, in Hz, that a frequency list entry gives as stored in
+    // the configuration -- always MHz in US format ("7.177000"), whatever the
+    // user's locale -- or false if it isn't one.
+    static bool StoredFrequencyToHz(wxString const& text, uint64_t& hz);
+
+    // Where an older version's frequency now is: below 10 MHz, other than
+    // 60 m, it was read off an LSB dial and the same passband is 3 kHz lower
+    // on USB. hz itself where it doesn't move.
+    static uint64_t ShiftedFrequency(uint64_t hz);
 
     // Text typed as a frequency (as for DisplayedFrequencyToHz), written as
     // the predefined frequency list holds it: to the nearest 100 Hz, which is
