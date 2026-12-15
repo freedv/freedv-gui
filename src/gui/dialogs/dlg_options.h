@@ -100,6 +100,7 @@ class OptionsDlg : public wxDialog
         wxComboBox *m_cbSerialPort;
         wxComboBox *m_cbPttSerialPort;
         wxComboBox *m_cbSerialRate;
+        wxComboBox *m_cbSerialHandshake;
         wxStaticText *m_stIcomCIVHex;
         wxTextCtrl *m_tcIcomCIVHex;
         wxComboBox *m_cbPttMethod;

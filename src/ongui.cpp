@@ -664,6 +664,7 @@ bool MainFrame::OpenHamlibRig() {
     
     wxString port = wxGetApp().appConfiguration.rigControlConfiguration.hamlibSerialPort;
     wxString pttPort = wxGetApp().appConfiguration.rigControlConfiguration.hamlibPttSerialPort;
+    wxString handshake = wxGetApp().appConfiguration.rigControlConfiguration.hamlibSerialHandshake;
     auto pttType = (HamlibRigController::PttType)wxGetApp().appConfiguration.rigControlConfiguration.hamlibPTTType.get();
     
     int serial_rate = wxGetApp().appConfiguration.rigControlConfiguration.hamlibSerialRate;
@@ -677,7 +678,8 @@ bool MainFrame::OpenHamlibRig() {
                 wxGetApp().appConfiguration.rigControlConfiguration.hamlibSaveRestoreFrequency,
             wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly,
             wxGetApp().appConfiguration.rigControlConfiguration.hamlibForceRTSOn,
-            wxGetApp().appConfiguration.rigControlConfiguration.hamlibForceDTROn);
+            wxGetApp().appConfiguration.rigControlConfiguration.hamlibForceDTROn,
+            std::string((const char*)handshake.mb_str(wxConvUTF8)));
 
         // Hamlib also controls PTT.
         firstFreqUpdateOnConnect_ = false;
