@@ -2061,6 +2061,7 @@ void TestAgent::commandGetState_(yyjson_val* id)
     yyjson_mut_obj_add_uint(doc, rigControl, "hamlibSerialRate", rigConfig.hamlibSerialRate.get());
     yyjson_mut_obj_add_uint(doc, rigControl, "hamlibPTTType", rigConfig.hamlibPTTType.get());
     AddString_(doc, rigControl, "hamlibPttSerialPort", rigConfig.hamlibPttSerialPort.get());
+    AddString_(doc, rigControl, "hamlibSerialHandshake", rigConfig.hamlibSerialHandshake.get());
     yyjson_mut_obj_add_bool(doc, rigControl, "hamlibUseAnalogModes", rigConfig.hamlibUseAnalogModes.get());
     yyjson_mut_obj_add_bool(doc, rigControl, "useSerialPTT", rigConfig.useSerialPTT.get());
     AddString_(doc, rigControl, "serialPTTPort", rigConfig.serialPTTPort.get());

@@ -49,13 +49,25 @@ public:
         PTT_VIA_CAT_DATA,
     };
     
-    HamlibRigController(std::string rigName, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn);
-    HamlibRigController(int rigIndex, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn);
+    // Hamlib's "serial_handshake" values, plus this one meaning "leave the
+    // radio's own choice alone".
+    static constexpr const char* SERIAL_HANDSHAKE_DEFAULT = "Default";
+    // What's saved for each drop down position (in SERIAL_HANDSHAKE_VALUES's
+    // order: Default, None, Hardware, XONXOFF; Default for one out of range,
+    // such as -1 with nothing selected), and the position of a value
+    // (Default's for one that isn't offered). The labels shown are
+    // translated, so it's these values that go in the config.
+    static std::string SerialHandshakeValue(int index);
+    static int SerialHandshakeIndex(std::string const& value);
+
+    HamlibRigController(std::string rigName, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn, std::string serialHandshake = SERIAL_HANDSHAKE_DEFAULT);
+    HamlibRigController(int rigIndex, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn, std::string serialHandshake = SERIAL_HANDSHAKE_DEFAULT);
     virtual ~HamlibRigController();
     
     virtual void connect() override;
     virtual void disconnect() override;
     virtual bool isConnected() override;
+    void stopReporting();
     virtual void ptt(bool state) override;
     virtual void setFrequency(uint64_t frequency) override;
     virtual void setMode(IRigFrequencyController::Mode mode) override;
@@ -75,6 +87,10 @@ public:
     virtual int getRigResponseTimeMicroseconds() override;
 
 private:
+    // The values, in the order the drop downs offer them. (Use the functions
+    // above rather than indexing this.)
+    static constexpr const char* SERIAL_HANDSHAKE_VALUES[] = { SERIAL_HANDSHAKE_DEFAULT, "None", "Hardware", "XONXOFF" };
+
     // Lets unit tests reach the (simulated) radio behind the controller.
     friend struct HamlibRigControllerTestAccess;
 
@@ -89,6 +105,7 @@ private:
     std::string pttSerialPort_;
     const bool forceRtsOn_;
     const bool forceDtrOn_;
+    const std::string serialHandshake_;
 
     std::atomic<RIG*> rig_;
     bool multipleVfos_;

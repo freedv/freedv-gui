@@ -209,7 +209,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     // Hamlib settings
     wxStaticBox* hamlibBox = new wxStaticBox(m_radioTab, wxID_ANY, _("Hamlib Settings"));
     wxStaticBoxSizer* sizerHamlib = new wxStaticBoxSizer(hamlibBox, wxHORIZONTAL);
-    wxGridSizer* gridSizerhl = new wxGridSizer(8, 2, 0, 0);
+    wxGridSizer* gridSizerhl = new wxGridSizer(9, 2, 0, 0);
     sizerHamlib->Add(gridSizerhl, 1, static_cast<int>(wxEXPAND)|wxALIGN_LEFT, 5);
 
     m_ckUseHamlibPTT = new wxCheckBox(hamlibBox, wxID_ANY, _("Enable CAT control via Hamlib"), wxDefaultPosition, wxSize(-1, -1), 0);
@@ -246,6 +246,17 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
                       0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
     m_cbSerialRate = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(140, -1), 0, NULL, wxCB_DROPDOWN);
     gridSizerhl->Add(m_cbSerialRate, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
+
+    gridSizerhl->Add(new wxStaticText(hamlibBox, wxID_ANY, _("Serial Handshake:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
+    m_cbSerialHandshake = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(140, -1), 0, NULL, wxCB_DROPDOWN | wxCB_READONLY);
+    m_cbSerialHandshake->SetToolTip(_("Flow control on the Hamlib serial port; choose None for radios whose USB interface has no RTS/CTS lines"));
+    // In the order of HamlibRigController::SERIAL_HANDSHAKE_VALUES.
+    m_cbSerialHandshake->Append(_("Default"));
+    m_cbSerialHandshake->Append(_("None"));
+    m_cbSerialHandshake->Append(_("Hardware"));
+    m_cbSerialHandshake->Append(wxT("XONXOFF"));
+    gridSizerhl->Add(m_cbSerialHandshake, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
 
     gridSizerhl->Add(new wxStaticText(hamlibBox, wxID_ANY, _("PTT uses:"), wxDefaultPosition, wxDefaultSize, 0),
                       0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
@@ -1232,6 +1243,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_cbSerialPort->SetName("settings.cbSerialPort");
     m_cbPttSerialPort->SetName("settings.cbPttSerialPort");
     m_cbSerialRate->SetName("settings.cbSerialRate");
+    m_cbSerialHandshake->SetName("settings.cbSerialHandshake");
     m_tcIcomCIVHex->SetName("settings.tcIcomCIVHex");
     m_cbPttMethod->SetName("settings.cbPttMethod");
     m_ckForceRTSOn->SetName("settings.ckForceRTSOn");
@@ -1583,6 +1595,10 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         }
 
         m_tcIcomCIVHex->SetValue(wxString::Format(wxT("%02X"), editedConfig_.rigControlConfiguration.hamlibIcomCIVAddress.get()));
+        // Anything the list doesn't offer (a hand-edited config, say) falls
+        // back to "Default".
+        m_cbSerialHandshake->SetSelection(HamlibRigController::SerialHandshakeIndex(
+            std::string(editedConfig_.rigControlConfiguration.hamlibSerialHandshake.get().ToUTF8())));
         m_cbPttMethod->SetSelection((int)editedConfig_.rigControlConfiguration.hamlibPTTType);
         m_ckForceRTSOn->SetValue(editedConfig_.rigControlConfiguration.hamlibForceRTSOn);
         m_ckForceDTROn->SetValue(editedConfig_.rigControlConfiguration.hamlibForceDTROn);
@@ -2069,6 +2085,8 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
             }
         }
 
+        editedConfig_.rigControlConfiguration.hamlibSerialHandshake = wxString::FromUTF8(
+            HamlibRigController::SerialHandshakeValue(m_cbSerialHandshake->GetSelection()).c_str());
         editedConfig_.rigControlConfiguration.hamlibPTTType = m_cbPttMethod->GetSelection();
         editedConfig_.rigControlConfiguration.hamlibForceRTSOn = m_ckForceRTSOn->GetValue();
         editedConfig_.rigControlConfiguration.hamlibForceDTROn = m_ckForceDTROn->GetValue();
@@ -2847,6 +2865,7 @@ void OptionsDlg::updateRadioControlState()
     m_cbRigName->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
     m_cbSerialPort->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
     m_cbSerialRate->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+    m_cbSerialHandshake->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
     m_tcIcomCIVHex->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
     m_cbPttMethod->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
     m_cbPttSerialPort->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
@@ -3033,7 +3052,8 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
                     (pttType == HamlibRigController::PTT_VIA_CAT) ? (const char*)port.mb_str(wxConvUTF8) : (const char*)pttPort.mb_str(wxConvUTF8),
                     false, false,
                     m_ckForceRTSOn->GetValue(),
-                    m_ckForceDTROn->GetValue());
+                    m_ckForceDTROn->GetValue(),
+                    HamlibRigController::SerialHandshakeValue(m_cbSerialHandshake->GetSelection()));
 
             hamlib->onRigError += [=, this](IRigController*, std::string const& error) {
                 gate->run([&]() {

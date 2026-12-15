@@ -21,6 +21,9 @@
 //=========================================================================
 
 #include <sstream>
+#include <algorithm>
+#include <cstddef>
+#include <vector>
 
 #include "MacAudioEngine.h"
 #include "MacAudioDevice.h"
@@ -425,14 +428,20 @@ int MacAudioEngine::getNumChannels_(int coreAudioId, AudioDirection direction)
         return 0;
     }
     
-    AudioBufferList bufferListPointer;
+    // An AudioBufferList ends in a variable-length array: the size the property
+    // reports covers as many buffers as it's handing back, so it has to be
+    // allocated to that size rather than left on the stack as a single one.
+    size_t storageSize = std::max<size_t>(propertySize, sizeof(AudioBufferList));
+    std::vector<char> bufferListStorage(storageSize);
+    AudioBufferList* bufferList = reinterpret_cast<AudioBufferList*>(bufferListStorage.data());
+
     status = AudioObjectGetPropertyData(
         coreAudioId, 
         &propertyAddress, 
         0,
         nullptr, 
         &propertySize, 
-        &bufferListPointer);
+        bufferList);
     if (status != noErr)
     {
         reportEngineError("Could not get audio stream configuration");
@@ -440,9 +449,10 @@ int MacAudioEngine::getNumChannels_(int coreAudioId, AudioDirection direction)
     }
     
     int numChannels = 0;
-    for (uint32_t index = 0; index < bufferListPointer.mNumberBuffers; index++)
+    size_t maxBuffers = (storageSize - offsetof(AudioBufferList, mBuffers)) / sizeof(AudioBuffer);
+    for (size_t index = 0; index < bufferList->mNumberBuffers && index < maxBuffers; index++)
     {
-        numChannels += bufferListPointer.mBuffers[index].mNumberChannels;
+        numChannels += bufferList->mBuffers[index].mNumberChannels;
     }
     
     return numChannels;

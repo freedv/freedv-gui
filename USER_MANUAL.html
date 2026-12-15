@@ -239,6 +239,14 @@ class="header-section-number">2.3.2.1</span> Hamlib</h4>
 <p>Hamlib comes with a default serial rate for each radio. If your radio
 has a different serial rate change the Serial Rate drop down box to
 match your radio.</p>
+<p>Hamlib also chooses how the serial port’s flow control is handled,
+which for some radios means waiting for a CTS line that never comes: USB
+to serial interfaces often carry only the TX, RX and ground wires. If
+FreeDV times out while connecting to a radio that works with other
+programs, change the Serial Handshake drop down box to “None”. “Default”
+leaves whatever Hamlib has for the radio in place. Importing settings
+from WSJT-X (or WS, JTDX or JS8Call) in the Setup Wizard brings its
+handshake setting across too.</p>
 <p>When <strong>Test</strong> is pressed, the “Serial Params” field is
 populated and displayed. This will help track down any mismatches
 between Hamlib and your radio.</p>
@@ -1251,6 +1259,9 @@ receive. (PR #1632, #1649, #1690) - thanks <span class="citation"
 data-cites="barjac">@barjac</span>!</li>
 <li>FreeDV Reporter: report which sideband (USB or LSB) the radio is on,
 and show other stations’ after their frequencies. (PR #1644)</li>
+<li>Move every Predefined Frequency below 10 MHz down by 3 kHz, except
+for 60 meters (one time only). (PR #1663)</li>
+<li>Hamlib: Add serial flow control option. (PR #1699)</li>
 </ul></li>
 <li>Bugfixes:
 <ul>
@@ -1272,6 +1283,7 @@ version, be removed from the list. (PR #1660)</li>
 FreeDV Reporter accepts, and show one it won’t in red. The Setup Wizard
 says when a callsign imported from another program isn’t one, instead of
 importing it. (PR #1670, #1672)</li>
+<li>Various memory safety improvements. (PR #1687)</li>
 </ul></li>
 <li>Build system:
 <ul>
