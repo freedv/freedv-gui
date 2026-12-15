@@ -15,7 +15,7 @@ add_library(fdv_audio_pipeline_extra STATIC
 )
 
 target_compile_options(fdv_audio_pipeline_extra PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
-target_link_libraries(fdv_audio_pipeline_extra PUBLIC fdv_audio_pipeline fdv_util samplerate rnnoise_inc)
+target_link_libraries(fdv_audio_pipeline_extra PUBLIC FreeDVBackend::fdv_audio_pipeline FreeDVBackend::fdv_util FreeDVBackend::samplerate FreeDVBackend::rnnoise)
 target_include_directories(fdv_audio_pipeline_extra PRIVATE ${CODEC2_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
 
 if(BOOTSTRAP_WXWIDGETS)
@@ -26,7 +26,7 @@ endif(BOOTSTRAP_WXWIDGETS)
 
 if(UNITTEST)
 macro(DefinePipelineUnitTest utName)
-    DefineFreeDVUnitTest(pipeline ${utName} fdv_audio_pipeline_extra fdv_audio_pipeline fdv_util ${FREEDV_LINK_LIBS})
+    DefineFreeDVUnitTest(pipeline ${utName} fdv_audio_pipeline_extra FreeDVBackend::fdv_audio_pipeline FreeDVBackend::fdv_util ${FREEDV_LINK_LIBS})
     target_include_directories(${utName} PRIVATE ${CODEC2_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
 
     # Some of the steps in fdv_audio_pipeline_extra use wxWidgets.

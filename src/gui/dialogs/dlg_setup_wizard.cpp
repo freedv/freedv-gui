@@ -6,7 +6,7 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.
 //
 //==========================================================================
@@ -112,6 +112,7 @@ SetupWizard::SetupWizard(wxWindow* parent)
     m_cbRigName->SetName("wizard.cbRigName");
     m_cbSerialPort->SetName("wizard.cbSerialPort");
     m_cbSerialRate->SetName("wizard.cbSerialRate");
+    m_cbSerialHandshake->SetName("wizard.cbSerialHandshake");
     m_cbPttMethod->SetName("wizard.cbPttMethod");
     m_cbPttSerialPort->SetName("wizard.cbPttSerialPort");
     m_ckSerialPTT->SetName("wizard.ckSerialPTT");
@@ -293,7 +294,7 @@ wxPanel* SetupWizard::makeRadioPage()
     m_ckHamlib = new wxCheckBox(hamlibSB, wxID_ANY, _("Enable CAT control via Hamlib"));
     hamlibBox->Add(m_ckHamlib, 0, static_cast<int>(wxALL), 4);
 
-    wxFlexGridSizer* hGrid = new wxFlexGridSizer(5, 2, 6, 8);
+    wxFlexGridSizer* hGrid = new wxFlexGridSizer(6, 2, 6, 8);
     hGrid->AddGrowableCol(1, 1);
 
     m_stRigName = new wxStaticText(hamlibSB, wxID_ANY, _("Rig Model:"));
@@ -322,6 +323,19 @@ wxPanel* SetupWizard::makeRadioPage()
                                      wxDefaultPosition, wxSize(110, -1), 0, nullptr,
                                      wxCB_DROPDOWN);
     hGrid->Add(m_cbSerialRate, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
+
+    m_stSerialHandshake = new wxStaticText(hamlibSB, wxID_ANY, _("Serial Handshake:"));
+    hGrid->Add(m_stSerialHandshake, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
+    m_cbSerialHandshake = new wxComboBox(hamlibSB, wxID_ANY, wxEmptyString,
+                                          wxDefaultPosition, wxSize(110, -1), 0, nullptr,
+                                          wxCB_DROPDOWN | wxCB_READONLY);
+    m_cbSerialHandshake->SetToolTip(_("Flow control on the Hamlib serial port; choose None for radios whose USB interface has no RTS/CTS lines"));
+    // In the order of HamlibRigController::SERIAL_HANDSHAKE_VALUES.
+    m_cbSerialHandshake->Append(_("Default"));
+    m_cbSerialHandshake->Append(_("None"));
+    m_cbSerialHandshake->Append(_("Hardware"));
+    m_cbSerialHandshake->Append(wxT("XONXOFF"));
+    hGrid->Add(m_cbSerialHandshake, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
 
     m_stPttMethod = new wxStaticText(hamlibSB, wxID_ANY, _("PTT uses:"));
     hGrid->Add(m_stPttMethod, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
@@ -728,6 +742,9 @@ void SetupWizard::importSettings(const ImportSource& source)
         : HamlibRigController::PORT_SERIAL;
     wxString catPort;
     long catRate = 0;
+    // WSJT-X's handshake_default, like FreeDV's Default, leaves Hamlib's
+    // own choice for the radio alone; it only uses the others on serial ports.
+    std::string handshake = HamlibRigController::SERIAL_HANDSHAKE_DEFAULT;
     if (portType == HamlibRigController::PORT_NETWORK)
     {
         catPort = readQtIniString(ini, "CATNetworkPort");
@@ -745,6 +762,12 @@ void SetupWizard::importSettings(const ImportSource& source)
     {
         catPort = readQtIniString(ini, "CATSerialPort");
         catRate = ini.ReadLong("CATSerialRate", 0);
+
+        // An enum like PTTMethod, so it may be wrapped in @Variant() too.
+        wxString catHandshake = readQtIniString(ini, "CATHandshake");
+        if (catHandshake.Contains("handshake_none")) handshake = "None";
+        else if (catHandshake.Contains("handshake_hardware")) handshake = "Hardware";
+        else if (catHandshake.Contains("handshake_XonXoff")) handshake = "XONXOFF";
     }
 
     bool pttCat = pttMethod.Contains("PTT_method_CAT");
@@ -773,6 +796,7 @@ void SetupWizard::importSettings(const ImportSource& source)
             rate = wxString::Format("%ld", catRate);
         }
         m_cbSerialRate->SetValue(rate);
+        m_cbSerialHandshake->SetSelection(HamlibRigController::SerialHandshakeIndex(handshake));
 
         HamlibRigController::PttType pttType = HamlibRigController::PTT_VIA_NONE;
         // Rear/Data TX audio source means PTT has to key the data port so
@@ -1078,6 +1102,9 @@ void SetupWizard::loadConfig()
             m_cbSerialRate->SetValue(
                 wxString::Format("%i", cfg.rigControlConfiguration.hamlibSerialRate.get()));
     }
+    // Anything the list doesn't offer falls back to "Default".
+    m_cbSerialHandshake->SetSelection(HamlibRigController::SerialHandshakeIndex(
+        std::string(cfg.rigControlConfiguration.hamlibSerialHandshake.get().ToUTF8())));
     m_cbPttMethod->SetSelection((int)cfg.rigControlConfiguration.hamlibPTTType);
 
     // Serial PTT
@@ -1173,6 +1200,8 @@ void SetupWizard::saveConfig()
                 (rateStr.Strip(wxString::both).ToLong(&r) && r > 0) ? (unsigned int)r : 0;
         }
     }
+    cfg.rigControlConfiguration.hamlibSerialHandshake = wxString::FromUTF8(
+        HamlibRigController::SerialHandshakeValue(m_cbSerialHandshake->GetSelection()).c_str());
     cfg.rigControlConfiguration.hamlibPTTType = m_cbPttMethod->GetCurrentSelection();
 
     // Serial PTT
@@ -1256,6 +1285,8 @@ void SetupWizard::updateRadioState()
     m_cbSerialPort->Enable(hl);
     m_stSerialRate->Enable(hl);
     m_cbSerialRate->Enable(hl);
+    m_stSerialHandshake->Enable(hl);
+    m_cbSerialHandshake->Enable(hl);
     m_stPttMethod->Enable(hl);
     m_cbPttMethod->Enable(hl);
     bool pttNeedsSep = hl &&

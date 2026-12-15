@@ -172,6 +172,8 @@ struct SettingsProbe
 {
     static inline const std::string SERIAL_RIG_NAME = "Yaesu FreeDV Test Radio";
     static inline const std::string ICOM_RIG_NAME = "Icom FreeDV Test Radio";
+    // A Kenwood radio, whose Hamlib backend asks for hardware flow control.
+    static inline const std::string HANDSHAKE_RIG_NAME = "Kenwood FreeDV Test Radio";
     static inline const std::string SERIAL_PORT = "/nonexistent/serial/port";
 
     // A simulated radio that, left alone, is given a long time to answer.
@@ -184,8 +186,10 @@ struct SettingsProbe
     static inline struct rig_caps serialCaps;
     static inline struct rig_caps icomCaps;
     static inline struct rig_caps slowCaps;
+    static inline struct rig_caps handshakeCaps;
     static inline int (*realSerialCleanup)(RIG*) = nullptr;
     static inline int (*realIcomCleanup)(RIG*) = nullptr;
+    static inline int (*realHandshakeCleanup)(RIG*) = nullptr;
 
     // Note: Hamlib forgets about these if its list of radios is loaded again, 
     // so this has to follow the controller doing so.
@@ -196,7 +200,9 @@ struct SettingsProbe
         auto serialSource = rig_get_caps(RIG_MODEL_FT817);
         auto icomSource = rig_get_caps(RIG_MODEL_IC7300);
         auto slowSource = rig_get_caps(RIG_MODEL_DUMMY);
-        if (serialSource == nullptr || icomSource == nullptr || slowSource == nullptr) return false;
+        auto handshakeSource = rig_get_caps(RIG_MODEL_TS590S);
+        if (serialSource == nullptr || icomSource == nullptr || slowSource == nullptr ||
+            handshakeSource == nullptr) return false;
 
         slowCaps = *slowSource;
         slowCaps.rig_model = RIG_MAKE_MODEL(RIG_DUMMY, 97);
@@ -221,8 +227,17 @@ struct SettingsProbe
             return realIcomCleanup != nullptr ? realIcomCleanup(rig) : RIG_OK;
         };
 
+        handshakeCaps = *handshakeSource;
+        handshakeCaps.rig_model = RIG_MAKE_MODEL(RIG_KENWOOD, 97);
+        handshakeCaps.model_name = "FreeDV Test Radio";
+        realHandshakeCleanup = handshakeCaps.rig_cleanup;
+        handshakeCaps.rig_cleanup = [](RIG* rig) -> int {
+            capture(rig);
+            return realHandshakeCleanup != nullptr ? realHandshakeCleanup(rig) : RIG_OK;
+        };
+
         if (rig_register(&serialCaps) != RIG_OK || rig_register(&icomCaps) != RIG_OK ||
-            rig_register(&slowCaps) != RIG_OK) 
+            rig_register(&slowCaps) != RIG_OK || rig_register(&handshakeCaps) != RIG_OK) 
         {
             return false;
         }
@@ -230,6 +245,7 @@ struct SettingsProbe
 
         HamlibRigControllerTestAccess::addRadio(&serialCaps);
         HamlibRigControllerTestAccess::addRadio(&icomCaps);
+        HamlibRigControllerTestAccess::addRadio(&handshakeCaps);
         return true;
     }
 
@@ -238,7 +254,7 @@ struct SettingsProbe
         captured.clear();
         for (auto name : { 
             "rig_pathname", "serial_speed", "ptt_type", "ptt_pathname", "ptt_share", 
-            "rts_state", "dtr_state", "civaddr" })
+            "rts_state", "dtr_state", "civaddr", "serial_handshake" })
         {
             std::string value;
             if (read(rig, name, value)) captured[name] = value;
@@ -386,8 +402,8 @@ struct Fixture
         HamlibRigController::PttType pttType = HamlibRigController::PTT_VIA_CAT,
         bool restoreOnDisconnect = false, bool freqOnly = false, std::string const& serialPort = "",
         int serialRate = 0, int civHex = 0, std::string const& pttSerialPort = "",
-        bool forceRtsOn = false, bool forceDtrOn = false)
-        : controllerStorage(rigName, serialPort, serialRate, civHex, pttType, pttSerialPort, restoreOnDisconnect, freqOnly, forceRtsOn, forceDtrOn)
+        bool forceRtsOn = false, bool forceDtrOn = false, std::string const& serialHandshake = HamlibRigController::SERIAL_HANDSHAKE_DEFAULT)
+        : controllerStorage(rigName, serialPort, serialRate, civHex, pttType, pttSerialPort, restoreOnDisconnect, freqOnly, forceRtsOn, forceDtrOn, serialHandshake)
         , controller(*controllerStorage)
     {
         RadioFaults::clearAll();
@@ -1562,11 +1578,12 @@ bool modeChangeSurvivesFailedFrequencyResend()
 SettingsProbe::Settings settingsGivenToHamlib(
     HamlibRigController::PttType pttType = HamlibRigController::PTT_VIA_CAT, int serialRate = 0, 
     std::string const& pttSerialPort = "", bool forceRtsOn = false, bool forceDtrOn = false, 
-    std::string const& rigName = SettingsProbe::SERIAL_RIG_NAME, int civHex = 0)
+    std::string const& rigName = SettingsProbe::SERIAL_RIG_NAME, int civHex = 0,
+    std::string const& serialHandshake = HamlibRigController::SERIAL_HANDSHAKE_DEFAULT)
 {
     SettingsProbe::captured.clear();
 
-    Fixture f(rigName, pttType, false, false, SettingsProbe::SERIAL_PORT, serialRate, civHex, pttSerialPort, forceRtsOn, forceDtrOn);
+    Fixture f(rigName, pttType, false, false, SettingsProbe::SERIAL_PORT, serialRate, civHex, pttSerialPort, forceRtsOn, forceDtrOn, serialHandshake);
     f.controller.connect();
     f.waitFor([&]() { return !f.errors.empty(); });
     f.waitUntilIdle();
@@ -1656,6 +1673,46 @@ bool forcesControlLinesOnWhenAsked()
         hasSetting(rts, "rts_state", "ON") && hasSetting(rts, "dtr_state", neither["dtr_state"]) &&
         hasSetting(dtr, "dtr_state", "ON") && hasSetting(dtr, "rts_state", neither["rts_state"]) &&
         hasSetting(both, "rts_state", "ON") && hasSetting(both, "dtr_state", "ON");
+}
+
+// Radios whose USB-to-serial interface has no RTS/CTS lines hang waiting for
+// CTS when Hamlib's own choice for the model is hardware flow control, so
+// there has to be a way of asking for another (issue #1692).
+bool passesSerialHandshakeToHamlib()
+{
+    // Hamlib gives this Kenwood model hardware flow control of its own accord.
+    auto kenwoodDefaults = settingsGivenToHamlib(
+        HamlibRigController::PTT_VIA_CAT, 0, "", false, false, SettingsProbe::HANDSHAKE_RIG_NAME);
+    auto withoutHandshake = settingsGivenToHamlib(
+        HamlibRigController::PTT_VIA_CAT, 0, "", false, false, SettingsProbe::HANDSHAKE_RIG_NAME, 0, "None");
+    auto withSoftwareHandshake = settingsGivenToHamlib(
+        HamlibRigController::PTT_VIA_CAT, 0, "", false, false, SettingsProbe::HANDSHAKE_RIG_NAME, 0, "XONXOFF");
+    // A radio Hamlib gives no flow control to, asked for nothing in particular.
+    auto yaesuDefaults = settingsGivenToHamlib();
+
+    return
+        hasSetting(kenwoodDefaults, "serial_handshake", "Hardware") &&
+        hasSetting(withoutHandshake, "serial_handshake", "None") &&
+        hasSetting(withSoftwareHandshake, "serial_handshake", "XONXOFF") &&
+        hasSetting(yaesuDefaults, "serial_handshake", "None");
+}
+
+// The drop downs save what Hamlib is given, not their (translated) labels.
+bool mapsSerialHandshakeChoicesToValues()
+{
+    bool result = true;
+    const char* expected[] = { "Default", "None", "Hardware", "XONXOFF" };
+    for (int index = 0; index < 4; index++)
+    {
+        result &= HamlibRigController::SerialHandshakeValue(index) == expected[index];
+        result &= HamlibRigController::SerialHandshakeIndex(expected[index]) == index;
+    }
+    // Anything else is Default.
+    result &= HamlibRigController::SerialHandshakeValue(-1) == "Default";
+    result &= HamlibRigController::SerialHandshakeValue(4) == "Default";
+    result &= HamlibRigController::SerialHandshakeIndex("Ingen") == 0;
+    result &= HamlibRigController::SerialHandshakeIndex("") == 0;
+    return result;
 }
 
 bool passesCivAddressToIcomRadios()
@@ -2117,6 +2174,8 @@ int main()
     executeTestCase("sharesSerialPortWhenKeyingWithControlLines", sharesSerialPortWhenKeyingWithControlLines);
     executeTestCase("usesSeparatePttPortOnlyForControlLines", usesSeparatePttPortOnlyForControlLines);
     executeTestCase("forcesControlLinesOnWhenAsked", forcesControlLinesOnWhenAsked);
+    executeTestCase("passesSerialHandshakeToHamlib", passesSerialHandshakeToHamlib);
+    executeTestCase("mapsSerialHandshakeChoicesToValues", mapsSerialHandshakeChoicesToValues);
     executeTestCase("passesCivAddressToIcomRadios", passesCivAddressToIcomRadios);
     executeTestCase("limitsTimeToWaitForRadio", limitsTimeToWaitForRadio);
     executeTestCase("destroysCleanlyWhileConnected", destroysCleanlyWhileConnected);

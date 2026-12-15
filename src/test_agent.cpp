@@ -10,7 +10,7 @@
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
 //  You should have received a copy of the GNU Lesser General Public License
@@ -2061,6 +2061,7 @@ void TestAgent::commandGetState_(yyjson_val* id)
     yyjson_mut_obj_add_uint(doc, rigControl, "hamlibSerialRate", rigConfig.hamlibSerialRate.get());
     yyjson_mut_obj_add_uint(doc, rigControl, "hamlibPTTType", rigConfig.hamlibPTTType.get());
     AddString_(doc, rigControl, "hamlibPttSerialPort", rigConfig.hamlibPttSerialPort.get());
+    AddString_(doc, rigControl, "hamlibSerialHandshake", rigConfig.hamlibSerialHandshake.get());
     yyjson_mut_obj_add_bool(doc, rigControl, "hamlibUseAnalogModes", rigConfig.hamlibUseAnalogModes.get());
     yyjson_mut_obj_add_bool(doc, rigControl, "useSerialPTT", rigConfig.useSerialPTT.get());
     AddString_(doc, rigControl, "serialPTTPort", rigConfig.serialPTTPort.get());
