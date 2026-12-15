@@ -19,4 +19,9 @@ if(UNIX AND NOT APPLE)
         CACHE PATH "Location to install desktop files.")
     install(FILES freedv.desktop
         DESTINATION ${DESKTOP_INSTALL_DIR})
+
+    # AppStream metadata, for software centres.
+    include(GNUInstallDirs)
+    install(FILES org.freedv.FreeDV.metainfo.xml
+        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/metainfo)
 endif(UNIX AND NOT APPLE)

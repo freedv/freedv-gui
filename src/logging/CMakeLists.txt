@@ -4,7 +4,7 @@ add_library(fdv_logging STATIC
 )
 
 target_compile_options(fdv_logging PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
-target_link_libraries(fdv_logging PUBLIC git_version fdv_util)
+target_link_libraries(fdv_logging PUBLIC git_version FreeDVBackend::fdv_util)
 
 if(UNITTEST)
 DefineFreeDVUnitTest(logging WSJTXPacketBuilderTest fdv_logging)
