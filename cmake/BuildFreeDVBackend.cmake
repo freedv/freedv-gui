@@ -30,6 +30,16 @@ else()
         set(FREEDV_BACKEND_SYSTEM_DEPS ON)
     endif()
 
+    # Built here, the backend's libraries are static and end up inside FreeDV.
+    # Shared ones would only exist in the build tree (they're never installed
+    # from here), so an installed FreeDV couldn't start: a shared backend
+    # belongs in its own package, used with FREEDV_USE_SYSTEM_BACKEND.
+    if(FREEDV_BACKEND_SHARED)
+        message(FATAL_ERROR
+            "FREEDV_BACKEND_SHARED is only supported for a separately installed freedv-backend: "
+            "build and install it on its own, then use -DFREEDV_USE_SYSTEM_BACKEND=ON.")
+    endif()
+
     include(FetchContent)
     FetchContent_Declare(
         freedv_backend
