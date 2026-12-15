@@ -6,7 +6,7 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.
 //
 //==========================================================================
@@ -67,6 +67,8 @@ private:
     wxComboBox*    m_cbSerialPort;
     wxStaticText*  m_stSerialRate;
     wxComboBox*    m_cbSerialRate;
+    wxStaticText*  m_stSerialHandshake;
+    wxComboBox*    m_cbSerialHandshake;
     wxStaticText*  m_stPttMethod;
     wxComboBox*    m_cbPttMethod;
     wxStaticText*  m_stPttSerialPort;

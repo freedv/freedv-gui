@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -94,29 +94,6 @@ void WxWidgetsConfigStore::copyFrom(WxWidgetsConfigStore& other)
         mine[index]->copyValueFrom(*theirs[index]);
     }
 }
-
-// wxWidgets by default expands anything that looks like an environment variable
-// (e.g. $HOME) when reading strings. Settings should instead come back exactly as 
-// they were saved, so this turns that off while a string is being read.
-class DisableEnvVarExpansion
-{
-public:
-    explicit DisableEnvVarExpansion(wxConfigBase* config)
-        : config_(config)
-        , wasExpanding_(config->IsExpandingEnvVars())
-    {
-        config_->SetExpandEnvVars(false);
-    }
-
-    ~DisableEnvVarExpansion()
-    {
-        config_->SetExpandEnvVars(wasExpanding_);
-    }
-
-private:
-    wxConfigBase* config_;
-    bool wasExpanding_;
-};
 
 template<>
 void WxWidgetsConfigStore::load_<wxString>(wxConfigBase* config, ConfigurationDataElement<wxString>& configElement)

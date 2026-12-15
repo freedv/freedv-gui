@@ -8,14 +8,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -83,6 +83,7 @@
 #include "rig_control/HamlibRigController.h"
 #include "rig_control/SerialPortOutRigController.h"
 #include "rig_control/SerialPortInRigController.h"
+#include "rig_control/CallbackGate.h"
 #include "reporting/IReporter.h"
 #include "reporting/FreeDVReporter.h"
 #include "freedv_interface.h"
@@ -453,7 +454,7 @@ class MainFrame : public TopFrame
 
     // Voice Keyer state machine
 
-    int                     vk_state;
+    std::atomic<int>        vk_state;
     void VoiceKeyerProcessEvent(int vk_event);
 
         void StopPlayFileToMicIn(void);
@@ -724,6 +725,11 @@ class MainFrame : public TopFrame
         // unresponsive one.
         std::future<void> rigPttDisconnectFuture_;
         std::future<void> rigFreqDisconnectFuture_;
+
+        // Every handler this window gives a rig controller runs through this,
+        // and it's closed before the window goes away: a controller can still
+        // be disconnecting then, and its teardown runs those handlers.
+        std::shared_ptr<CallbackGate> rigCallbackGate_ = std::make_shared<CallbackGate>();
 
         // Waits up to 3 seconds for both of the above.
         void waitForRigDisconnect_();

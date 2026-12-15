@@ -136,7 +136,8 @@ jobs:
         cd build_linux
         # PCH is disabled because clang-tidy can't read the GCC-built .gch
         # files that compile_commands.json would otherwise reference.
-        cmake -DCMAKE_EXPORT_COMPILE_COMMANDS=1 -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON ..
+        # Debug, so clang-tidy sees the asserts (as it did before RelWithDebInfo became the default).
+        cmake -DCMAKE_BUILD_TYPE=Debug -DCMAKE_EXPORT_COMPILE_COMMANDS=1 -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON ..
         # Build so we have all required .h and .c/.cpp files
         make -j$(nproc)
 

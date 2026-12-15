@@ -15,4 +15,4 @@ target_compile_options(fdv_rig_control_omnirig PRIVATE ${WARNINGS_AS_ERRORS_FLAG
 # warning for this one generated file instead of relaxing it project-wide.
 set_source_files_properties(OmniRig_i.c PROPERTIES COMPILE_OPTIONS "-Wno-error")
 
-target_link_libraries(fdv_rig_control_omnirig PUBLIC fdv_util)
+target_link_libraries(fdv_rig_control_omnirig PUBLIC FreeDVBackend::fdv_util)

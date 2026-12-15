@@ -6,7 +6,6 @@ This document describes how to build the FreeDV GUI program for various operatin
 
   * http://freedv.org - introduction, documentation, downloads
   * [FreeDV GUI User Manual](USER_MANUAL.md)
-  * Information on third party code included in FreeDV [here](./src/3rdparty/README.md)
   * [Code signing information for FreeDV](./CODE_SIGNING.md)
 
 ## Installing prerequisites on Ubuntu Linux
@@ -89,14 +88,38 @@ user by defining the environment variable `USE_NATIVE_AUDIO=0` before running th
 
 ## Installing on Linux
 
-You need to install the codec2 shared libraries, and freedv-gui:
   ```
-  $ cd ~/freedv-gui/codec2/build_linux
-  $ sudo make install
   $ cd ~/freedv-gui/build_linux
   $ sudo make install
-  $ sudo ldconfig
   ```
+
+This installs FreeDV, and librade if it was built along with FreeDV (in the
+library directory next to it, which FreeDV is set up to find).
+
+## Building packages for Linux distributions
+
+By default, FreeDV builds the [FreeDV backend](https://github.com/freedv/freedv-backend)
+(the audio pipeline and FreeDV Reporter code) from its source, which it downloads
+from GitHub, and downloads and builds any of its other dependencies it can't find
+installed. For a distribution package, instead:
+
+  * Build and install the backend first, as its own package (see its README).
+  * Configure FreeDV with `-DFREEDV_SYSTEM_DEPS=ON`, so that it uses the installed
+    backend and installed libraries only, and downloads nothing: anything missing
+    is an error instead.
+
+  ```
+  $ cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DFREEDV_SYSTEM_DEPS=ON
+  $ cmake --build build
+  $ DESTDIR=... cmake --install build
+  ```
+
+Alternatively, to build the backend along with FreeDV from a local copy of its source,
+pass `-DFREEDV_USE_SYSTEM_BACKEND=OFF -DFETCHCONTENT_SOURCE_DIR_FREEDV_BACKEND=/path/to/freedv-backend`.
+(`FREEDV_BACKEND_GIT_TAG` sets the branch, tag or commit downloaded otherwise.)
+
+Besides the `freedv` program, this installs a desktop file, icons, AppStream metadata,
+and the user manual (in `share/doc/freedv-gui`).
 
 ## Radio integrations
 

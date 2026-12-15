@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -131,6 +131,13 @@ private:
     
     std::string receivedReliableText_;
     std::mutex reliableTextMutex_;
+
+    // Held while the modem handles (rade_ / radeTextPtr_ / lpcnetEncState_)
+    // are created or released, so a callsign handed over on one thread can't
+    // be used with handles another thread is freeing. The real-time getters
+    // aren't covered (they mustn't block); they rely on stop() releasing
+    // rade_ before closing it.
+    std::mutex modemLifetimeMutex_;
   
     // Atomic because isRunning() is read from the UI (e.g. the reporter
     // dialog's queued actions) while start()/stop() run on the
