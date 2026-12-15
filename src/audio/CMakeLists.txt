@@ -8,6 +8,7 @@ if(NATIVE_AUDIO_AVAILABLE)
         set(AUDIO_ENGINE_LIBRARY_SPECIFIC_FILES
             WASAPIAudioEngine.cpp
             WASAPIAudioDevice.cpp
+            Win32COMObject.cpp
         )
     elseif(LINUX)
         if (DBus_FOUND)

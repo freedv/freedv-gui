@@ -34,7 +34,7 @@
 #include <audioclient.h>
 #include "IAudioEngine.h"
 #include "IAudioDevice.h"
-#include "../util/Win32COMObject.h"
+#include "Win32COMObject.h"
 #include "Win32COMPointer.h"
 
 class WASAPIAudioDevice : public Win32COMObject, public IAudioDevice
