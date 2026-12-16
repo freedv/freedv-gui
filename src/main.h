@@ -782,7 +782,7 @@ class MainFrame : public TopFrame
 
         // Audio error handlers
         void onAudioEngineError_(IAudioEngine&, std::string const& error, void* state);
-        void onAudioDeviceError_(std::string error);
+        void onAudioDeviceError_(std::string const& error);
         static void OnAudioDeviceError_(IAudioDevice&, std::string const& error, void* state);
 
         // Audio device change handling

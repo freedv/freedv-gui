@@ -4901,7 +4901,7 @@ void MainFrame::onAudioEngineError_(IAudioEngine&, std::string const& error, voi
      });
 }
 
-void MainFrame::onAudioDeviceError_(std::string error)
+void MainFrame::onAudioDeviceError_(std::string const& error)
 {
     // Some devices' messages are in the catalog (TCI audio's, which are
     // TciSession's); for the others this changes nothing.
