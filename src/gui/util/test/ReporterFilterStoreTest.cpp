@@ -83,6 +83,11 @@ bool renames()
     result &= store.save(filter("Net", "700"), "Net") && names(store) == "Net ";
     result &= store.find("Net")->conditions[0].value == "700";
 
+    // Over one whose name is in another case, however that's given.
+    result &= store.save(filter("NET", "800"), "NET") && names(store) == "NET ";
+    result &= store.find("NET")->conditions[0].value == "800";
+    result &= store.save(filter("Net", "700"), "Net") && names(store) == "Net ";
+
     // Another one, keeping the original.
     result &= store.save(filter("Other")) && names(store) == "Net Other ";
     return result;

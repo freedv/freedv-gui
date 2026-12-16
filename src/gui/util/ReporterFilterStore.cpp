@@ -174,7 +174,8 @@ bool ReporterFilterStore::save(ReporterFilter::NamedSet const& filter, wxString 
     // rename it first, so that the new name is the one kept.
     wxString target = pathFor_(filter.name);
     wxString old = replacing.IsEmpty() ? wxString() : existingPathFor_(replacing);
-    bool sameButForCase = !old.IsEmpty() && replacing != filter.name && replacing.CmpNoCase(filter.name) == 0;
+    wxString oldName = old.IsEmpty() ? wxString() : wxFileName(old).GetName(); // (its case may differ)
+    bool sameButForCase = !old.IsEmpty() && oldName != filter.name && oldName.CmpNoCase(filter.name) == 0;
     if (sameButForCase && !wxRenameFile(old, target, true)) return false;
 
     if (!Write(target, filter))
@@ -182,7 +183,7 @@ bool ReporterFilterStore::save(ReporterFilter::NamedSet const& filter, wxString 
         if (sameButForCase) wxRenameFile(target, old, true);
         return false;
     }
-    if (!old.IsEmpty() && !sameButForCase && replacing != filter.name) wxRemoveFile(old);
+    if (!old.IsEmpty() && !sameButForCase && oldName != filter.name) wxRemoveFile(old);
     reload();
     return true;
 }
