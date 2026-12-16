@@ -42,6 +42,8 @@ public:
     ConfigurationDataElement<unsigned int> hamlibSerialRate;
     ConfigurationDataElement<wxString> hamlibSerialPort;
     ConfigurationDataElement<wxString> hamlibPttSerialPort;
+    // Hamlib's "serial_handshake": "Default" leaves the radio's own choice alone.
+    ConfigurationDataElement<wxString> hamlibSerialHandshake;
     ConfigurationDataElement<bool> hamlibForceRTSOn;
     ConfigurationDataElement<bool> hamlibForceDTROn;
     

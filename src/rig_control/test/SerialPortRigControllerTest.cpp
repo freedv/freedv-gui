@@ -467,6 +467,40 @@ bool outputDestroysCleanlyWhileConnected()
     return true;
 }
 
+// A PTT controller is destroyed on a shutdown thread too, after the
+// application object its handlers name may be gone: unkeying and
+// disconnecting on the way out must not be reported to those handlers.
+bool outputDestroyingAConnectedControllerReportsNothing()
+{
+    std::atomic<int> numReportsAfterHandover{0};
+
+    // Set once the test is done with the controller; opening the port is
+    // allowed to report its PTT state, what must stay quiet is the teardown.
+    std::atomic<bool> handedOver{false};
+
+    {
+        PttOutput f;
+
+        // Registered before connecting, as the application does: the
+        // controller's own thread is what runs these.
+        f.controller.onPttChange += [&](IRigPttController*, bool) {
+            if (handedOver.load(std::memory_order_relaxed)) numReportsAfterHandover++;
+        };
+        f.controller.onRigDisconnected += [&](IRigController*) {
+            if (handedOver.load(std::memory_order_relaxed)) numReportsAfterHandover++;
+        };
+
+        if (!f.connect()) return false;
+        if (!f.events.waitFor([&]() { return !f.events.pttChanges.empty(); })) return false;
+
+        handedOver.store(true, std::memory_order_relaxed);
+        // ~PttOutput runs at the end of this block, destroying the controller
+        // while it's still connected.
+    }
+
+    return numReportsAfterHandover.load() == 0;
+}
+
 // A controller for a port that was never opened. Its control-line helpers
 // must do nothing at all rather than touch a handle that isn't there.
 struct UnopenedLineController : public SerialPortOutRigController
@@ -765,6 +799,7 @@ int main()
     executeTestCase("outputDisconnects", outputDisconnects);
     executeTestCase("outputDisconnectWithoutConnectingIsHarmless", outputDisconnectWithoutConnectingIsHarmless);
     executeTestCase("outputDestroysCleanlyWhileConnected", outputDestroysCleanlyWhileConnected);
+    executeTestCase("outputDestroyingAConnectedControllerReportsNothing", outputDestroyingAConnectedControllerReportsNothing);
     executeTestCase("outputIgnoresControlLinesWhilePortUnopened", outputIgnoresControlLinesWhilePortUnopened);
     executeTestCase("inputReportsStateOnConnecting (CTS means transmit)", []() { return inputReportsStateOnConnecting(true); });
     executeTestCase("inputReportsStateOnConnecting (CTS means receive)", []() { return inputReportsStateOnConnecting(false); });

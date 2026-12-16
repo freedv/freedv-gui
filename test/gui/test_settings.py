@@ -503,7 +503,7 @@ def find_rig(app, rig):
     return rig
 
 
-HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbPttMethod"]
+HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbSerialHandshake", "cbPttMethod"]
 SERIAL_PTT_CONTROLS = ["cbCtlDevicePath", "rbUseRTS", "ckRTSPos", "rbUseDTR", "ckDTRPos"]
 PTT_INPUT_CONTROLS = ["cbCtlDevicePathPttIn", "ckCTSPos"]
 
@@ -563,6 +563,13 @@ def test_radio():
         check_values(app, {"cbPttSerialPort": "/dev/ttyFreeDVTest1"})
         set_value(app, "ckForceRTSOn", True)
 
+        # Flow control: what Hamlib is asked for, with "Default" meaning the
+        # radio's own (some radios' USB interfaces have no RTS/CTS to wait for).
+        check_equal([item["label"] for item in app.get(name("cbSerialHandshake"))["items"]],
+                    ["Default", "None", "Hardware", "XONXOFF"], "Serial handshake choices")
+        check_values(app, {"cbSerialHandshake": "Default"})
+        set_value(app, "cbSerialHandshake", "None")
+
         # Hamlib and serial port PTT can't both be used...
         set_value(app, "ckUseSerialPTT", True)
         check_values(app, {"ckUseHamlibPTT": False})
@@ -615,6 +622,7 @@ def test_radio():
             "tcIcomCIVHex": "94", "cbPttMethod": "RTS", "cbPttSerialPort": "/dev/ttyFreeDVTest1",
             "ckForceRTSOn": True, "ckForceDTROn": False, "ckUseSerialPTT": False,
             "ckUsePTTInput": True, "cbCtlDevicePathPttIn": "/dev/ttyFreeDVTest3", "ckCTSPos": True,
+            "cbSerialHandshake": "None",
         }
         check_values(app, hamlib_values)
         press_apply(app)
@@ -622,6 +630,7 @@ def test_radio():
             "/Hamlib/UseForPTT": 1, "/Hamlib/RigNameStr": icom, "/Hamlib/SerialPort": "/dev/ttyFreeDVTest2",
             "/Hamlib/SerialRate": 19200, "/Hamlib/IcomCIVHex": 0x94, "/Hamlib/PttType": PTT_VIA_RTS,
             "/Hamlib/PttSerialPort": "/dev/ttyFreeDVTest1", "/Hamlib/ForceRTSOn": 1, "/Hamlib/ForceDTROn": 0,
+            "/Hamlib/SerialHandshake": "None",
             "/Rig/UseSerialPTT": 0, "/Rig/UseSerialPTTInput": 1, "/Rig/PttInPort": "/dev/ttyFreeDVTest3",
             "/Rig/CTSPolarity": 1,
         })
@@ -906,7 +915,7 @@ def test_frequency_list():
         for button, expected in zip(buttons, [add, remove]):
             check_equal(app.get(name(button))["enabled"], expected, button + " enabled")
 
-    settings = {"/Reporting/FrequencyList": "3.625000,7.177000,14.236000"}
+    settings = {"/Reporting/FrequencyListShifted3kHz": "3.625000,7.177000,14.236000"}
     with freedvtest.start(settings=settings) as app:
         open_settings(app, "Rig Control")
         check_equal(frequencies(app), ["3.6250", "7.1770", "14.2360"], "Frequencies listed")
@@ -1025,7 +1034,7 @@ def test_frequency_list():
 
     # What's read as the window is first built: the units of the frequency
     # list, and which waterfall colours were chosen.
-    with freedvtest.start(settings={"/Reporting/FrequencyList": "3.625000,14.236000",
+    with freedvtest.start(settings={"/Reporting/FrequencyListShifted3kHz": "3.625000,14.236000",
                                     "/Reporting/FrequencyAsKHz": True,
                                     "/Waterfall/Color": 2}) as app:
         open_settings(app, "Rig Control")
@@ -1040,14 +1049,16 @@ def test_frequency_list():
     # An entry an older version left in the configuration that the list could
     # only show as no frequency at all ("0.0000", which nothing can select to
     # remove) isn't listed, here or in the main window, and is gone once the
-    # list is saved again.
+    # list is saved again. (An older version saved the list under the old
+    # name, so it's saved again under the new one; the old entry is left
+    # unread.)
     with freedvtest.start(settings={"/Reporting/FrequencyList": "0.000000,0.000040,14.236000"}) as app:
         open_settings(app, "Rig Control")
         check_equal(frequencies(app), ["14.2360"], "Frequencies listed")
         press_ok(app)
         check_equal([item["label"] for item in app.get("main.lbReportFrequencies")["items"]],
                     ["14.2360"], "Frequencies offered in the main window")
-        check_saved(app, {"/Reporting/FrequencyList": "14.236000"})
+        check_saved(app, {"/Reporting/FrequencyListShifted3kHz": "14.236000"})
         quit_and_check_log(app)
 
 
@@ -1071,7 +1082,7 @@ def test_frequency_list_from_main_window():
     def list_shown(app):
         return app.get("main.lbReportFrequencies")["shown"]
 
-    settings = {"/Reporting/FrequencyList": "3.625000,7.177000,14.236000",
+    settings = {"/Reporting/FrequencyListShifted3kHz": "3.625000,7.177000,14.236000",
                 "/Reporting/Frequency": "14236000"}
     with freedvtest.start(settings=settings) as app:
         check_equal(offered(app), ["3.6250", "7.1770", "14.2360"], "Frequencies offered")
@@ -1193,7 +1204,7 @@ def test_frequency_list_from_main_window():
 
     # In kHz mode, the box and the list show the list's frequencies in kHz,
     # to one decimal place, and the box is read as kHz too.
-    settings = {"/Reporting/FrequencyList": "3.6,14.2", "/Reporting/FrequencyAsKHz": True,
+    settings = {"/Reporting/FrequencyListShifted3kHz": "3.6,14.2", "/Reporting/FrequencyAsKHz": True,
                 "/Reporting/Frequency": "14200000"}
     with freedvtest.start(settings=settings) as app:
         check_equal(offered(app), ["3600.0", "14200.0"], "Frequencies offered in kHz")

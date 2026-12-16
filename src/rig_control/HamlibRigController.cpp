@@ -73,7 +73,7 @@ bool HamlibRigController::RigCompare_(const struct rig_caps *rig1, const struct 
     return rig1->rig_model < rig2->rig_model;
 }
 
-HamlibRigController::HamlibRigController(std::string rigName, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn)
+HamlibRigController::HamlibRigController(std::string rigName, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn, std::string serialHandshake)
     : ThreadedObject("hamlib")
     , rigName_(std::move(rigName))
     , serialPort_(std::move(serialPort))
@@ -83,6 +83,7 @@ HamlibRigController::HamlibRigController(std::string rigName, std::string serial
     , pttSerialPort_(std::move(pttSerialPort))
     , forceRtsOn_(forceRtsOn)
     , forceDtrOn_(forceDtrOn)
+    , serialHandshake_(std::move(serialHandshake))
     , rig_(nullptr)
     , multipleVfos_(false)
     , pttSet_(false)
@@ -102,7 +103,7 @@ HamlibRigController::HamlibRigController(std::string rigName, std::string serial
     InitializeHamlibLibrary();
 }
 
-HamlibRigController::HamlibRigController(int rigIndex, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn)
+HamlibRigController::HamlibRigController(int rigIndex, std::string serialPort, const int serialRate, const int civHex, const PttType pttType, std::string pttSerialPort, bool restoreFreqModeOnDisconnect, bool freqOnly, bool forceRtsOn, bool forceDtrOn, std::string serialHandshake)
     : ThreadedObject("hamlib")
     , rigName_(RigIndexToName(rigIndex))
     , serialPort_(std::move(serialPort))
@@ -112,6 +113,7 @@ HamlibRigController::HamlibRigController(int rigIndex, std::string serialPort, c
     , pttSerialPort_(std::move(pttSerialPort))
     , forceRtsOn_(forceRtsOn)
     , forceDtrOn_(forceDtrOn)
+    , serialHandshake_(std::move(serialHandshake))
     , rig_(nullptr)
     , multipleVfos_(false)
     , pttSet_(false)
@@ -135,6 +137,11 @@ HamlibRigController::~HamlibRigController()
 {
     destroying_ = true;
 
+    // The application has let go of this controller, so the disconnection
+    // made below isn't for it. (Teardown it queued before letting go runs
+    // first and still reports; its handlers guard against outliving it.)
+    stopReporting();
+
     // Disconnect in a synchronous fashion before killing our thread.
     std::shared_ptr<std::promise<void>> prom = std::make_shared<std::promise<void>>();
     auto fut = prom->get_future();
@@ -150,6 +157,19 @@ HamlibRigController::~HamlibRigController()
     fut.wait();
     
     waitForAllTasksComplete_();
+}
+
+void HamlibRigController::stopReporting()
+{
+    // Queued on our own thread, ahead of any teardown that follows, so the
+    // handlers can't be changed while they're being run.
+    enqueue_([this]() {
+        onRigError.clear();
+        onRigConnected.clear();
+        onRigDisconnected.clear();
+        onPttChange.clear();
+        onFreqModeChange.clear();
+    });
 }
 
 static int LogHamlibErrors_(
@@ -263,6 +283,22 @@ void HamlibRigController::requestCurrentFrequencyMode()
 int HamlibRigController::getRigResponseTimeMicroseconds()
 {
     return rigResponseTime_;
+}
+
+std::string HamlibRigController::SerialHandshakeValue(int index)
+{
+    constexpr int count = sizeof(SERIAL_HANDSHAKE_VALUES) / sizeof(SERIAL_HANDSHAKE_VALUES[0]);
+    return (index >= 0 && index < count) ? SERIAL_HANDSHAKE_VALUES[index] : SERIAL_HANDSHAKE_DEFAULT;
+}
+
+int HamlibRigController::SerialHandshakeIndex(std::string const& value)
+{
+    constexpr int count = sizeof(SERIAL_HANDSHAKE_VALUES) / sizeof(SERIAL_HANDSHAKE_VALUES[0]);
+    for (int index = 0; index < count; index++)
+    {
+        if (value == SERIAL_HANDSHAKE_VALUES[index]) return index;
+    }
+    return 0;
 }
 
 int HamlibRigController::RigNameToIndex(std::string const& rigName)
@@ -488,6 +524,16 @@ void HamlibRigController::connectImpl_()
         rig_set_conf(tmpRig, rig_token_lookup(tmpRig, "dtr_state"), "ON");
     }
     
+    // Flow control. Some radios' USB-to-serial interfaces have no RTS/CTS
+    // lines, so Hamlib's own choice for the model (Hardware for a Kenwood
+    // TS-590S, for example) leaves it waiting for CTS and the connection
+    // times out. "Default" means leave whatever Hamlib has alone.
+    if (!serialHandshake_.empty() && serialHandshake_ != SERIAL_HANDSHAKE_DEFAULT)
+    {
+        log_debug("hamlib: setting serial handshake: %s", serialHandshake_.c_str());
+        rig_set_conf(tmpRig, rig_token_lookup(tmpRig, "serial_handshake"), serialHandshake_.c_str());
+    }
+
     // Icom workaround from WSJT-X. Not sure it's needed here as
     // FreeDV doesn't do split.
     rig_set_conf(tmpRig, rig_token_lookup(tmpRig, "no_xchg"), "1");

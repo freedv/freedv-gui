@@ -87,6 +87,11 @@ int BeepStep::getOutputSampleRate() const FREEDV_NONBLOCKING
 
 short* BeepStep::execute(short*, int numInputSamples, int* numOutputSamples) FREEDV_NONBLOCKING
 {
+    // shortcut: outputSamples_ holds one second of audio and callers pass
+    // 20 ms blocks; truncate anything longer rather than write past the end
+    // of it, and don't report a negative count back as one.
+    numInputSamples = std::max(0, std::min(numInputSamples, sampleRate_));
+
     *numOutputSamples = numInputSamples;
 
     short* outPtr = outputSamples_.get();
