@@ -2375,21 +2375,6 @@ wxBitmapBundle filterIcon(bool on)
     return on ? onIcon : offIcon;
 }
 
-// Whether a heading can have an icon as well as its title. On macOS wxWidgets
-// removes the title when the icon's set, so headings are marked with text
-// there instead.
-constexpr bool HEADINGS_HAVE_ICONS = true;
-
-// A heading's title marked as being in the Quick Filter: "Callsign *" while
-// that's on, "Callsign (*)" while it's off.
-wxString markedTitle(wxString title, bool hasFilter, bool on)
-{
-    const wxString onMark = " *";
-    const wxString offMark = " (*)";
-    if (!title.EndsWith(offMark, &title)) title.EndsWith(onMark, &title);
-    return hasFilter ? title + (on ? onMark : offMark) : title;
-}
-
 } // namespace
 
 void FreeDVReporterDialog::updateColumnFilterIndicators_()
@@ -2416,41 +2401,33 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
         bool hasFilter = !conditions.IsEmpty();
         bool on = model->isQuickFilterOn();
 
-        if (HEADINGS_HAVE_ICONS)
-        {
-            // (Set only when it changes: on GTK, setting it redraws the heading.)
-            // (Which funnel is remembered: the heading only says if there's one.)
-            int icon = !hasFilter ? 0 : (on ? 1 : 2);
+        // (Set only when it changes: on GTK, setting it redraws the heading.)
+        // (Which funnel is remembered: the heading only says if there's one.)
+        int icon = !hasFilter ? 0 : (on ? 1 : 2);
 #if defined(__WXOSX__)
-            // wxDataViewColumn::SetBitmap() would replace the title here, so
-            // the icon goes after it natively. Every time: a SetTitle() (the
-            // units ones before this is called) drops it.
-            SetColumnHeaderIcon(column, hasFilter ? filterIcon(on) : wxBitmapBundle());
-            auto shownBefore = columnFilterIcon_.find(col);
-            bool widthChanges = (shownBefore == columnFilterIcon_.end() ? 0 : shownBefore->second) == 0 ? icon != 0 : icon == 0;
-            columnFilterIcon_[col] = icon;
-            if (widthChanges && col != USER_MESSAGE_COL && index != RIGHTMOST_COL)
-            {
-                // The heading's wider or narrower now; refit to it.
-                column->SetWidth(wxCOL_WIDTH_AUTOSIZE);
-            }
-#else
-            auto shown = columnFilterIcon_.find(col);
-            bool change = hasFilter
-                ? (!column->GetBitmapBundle().IsOk() || shown == columnFilterIcon_.end() || shown->second != icon)
-                : column->GetBitmapBundle().IsOk();
-            if (change)
-            {
-                column->SetBitmap(hasFilter ? filterIcon(on) : wxBitmapBundle());
-                columnFilterIcon_[col] = icon;
-            }
-#endif // defined(__WXOSX__)
-        }
-        else
+        // wxDataViewColumn::SetBitmap() would replace the title here, so
+        // the icon goes after it natively. Every time: a SetTitle() (the
+        // units ones before this is called) drops it.
+        SetColumnHeaderIcon(column, hasFilter ? filterIcon(on) : wxBitmapBundle());
+        auto shownBefore = columnFilterIcon_.find(col);
+        bool widthChanges = (shownBefore == columnFilterIcon_.end() ? 0 : shownBefore->second) == 0 ? icon != 0 : icon == 0;
+        columnFilterIcon_[col] = icon;
+        if (widthChanges && col != USER_MESSAGE_COL && index != RIGHTMOST_COL)
         {
-            wxString title = markedTitle(column->GetTitle(), hasFilter, on);
-            if (title != column->GetTitle()) column->SetTitle(title);
+            // The heading's wider or narrower now; refit to it.
+            column->SetWidth(wxCOL_WIDTH_AUTOSIZE);
         }
+#else
+        auto shown = columnFilterIcon_.find(col);
+        bool change = hasFilter
+            ? (!column->GetBitmapBundle().IsOk() || shown == columnFilterIcon_.end() || shown->second != icon)
+            : column->GetBitmapBundle().IsOk();
+        if (change)
+        {
+            column->SetBitmap(hasFilter ? filterIcon(on) : wxBitmapBundle());
+            columnFilterIcon_[col] = icon;
+        }
+#endif // defined(__WXOSX__)
 
         wxString tip;
         if (hasFilter)

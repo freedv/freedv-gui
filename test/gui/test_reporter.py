@@ -216,16 +216,8 @@ def column_titles(app, shown_only=True):
 
 
 def filtered_columns(app):
-    """The titles of the columns marked as in the Quick Filter: by an icon or,
-    on macOS, by an asterisk after the title."""
-    marked = []
-    for column in app.columns(LIST):
-        title = column["title"]
-        for mark in (" (*)", " *"):
-            title = title.removesuffix(mark)
-        if column["id"] <= LAST_UPDATE and (column.get("icon") or title != column["title"]):
-            marked.append(title)
-    return marked
+    """The titles of the columns marked with an icon as in the Quick Filter."""
+    return [column["title"] for column in app.columns(LIST) if column["id"] <= LAST_UPDATE and column.get("icon")]
 
 
 def check_heading_tooltips(app, expected, what="Heading tooltips"):

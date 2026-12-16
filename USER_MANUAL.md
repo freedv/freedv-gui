@@ -528,7 +528,7 @@ further, e.g. to a range of distances. Several values can be given here too, sep
 Filters. The box where you type the value shows how many stations it would leave, so a 0 shows straight away that
 it's too tight or mistyped. While there's a Quick Filter:
 
-* The headings of its columns show an amber funnel (on macOS, `*` after the name, or `(*)` while it's off). On Linux, hovering over such a heading shows what it's filtered
+* The headings of its columns show an amber funnel. On Linux, hovering over such a heading shows what it's filtered
   by.
 * **Turning it off and on:** click the funnel button next to the Filter button. It's amber while the Quick Filter
   is on. Off, every station shows again but the Quick Filter is kept, and its headings' funnels turn grey, so you
