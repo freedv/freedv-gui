@@ -82,6 +82,7 @@ void SetColumnHeaderIcon(wxDataViewColumn* column, wxBitmapBundle const& icon)
         // The heading's own font and alignment: an attributed string brings
         // its own, and the cell's are otherwise ignored.
         NSFont* font = [cell font];
+        if (font == nil) font = [NSFont systemFontOfSize:[NSFont smallSystemFontSize]]; // (The headings' usual size.)
         NSMutableParagraphStyle* paragraph = [[NSMutableParagraphStyle alloc] init];
         [paragraph setAlignment:[cell alignment]];
         [paragraph setLineBreakMode:NSLineBreakByTruncatingTail];
