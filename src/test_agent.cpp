@@ -44,6 +44,7 @@
 #include "freedv_interface.h"
 #include "gui/controls/LevelMeterLed.h"
 #include "gui/util/ColumnHeaderTooltip.h"
+#include "gui/util/ColumnHeaderIcon.h"
 
 extern std::atomic<bool> g_tx;
 extern std::atomic<int> g_analog;
@@ -634,7 +635,12 @@ static void DescribeDataView_(yyjson_mut_doc* doc, yyjson_mut_val* obj, wxDataVi
         yyjson_mut_obj_add_int(doc, columnObj, "position", dataView->GetColumnPosition(column));
         yyjson_mut_obj_add_bool(doc, columnObj, "shown", !column->IsHidden());
 #if wxCHECK_VERSION(3,1,6)
+#if defined(__WXOSX__)
+        // (On macOS the icon's drawn natively, after the title; see ColumnHeaderIcon.h.)
+        yyjson_mut_obj_add_bool(doc, columnObj, "icon", HasColumnHeaderIcon(column));
+#else
         yyjson_mut_obj_add_bool(doc, columnObj, "icon", column->GetBitmapBundle().IsOk());
+#endif // defined(__WXOSX__)
 #endif // wxCHECK_VERSION(3,1,6)
         // (Left out if this build doesn't have them, so tests can tell.)
         if (HasColumnHeaderTooltips()) AddString_(doc, columnObj, "tooltip", GetColumnHeaderTooltip(column));

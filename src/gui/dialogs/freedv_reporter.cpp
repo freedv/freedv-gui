@@ -37,6 +37,7 @@
 #include "../util/FrequencyOps.h"
 #include "../util/AppIcon.h"
 #include "../util/ColumnHeaderTooltip.h"
+#include "../util/ColumnHeaderIcon.h"
 #include "../util/GridSquare.h"
 #include "../util/PathDialogWrapper.h"
 #include "../util/WindowPlacement.h"
@@ -2377,11 +2378,7 @@ wxBitmapBundle filterIcon(bool on)
 // Whether a heading can have an icon as well as its title. On macOS wxWidgets
 // removes the title when the icon's set, so headings are marked with text
 // there instead.
-#if defined(__WXOSX__)
-constexpr bool HEADINGS_HAVE_ICONS = false;
-#else
 constexpr bool HEADINGS_HAVE_ICONS = true;
-#endif // defined(__WXOSX__)
 
 // A heading's title marked as being in the Quick Filter: "Callsign *" while
 // that's on, "Callsign (*)" while it's off.
@@ -2424,6 +2421,20 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
             // (Set only when it changes: on GTK, setting it redraws the heading.)
             // (Which funnel is remembered: the heading only says if there's one.)
             int icon = !hasFilter ? 0 : (on ? 1 : 2);
+#if defined(__WXOSX__)
+            // wxDataViewColumn::SetBitmap() would replace the title here, so
+            // the icon goes after it natively. Every time: a SetTitle() (the
+            // units ones before this is called) drops it.
+            SetColumnHeaderIcon(column, hasFilter ? filterIcon(on) : wxBitmapBundle());
+            auto shownBefore = columnFilterIcon_.find(col);
+            bool widthChanges = (shownBefore == columnFilterIcon_.end() ? 0 : shownBefore->second) == 0 ? icon != 0 : icon == 0;
+            columnFilterIcon_[col] = icon;
+            if (widthChanges && col != USER_MESSAGE_COL && index != RIGHTMOST_COL)
+            {
+                // The heading's wider or narrower now; refit to it.
+                column->SetWidth(wxCOL_WIDTH_AUTOSIZE);
+            }
+#else
             auto shown = columnFilterIcon_.find(col);
             bool change = hasFilter
                 ? (!column->GetBitmapBundle().IsOk() || shown == columnFilterIcon_.end() || shown->second != icon)
@@ -2433,6 +2444,7 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
                 column->SetBitmap(hasFilter ? filterIcon(on) : wxBitmapBundle());
                 columnFilterIcon_[col] = icon;
             }
+#endif // defined(__WXOSX__)
         }
         else
         {
