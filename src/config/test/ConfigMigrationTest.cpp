@@ -505,6 +505,9 @@ bool settingsSurviveRestart()
     freedv.reportingConfiguration.freedvReporterRecentStatusTexts = StringList { "CQ, CQ", "QRV 20m", "back\\slash" };
     freedv.reportingConfiguration.freedvReporterColumnOrder = std::vector<int> { 2, 0, 1 };
     freedv.reportingConfiguration.freedvReporterColumnVisibility = std::vector<bool> { true, false, true };
+    freedv.reportingConfiguration.freedvReporterQuickFilterConditions =
+        StringList { "callsign|starts_with|G M 2", "message|is|CQ, $HOME | back\\slash" };
+    freedv.reportingConfiguration.freedvReporterQuickFilterEnabled = false;
     freedv.save(config.get());
 
     auto reloaded = reload(*config);
@@ -527,6 +530,9 @@ bool settingsSurviveRestart()
     result &= check("status text", after.reportingConfiguration.freedvReporterStatusText.get(), "QRV from $HOME");
     result &= check("frequency", after.reportingConfiguration.reportingFrequency.get(), (uint64_t)10489640000ULL);
     result &= check("status texts", after.reportingConfiguration.freedvReporterRecentStatusTexts.get(), StringList { "CQ, CQ", "QRV 20m", "back\\slash" });
+    result &= check("Quick Filter", after.reportingConfiguration.freedvReporterQuickFilterConditions.get(),
+                    StringList { "callsign|starts_with|G M 2", "message|is|CQ, $HOME | back\\slash" });
+    result &= check("Quick Filter on", after.reportingConfiguration.freedvReporterQuickFilterEnabled.get(), false);
     result &= check("column order", after.reportingConfiguration.freedvReporterColumnOrder.get(), std::vector<int> { 2, 0, 1 });
     result &= check("column visibility", after.reportingConfiguration.freedvReporterColumnVisibility.get(), std::vector<bool> { true, false, true });
     return result;

@@ -158,6 +158,13 @@ bool offersWhatSuitsEachColumn()
     result &= !ReporterFilter::MayBeEmpty(Field::MESSAGE, Op::CONTAINS);
     result &= !ReporterFilter::MayBeEmpty(Field::CALLSIGN, Op::IS);
 
+    // Idle time is set from Last TX's heading, and each column from its own.
+    result &= ReporterFilter::ColumnOf(Field::IDLE) == Field::LAST_TX;
+    for (int field = 0; field < ReporterFilter::NUM_COLUMNS; field++)
+    {
+        result &= ReporterFilter::ColumnOf((Field)field) == (Field)field;
+    }
+
     // Nothing can have what doesn't suit it.
     result &= !ReporterFilter::Fits(Field::CALLSIGN, Op::AT_LEAST);
     result &= !ReporterFilter::Fits(Field::IDLE, Op::WITHIN_MINUTES);
@@ -422,6 +429,48 @@ bool findsConflictsWithSeveralValues()
     return result;
 }
 
+bool combinesFilters()
+{
+    using Conditions = ReporterFilter::Conditions;
+    bool result = true;
+    auto combined = [](Conditions const& first, Conditions const& second, Conditions const& expected) {
+        return ReporterFilter::Combine(first, second) == expected;
+    };
+    Condition isRx {Field::STATUS, Op::IS, "RX"};
+    Condition nearby {Field::DISTANCE, Op::LESS_THAN, "1000"};
+    Condition nearer {Field::DISTANCE, Op::LESS_THAN, "500"};
+    Condition distant {Field::DISTANCE, Op::MORE_THAN, "200"};
+
+    // Nothing with something, the same thing twice, and things that differ.
+    result &= combined({}, {isRx}, {isRx});
+    result &= combined({isRx}, {}, {isRx});
+    result &= combined({isRx}, {isRx}, {isRx});
+    result &= combined({isRx}, {nearby, distant}, {isRx, nearby, distant});
+
+    // The tighter of two limits, whichever comes first.
+    result &= combined({nearby}, {nearer}, {nearer});
+    result &= combined({nearer}, {nearby}, {nearer});
+    result &= combined({{Field::SNR, Op::AT_LEAST, "3"}}, {{Field::SNR, Op::AT_LEAST, "-2"}},
+                       {{Field::SNR, Op::AT_LEAST, "3"}});
+    result &= combined({{Field::LAST_TX, Op::WITHIN_MINUTES, "30"}}, {{Field::LAST_TX, Op::WITHIN_MINUTES, "5"}},
+                       {{Field::LAST_TX, Op::WITHIN_MINUTES, "5"}});
+    result &= combined({{Field::IDLE, Op::MORE_THAN, "30"}}, {{Field::IDLE, Op::MORE_THAN, "60"}},
+                       {{Field::IDLE, Op::MORE_THAN, "60"}});
+
+    // None of several values; but any of them twice over can't be put as one.
+    result &= combined({{Field::CALLSIGN, Op::IS_NOT, "G4MKT"}}, {{Field::CALLSIGN, Op::IS_NOT, "K1ABC g4mkt"}},
+                       {{Field::CALLSIGN, Op::IS_NOT, "G4MKT K1ABC"}});
+    Condition g {Field::CALLSIGN, Op::STARTS_WITH, "G M"};
+    Condition g4 {Field::CALLSIGN, Op::STARTS_WITH, "G4"};
+    result &= combined({g}, {g4}, {g, g4});
+
+    // A message's value is all one, spaces included.
+    Condition notNet {Field::MESSAGE, Op::DOES_NOT_CONTAIN, "net"};
+    Condition notQrt {Field::MESSAGE, Op::DOES_NOT_CONTAIN, "qrt"};
+    result &= combined({notNet}, {notQrt}, {notNet, notQrt});
+    return result;
+}
+
 } // namespace
 
 int main()
@@ -447,6 +496,7 @@ int main()
     executeTestCase("showsExampleDescriptionsInUnitsUsed", showsExampleDescriptionsInUnitsUsed);
     executeTestCase("findsConditionsThatCantBothMatch", findsConditionsThatCantBothMatch);
     executeTestCase("findsConflictsBetweenFilters", findsConflictsBetweenFilters);
+    executeTestCase("combinesFilters", combinesFilters);
 
     return testResult();
 }

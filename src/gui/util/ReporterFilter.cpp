@@ -631,6 +631,47 @@ bool ReporterFilter::Conflict(const Conditions& first, const Conditions& second)
     return !CanMatch(both);
 }
 
+ReporterFilter::Conditions ReporterFilter::Combine(const Conditions& first, const Conditions& second)
+{
+    Conditions combined = first;
+    for (auto& added : second)
+    {
+        auto merged = [&added](Condition& existing) {
+            if (existing == added) return true;
+            if (existing.field != added.field || existing.op != added.op) return false;
+
+            if (IsNegative(added.op) && AllowsSeveralValues(added.field))
+            {
+                // None of these, and none of those.
+                auto values = ValuesOf(existing);
+                for (auto& value : ValuesOf(added))
+                {
+                    bool already = std::any_of(values.begin(), values.end(), [&value](wxString const& other) {
+                        return other.CmpNoCase(value) == 0;
+                    });
+                    if (!already) existing.value += " " + value;
+                }
+                return true;
+            }
+
+            bool upperLimit = added.op == Op::LESS_THAN || added.op == Op::AT_MOST || added.op == Op::WITHIN_MINUTES;
+            bool lowerLimit = added.op == Op::MORE_THAN || added.op == Op::AT_LEAST ||
+                              added.op == Op::MORE_THAN_MINUTES_AGO;
+            double existingLimit = 0;
+            double addedLimit = 0;
+            if ((!upperLimit && !lowerLimit) || !IsUsable(existing) || !IsUsable(added) ||
+                !parseFixed(existing.value, existingLimit) || !parseFixed(added.value, addedLimit))
+            {
+                return false;
+            }
+            if (upperLimit ? addedLimit < existingLimit : addedLimit > existingLimit) existing.value = added.value;
+            return true;
+        };
+        if (std::none_of(combined.begin(), combined.end(), merged)) combined.push_back(added);
+    }
+    return combined;
+}
+
 wxString ReporterFilter::ToDisplayValue(Field field, const wxString& value, bool metricDistances, bool frequencyInKhz)
 {
     if (KindOf(field) != Kind::NUMBER) return value;

@@ -78,6 +78,11 @@ public:
     ConfigurationDataElement<bool> freedvReporterShowExampleFilters;
     ConfigurationDataElement<bool> freedvReporterExampleFiltersAdded;
 
+    // Its Quick Filter's conditions (see ReporterFilter::Serialize()), and
+    // whether it's on.
+    ConfigurationDataElement<std::vector<wxString> > freedvReporterQuickFilterConditions;
+    ConfigurationDataElement<bool> freedvReporterQuickFilterEnabled;
+
     ConfigurationDataElement<bool> udpReportingEnabled;
     ConfigurationDataElement<wxString> udpReportingHostname;
     ConfigurationDataElement<int> udpReportingPort;

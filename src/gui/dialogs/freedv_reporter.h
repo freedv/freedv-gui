@@ -168,9 +168,10 @@ class FreeDVReporterDialog : public wxFrame
         void OnShowColumn(wxCommandEvent& event);
         void OnColumnHeaderRightClick(wxDataViewEvent& event);
         void OnFilterToggle(wxCommandEvent& event);
-        void OnFilterChosen(wxCommandEvent& event);
+        void OnFilterContextMenu(wxContextMenuEvent& event);
         void OnQuickFilterToggle(wxCommandEvent& event);
         void OnNewFilter(wxCommandEvent& event);
+        void OnSaveFilterAs(wxCommandEvent& event);
         void OnEditFilter(wxCommandEvent& event);
         void OnDeleteFilter(wxCommandEvent& event);
         void OnImportFilter(wxCommandEvent& event);
@@ -239,11 +240,9 @@ class FreeDVReporterDialog : public wxFrame
         // Menu bar and menu options
         wxMenuBar* menuBar_;
         wxMenu* showMenu_;
-        wxMenu* filterMenu_ = nullptr;
-        wxMenuItem* noFiltersMenuItem_ = nullptr; // "(no saved filters)"
         std::map<int, int> columnFilterIcon_; // model column -> which funnel its heading shows
-        std::map<wxMenuItem*, wxString> filterMenuNames_; // the name each stands for
         wxMenuItem* newFilterMenuItem_ = nullptr;
+        wxMenuItem* saveFilterMenuItem_ = nullptr;
         wxMenuItem* importFilterMenuItem_ = nullptr;
         wxMenuItem* restoreExamplesMenuItem_ = nullptr;
         wxMenuItem* editFilterMenuItem_ = nullptr;
@@ -597,7 +596,12 @@ class FreeDVReporterDialog : public wxFrame
         void setQuickFilter_(ReporterFilter::Conditions const& conditions);
         void setQuickFilterOn_(bool on);
 
-        // Turns a Saved Filter on from the Filter menu or the footer button,
+        // The Quick Filter as it was left the last time, and keeping it for
+        // the next.
+        void loadQuickFilter_();
+        void storeQuickFilter_();
+
+        // Turns a Saved Filter on from the Filter button or its menu,
         // clearing a Quick Filter that conflicts with it.
         void turnOnFilter_(wxString const& name);
 
@@ -608,16 +612,31 @@ class FreeDVReporterDialog : public wxFrame
         bool conflictsWithQuickFilter_(ReporterFilter::Conditions const& conditions);
 
         // After the Saved Filters, or which is chosen, have changed.
-        void rebuildFilterMenu_();
         void updateFilterMenus_();
         void updateFilterToggle_();
 
-        // Edits a Saved Filter, or makes a new one if it has no name.
-        void editFilter_(ReporterFilter::NamedSet const& filter);
+        // The Filter button's menu: the Saved Filters to choose from.
+        void showFilterMenu_();
+
+        // Edits a Saved Filter, or makes a new one if it has no name. If a new
+        // one's made from the Quick Filter, fromQuickFilter is what that was:
+        // it's cleared once the new one's saved, unless it's been changed.
+        void editFilter_(ReporterFilter::NamedSet const& filter,
+                         ReporterFilter::Conditions const& fromQuickFilter = {});
+
+        // Whether what the list is filtered by can be saved as a new filter.
+        bool canSaveFilter_();
 
         // The Saved Filter editor, while it's open (only one at a time).
         ReporterFilterEditor* filterEditor_ = nullptr;
         void closeFilterEditor_();
+
+        // Adds a condition to the Quick Filter, asking for its value if it
+        // needs one, and removes one. What a removed one's value was is
+        // offered if it's added again.
+        void addQuickCondition_(ReporterFilter::Field field, ReporterFilter::Op op);
+        void removeQuickCondition_(int index);
+        std::map<std::pair<ReporterFilter::Field, ReporterFilter::Op>, wxString> removedQuickValues_;
 };
 
 #endif // __FREEDV_REPORTER_DIALOG__

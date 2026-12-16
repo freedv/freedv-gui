@@ -488,28 +488,36 @@ of receipt (i.e. the most recently received callsign will appear at the top of t
 As well as by band (the drop-down list at the bottom of the window), the FreeDV Reporter window can list only the
 stations that match a filter. There are two kinds, which can be used on their own or together:
 
-* A **Saved Filter** is permanent: it has a name, and is kept between runs of FreeDV until you delete it. One can
-  be in use at a time; FreeDV remembers which, and whether it was on, for next time.
-* A **Quick Filter** lasts only for the current session. It's for one-off use, such as finding a callsign, never
-  changes a Saved Filter, and is gone when FreeDV closes.
+* A **Saved Filter** has a name, so you can keep several and choose between them. It's kept until you delete it. One
+  can be in use at a time.
+* A **Quick Filter** is set from the column headings, for example to find a callsign or show only one mode. There's
+  only ever one, and it never changes a Saved Filter.
+
+FreeDV remembers both, and whether each was on, for next time.
 
 ### Saved Filters
 
-* **Choosing one:** pick it from the Filter menu, which also turns it on.
-* **Turning it off and on:** click the **Filter** button at the bottom of the window. It's amber while the filter is
-  on. Hover over it to see which filter it is.
-* **Making one:** choose Manage Filters->New..., give it a name (and a description, if you like), and add
-  conditions, such as "Distance less than 1000km", "Status is not RX Only" or "Message starts with a number". A
-  station is listed only if it matches all of them. The editor shows how many stations that is as you go.
-* **Several values:** a callsign, locator, RX call or mode can be given several values, separated by spaces, e.g.
-  "Callsign starts with G M 2" lists UK stations. It matches if any of them does; with "is not", "does not
-  contain" or "does not start with", only if none of them does. A "/" is part of a callsign, as in M0/G4MKT. In
-  the editor, choosing a mode from its list adds it to those already there.
-* **Idle** is an option as well as the window's columns: it's the time since a station last transmitted or, if it
-  hasn't yet, since it connected. "Idle less than 30 minutes" hides stations that have been idle for longer.
-* **Removing a condition:** select its row by clicking its number, then press Delete or click Remove condition.
+* **Choosing one:** right-click the **Filter** button at the bottom of the window and pick it from the list, which also
+  turns it on. It's ticked in the list; choose it again to untick it, so that no Saved Filter is in use. While none is
+  in use, a normal click on the button opens the list too.
+* **Turning it off and on:** click the **Filter** button. It's amber while the filter is on. Hover over it to see which
+  filter it is.
+* **Seeing what it filters:** while it's on, the headings of its columns show a funnel with a blue outline. On Linux,
+  hovering over such a heading shows what it's filtered by.
+* **Making one from what's listed now:** set a Quick Filter (see below) so that the list shows the stations you want,
+  then choose Manage Filters->Save filter as..., also in every column heading's menu. The filter editor opens with its
+  conditions filled in, to be given a name (and a description, if you like) and changed if need be. Once saved, it's
+  turned on in place of the Quick Filter, so the list stays the same. If a Saved Filter was on as well, the new one
+  starts with its conditions too: everything the list is filtered by, apart from the band.
+* **Making one from scratch:** choose Manage Filters->New... and add conditions, such as "Distance less than 1000km",
+  "Status is not RX Only" or "Message starts with a number". A station is listed only if it matches all of them. The
+  editor shows how many stations that is as you go.
 * **Changing one:** Manage Filters->Edit... changes the chosen filter. If you change its name, **Save** renames it and
   **Save as new** keeps the original and makes another.
+* **Removing a condition:** click the **-** at the end of its row, or select the row by clicking its number and press
+  Delete.
+* **Seeing the effect:** **Apply** saves the filter and turns it on, leaving the editor open. (Cancel doesn't undo what's
+  been applied.)
 * **Sharing:** Manage Filters->Export... writes the chosen filter to a file to pass on to others, and Import... reads
   one in. Distances and frequencies in the file are in fixed units, so it works the same whichever units each
   station uses.
@@ -521,19 +529,32 @@ doesn't move existing ones).
 
 ### Quick Filters
 
-A Quick Filter lasts until FreeDV closes; it isn't kept for next time. To keep a filter, make it a Saved Filter.
+A Quick Filter lasts until you change or clear it. To come back to it later, save it as a Saved Filter (see above).
 
 Right-click a column's heading and choose a comparison. Repeat this on the same column or others to narrow the list
-further, e.g. to a range of distances. Several values can be given here too, separated by spaces, as in Saved
-Filters. The box where you type the value shows how many stations it would leave, so a 0 shows straight away that
-it's too tight or mistyped. While there's a Quick Filter:
+further, e.g. to a range of distances: a station is listed only if it matches everything you've set. The box where you
+type the value shows how many stations it would leave, so a 0 shows straight away that it's too tight or mistyped.
 
-* The headings of its columns show an amber funnel. On Linux, hovering over such a heading shows what it's filtered
-  by.
+* **Several values:** a callsign, locator, RX call or mode can be given several values, separated by spaces, e.g.
+  "Callsign starts with G M 2" lists UK stations. It matches if any of them does; with "is not", "does not
+  contain" or "does not start with", only if none of them does. A "/" is part of a callsign, as in M0/G4MKT.
+* **Choosing from a list:** for the status, mode and version, the box also lists what the stations have now. Choosing a
+  mode adds it to those already there.
+* **Idle** is in the Last TX heading's menu. It's the time since a station last transmitted or, if it hasn't yet, since
+  it connected. "Idle less than 30 minutes" hides stations that have been idle for longer.
+
+The Saved Filter editor works the same way; there, Idle is an option of its own.
+
+While there's a Quick Filter:
+
+* The headings of its columns show an amber funnel, which also has the blue outline if the Saved Filter that's on
+  filters that column too. On Linux, hovering over such a heading shows what it's filtered by.
 * **Turning it off and on:** click the funnel button next to the Filter button. It's amber while the Quick Filter
   is on. Off, every station shows again but the Quick Filter is kept, and its headings' funnels turn grey, so you
   can briefly see what it's hiding. Changing it from a heading turns it back on.
-* **Remove this column from Quick Filter**, in a heading's menu, removes just that column.
+* **Removing or changing one condition:** the ones that are set are ticked in the heading's menu. Choose it again to
+  untick it, which removes it. To change its value, tick it once more: the box opens with the value it had.
+* **Remove this column from Quick Filter**, in a heading's menu, removes everything set on that column.
 * **Clear all columns from Quick Filter**, in any heading's menu, removes all of it.
 
 With no Quick Filter, the funnel button's funnel is grey and the button can't be clicked.
@@ -546,7 +567,7 @@ on, isn't a conflict.) Rather than leaving the list empty with no explanation:
 
 * **Setting a Quick Filter** that conflicts with the Saved Filter that's on: it isn't applied. **Back** returns to
   the value to change it; **OK** leaves the Quick Filter as it was.
-* **Turning a Saved Filter on**, from the Filter menu or the Filter button: the Saved Filter wins, and the whole Quick
+* **Turning a Saved Filter on**, by choosing it or with the Filter button: the Saved Filter wins, and the whole Quick
   Filter is cleared, even while it's off.
 * **Saving a Saved Filter** that conflicts with the Quick Filter: it's always saved, then you're asked which to keep.
   **Keep Quick Filter** leaves the saved one off; **Use Saved Filter** turns it on and clears the Quick Filter.
@@ -995,7 +1016,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649, #1690) - thanks @barjac!
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
-    * FreeDV Reporter: add Saved Filters, made from conditions on any column or on idle time, chosen from the Filter menu, turned off and on with one button, and shared as files. Filters set from a column's heading are now temporary Quick Filters, with more comparisons. The idle filter is now an option in Saved Filters, so needs to be set up again if it was on; column filters from earlier versions aren't carried over. (PR #1677)
+    * FreeDV Reporter: add Saved Filters, chosen and turned off and on with one button, and shared as files. Filters set from a column's heading are now one Quick Filter, with more comparisons, which can be saved as Saved Filters. The idle filter is now in the Last TX heading's menu and in Saved Filters, so needs to be set up again if it was on; column filters from earlier versions aren't carried over. (PR #1677)
 2. Bugfixes:
     * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
     * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)

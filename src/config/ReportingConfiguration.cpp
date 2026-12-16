@@ -67,6 +67,8 @@ ReportingConfiguration::ReportingConfiguration()
     , freedvReporterSavedFilterEnabled("/Reporting/FreeDV/SavedFilters/Enabled", false)
     , freedvReporterShowExampleFilters("/Reporting/FreeDV/SavedFilters/ShowExamples", true)
     , freedvReporterExampleFiltersAdded("/Reporting/FreeDV/SavedFilters/ExamplesAdded", false)
+    , freedvReporterQuickFilterConditions("/Reporting/FreeDV/QuickFilter/Conditions", {})
+    , freedvReporterQuickFilterEnabled("/Reporting/FreeDV/QuickFilter/Enabled", true)
 
     , udpReportingEnabled("/Reporting/UDP/Enable", false, ConfigChange::RESTARTS_REPORTING)
     , udpReportingHostname("/Reporting/UDP/Hostname", wxT("127.0.0.1"), ConfigChange::RESTARTS_REPORTING)
@@ -275,6 +277,8 @@ void ReportingConfiguration::load(wxConfigBase* config)
     load_(config, freedvReporterSavedFilterEnabled);
     load_(config, freedvReporterShowExampleFilters);
     load_(config, freedvReporterExampleFiltersAdded);
+    load_(config, freedvReporterQuickFilterConditions);
+    load_(config, freedvReporterQuickFilterEnabled);
 
     load_(config, useUTCForReporting);
     
@@ -356,6 +360,8 @@ void ReportingConfiguration::save(wxConfigBase* config)
     save_(config, freedvReporterSavedFilterEnabled);
     save_(config, freedvReporterShowExampleFilters);
     save_(config, freedvReporterExampleFiltersAdded);
+    save_(config, freedvReporterQuickFilterConditions);
+    save_(config, freedvReporterQuickFilterEnabled);
 
     save_(config, udpReportingEnabled);
     save_(config, udpReportingHostname);

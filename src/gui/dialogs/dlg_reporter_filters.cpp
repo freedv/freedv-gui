@@ -28,6 +28,8 @@
 
 #include <wx/settings.h>
 
+#include <wx/tokenzr.h>
+
 #include "../util/ReporterFilterStore.h"
 
 namespace
@@ -114,7 +116,7 @@ ReporterFilterEditor::ReporterFilterEditor(wxWindow* parent, ReporterFilter::Nam
     description_ = new wxTextCtrl(this, wxID_ANY, filter.description);
     description_->SetName("filterEditor.description");
     description_->SetMaxLength(ReporterFilterStore::MAX_DESCRIPTION_LENGTH);
-    description_->SetToolTip(_("Shown with the name in the Filter menu (optional)."));
+    description_->SetToolTip(_("Shown with the name in the Filter button's menu (optional)."));
     nameSizer->Add(description_, 2, ALL_CENTRED, 5);
     mainSizer->Add(nameSizer, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
 
@@ -123,7 +125,7 @@ ReporterFilterEditor::ReporterFilterEditor(wxWindow* parent, ReporterFilter::Nam
     rowPanel_ = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxSize(-1, 220), wxVSCROLL);
     rowPanel_->SetScrollRate(0, 10);
     rowPanel_->SetToolTip(_("Select a row and press Delete to remove it."));
-    rowSizer_ = new wxFlexGridSizer(5, 2, 4);
+    rowSizer_ = new wxFlexGridSizer(6, 2, 4);
     rowSizer_->AddGrowableCol(3, 1);
     rowPanel_->SetSizer(rowSizer_);
     mainSizer->Add(rowPanel_, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 10);
@@ -132,10 +134,6 @@ ReporterFilterEditor::ReporterFilterEditor(wxWindow* parent, ReporterFilter::Nam
     addButton_ = new wxButton(this, wxID_ANY, _("Add condition"));
     addButton_->SetName("filterEditor.btnAdd");
     rowButtons->Add(addButton_, 0, ALL_CENTRED, 5);
-    removeButton_ = new wxButton(this, wxID_ANY, _("Remove condition"));
-    removeButton_->SetName("filterEditor.btnRemove");
-    removeButton_->SetToolTip(_("Removes the selected row."));
-    rowButtons->Add(removeButton_, 0, ALL_CENTRED, 5);
     statusText_ = new wxStaticText(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
                                    static_cast<int>(wxALIGN_RIGHT) | static_cast<int>(wxST_NO_AUTORESIZE));
     statusText_->SetName("filterEditor.stStatus");
@@ -155,6 +153,10 @@ ReporterFilterEditor::ReporterFilterEditor(wxWindow* parent, ReporterFilter::Nam
     auto cancelButton = new wxButton(this, wxID_CANCEL, _("Cancel"));
     cancelButton->SetName("filterEditor.btnCancel");
     buttons->Add(cancelButton, 0, ALL_CENTRED, 5);
+    applyButton_ = new wxButton(this, wxID_APPLY, _("Apply"));
+    applyButton_->SetName("filterEditor.btnApply");
+    applyButton_->SetToolTip(_("Saves the filter and turns it on, leaving this window open."));
+    buttons->Add(applyButton_, 0, ALL_CENTRED, 5);
     mainSizer->Add(buttons, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
     SetSizer(mainSizer);
 
@@ -177,9 +179,9 @@ ReporterFilterEditor::ReporterFilterEditor(wxWindow* parent, ReporterFilter::Nam
 
     name_->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { updateState_(); });
     addButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { addRow_(); });
-    removeButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { removeSelectedRow_(); });
-    saveButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { save_(true); });
-    saveAsNewButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { save_(false); });
+    saveButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { if (save_(true)) Close(); });
+    saveAsNewButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { if (save_(false)) Close(); });
+    applyButton_->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { apply_(); });
     Bind(wxEVT_CHAR_HOOK, &ReporterFilterEditor::onCharHook_, this);
     for (wxTextCtrl* box : {name_, description_})
     {
@@ -241,11 +243,15 @@ void ReporterFilterEditor::rebuildRows_()
         controls.value = new wxComboBox(rowPanel_, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(180, -1));
         controls.unit = new wxStaticText(rowPanel_, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(60, -1));
 
+        controls.remove = new wxButton(rowPanel_, wxID_ANY, "-", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+
         controls.selector->SetName(wxString::Format("filterEditor.row%d", index));
         controls.field->SetName(wxString::Format("filterEditor.option%d", index));
         controls.op->SetName(wxString::Format("filterEditor.condition%d", index));
         controls.value->SetName(wxString::Format("filterEditor.value%d", index));
         controls.unit->SetName(wxString::Format("filterEditor.unit%d", index));
+        controls.remove->SetName(wxString::Format("filterEditor.remove%d", index));
+        controls.remove->SetToolTip(_("Remove this condition"));
         controls.selector->SetToolTip(_("Select a row and press Delete to remove it."));
 
         rowSizer_->Add(controls.selector, 0, wxALIGN_CENTER_VERTICAL);
@@ -253,12 +259,15 @@ void ReporterFilterEditor::rebuildRows_()
         rowSizer_->Add(controls.op, 0, wxEXPAND);
         rowSizer_->Add(controls.value, 1, wxEXPAND);
         rowSizer_->Add(controls.unit, 0, wxALIGN_CENTER_VERTICAL);
+        rowSizer_->Add(controls.remove, 0, wxALIGN_CENTER_VERTICAL);
         rowControls_.push_back(controls);
 
         controls.selector->Bind(wxEVT_TOGGLEBUTTON, [this, index](wxCommandEvent&) {
             selectRow_(index);
             focusWhenPicked_ = wxWindow::FindFocus();
         });
+
+        controls.remove->Bind(wxEVT_BUTTON, [this, index](wxCommandEvent&) { removeRow_(index); });
 
         // Using anything in a row selects it.
         auto focused = [this, index](wxFocusEvent& event) {
@@ -349,7 +358,6 @@ void ReporterFilterEditor::selectRow_(int index)
     {
         rowControls_[row].selector->SetValue(row == index);
     }
-    removeButton_->Enable(index != wxNOT_FOUND);
 }
 
 void ReporterFilterEditor::addRow_()
@@ -360,12 +368,13 @@ void ReporterFilterEditor::addRow_()
     rowPanel_->Scroll(0, rowPanel_->GetVirtualSize().GetHeight());
 }
 
-void ReporterFilterEditor::removeSelectedRow_()
+void ReporterFilterEditor::removeRow_(int index)
 {
     // After the event that asked for it: rebuilding destroys the controls.
-    CallAfter([this]() {
-        if (selectedRow_ < 0 || selectedRow_ >= (int)rows_.size()) return;
-        rows_.erase(rows_.begin() + selectedRow_);
+    CallAfter([this, index]() {
+        if (index < 0 || index >= (int)rows_.size()) return;
+        rows_.erase(rows_.begin() + index);
+        selectedRow_ = index;
         rebuildRows_();
 
         // So that Delete can be pressed again.
@@ -398,7 +407,7 @@ void ReporterFilterEditor::onCharHook_(wxKeyEvent& event)
 
     if (isDelete && !isTyping && selectedRow_ != wxNOT_FOUND)
     {
-        removeSelectedRow_();
+        removeRow_(selectedRow_);
         return;
     }
     event.Skip();
@@ -545,21 +554,38 @@ void ReporterFilterEditor::updateState_()
 
     bool savable = !invalid && !incomplete && nameProblem.IsEmpty();
     saveButton_->Enable(savable);
+    applyButton_->Enable(savable);
     saveAsNewButton_->Enable(savable && !isOriginal);
     saveAsNewButton_->SetToolTip(isOriginal ? _("Change the name to save as a new filter.") :
                                               _("Keeps the original, and saves this as another filter."));
-    saveButton_->SetToolTip(originalName_.IsEmpty() || name == originalName_ ?
-        _("Saves the filter and turns it on.") : _("Saves the filter under its new name and turns it on."));
+    wxString saveTip = originalName_.IsEmpty() || name == originalName_ ?
+        _("Saves the filter and turns it on.") : _("Saves the filter under its new name and turns it on.");
+    // TRANSLATORS: %s is a folder.
+    saveTip += "\n" + wxString::Format(_("Saved Filters are kept in %s"), callbacks_.folder);
+    saveButton_->SetToolTip(saveTip);
 }
 
-void ReporterFilterEditor::save_(bool replace)
+bool ReporterFilterEditor::save_(bool replace)
 {
     // (The state is kept up to date as things are typed.)
-    if (callbacks_.save && callbacks_.save(*this, replace)) Close();
+    return callbacks_.save && callbacks_.save(*this, replace ? originalName_ : wxString());
+}
+
+void ReporterFilterEditor::apply_()
+{
+    if (!save_(true)) return;
+
+    // From here on it's an existing filter that's being edited.
+    originalName_ = enteredName_();
+    SetTitle(_("Edit Saved Filter"));
+    saveAsNewButton_->Show();
+    Layout();
+    updateState_();
 }
 
 QuickFilterValueDialog::QuickFilterValueDialog(wxWindow* parent, wxString const& prompt, wxString const& value,
-                                               bool upperCase, CountShown countShown)
+                                               bool upperCase, std::vector<wxString> const& choices,
+                                               bool severalValues, CountShown countShown)
     : wxDialog(parent, wxID_ANY, _("Quick Filter"), wxDefaultPosition, wxDefaultSize,
                wxDEFAULT_DIALOG_STYLE)
     , countShown_(std::move(countShown))
@@ -570,14 +596,32 @@ QuickFilterValueDialog::QuickFilterValueDialog(wxWindow* parent, wxString const&
     auto promptText = new wxStaticText(this, wxID_ANY, prompt);
     sizer->Add(promptText, 0, wxALL, FromDIP(10));
 
-    value_ = new wxTextCtrl(this, wxID_ANY, upperCase ? value.Upper() : value);
-    value_->SetName("quickFilter.value");
     // (A callsign isn't put in upper case as it's typed: ForceUpper() on GTK
     // leaves the cursor before each character, so "GM" came out as "MG". It's
     // upper case when it's used, and in the count below.)
+    wxString initial = upperCase ? value.Upper() : value;
+    wxControl* box = nullptr;
+    if (choices.empty())
+    {
+        auto text = new wxTextCtrl(this, wxID_ANY, initial);
+        value_ = text;
+        box = text;
+    }
+    else
+    {
+        auto list = new wxComboBox(this, wxID_ANY, initial, wxDefaultPosition, wxDefaultSize, 0, nullptr,
+                                   static_cast<int>(wxCB_DROPDOWN));
+        for (auto& choice : choices) list->Append(choice);
+        list->ChangeValue(initial);
+        if (severalValues) list->Bind(wxEVT_COMBOBOX, [this, list](wxCommandEvent&) { addChoice_(list); });
+        else list->Bind(wxEVT_COMBOBOX, [this](wxCommandEvent&) { valueChanged_(); });
+        value_ = list;
+        box = list;
+    }
+    box->SetName("quickFilter.value");
     // (Wide enough for several callsigns.)
-    value_->SetMinSize(wxSize(FromDIP(300), -1));
-    sizer->Add(value_, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(10));
+    box->SetMinSize(wxSize(FromDIP(300), -1));
+    sizer->Add(box, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(10));
 
     // (Room for the count before it's worked out, so the dialog doesn't
     // change size.)
@@ -589,15 +633,47 @@ QuickFilterValueDialog::QuickFilterValueDialog(wxWindow* parent, wxString const&
     SetSizerAndFit(sizer);
     CentreOnParent();
 
-    value_->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { updateCount_(); });
+    shown_ = before_ = initial;
+    box->Bind(wxEVT_TEXT, [this](wxCommandEvent&) { valueChanged_(); });
     updateCount_();
-    value_->SetFocus();
+    box->SetFocus();
     value_->SelectAll();
 }
 
 wxString QuickFilterValueDialog::getValue() const
 {
     return value_->GetValue();
+}
+
+void QuickFilterValueDialog::valueChanged_()
+{
+    wxString text = value_->GetValue();
+    if (text != shown_) before_ = shown_;
+    shown_ = text;
+    updateCount_();
+}
+
+void QuickFilterValueDialog::addChoice_(wxComboBox* list)
+{
+    valueChanged_();
+
+    // (The text may or may not have been changed to what's chosen already.)
+    wxString chosen = list->GetStringSelection();
+    wxString before = (shown_ == chosen ? before_ : shown_).Strip(wxString::both);
+    bool already = false;
+    wxStringTokenizer tokens(before, " ,\t", wxTOKEN_STRTOK);
+    while (tokens.HasMoreTokens())
+    {
+        if (tokens.GetNextToken().CmpNoCase(chosen) == 0) already = true;
+    }
+    wxString combined = before;
+    if (!already) combined += (combined.IsEmpty() ? "" : " ") + chosen;
+
+    value_->ChangeValue(combined);
+    value_->SetInsertionPointEnd();
+    before_ = before;
+    shown_ = combined;
+    updateCount_();
 }
 
 void QuickFilterValueDialog::updateCount_()
