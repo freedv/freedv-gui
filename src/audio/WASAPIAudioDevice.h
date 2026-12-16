@@ -8,14 +8,14 @@
 //  All rights reserved.
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //=========================================================================
@@ -34,8 +34,8 @@
 #include <audioclient.h>
 #include "IAudioEngine.h"
 #include "IAudioDevice.h"
-#include "../util/Win32COMObject.h"
-#include "../util/Win32COMPointer.h"
+#include "Win32COMObject.h"
+#include "Win32COMPointer.h"
 
 class WASAPIAudioDevice : public Win32COMObject, public IAudioDevice
 {
