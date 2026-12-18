@@ -523,7 +523,7 @@ FreeDV remembers both, and whether each was on, for next time.
   editor shows how many stations that is as you go.
 * **Changing one:** Manage Filters->Edit... changes the chosen filter. If you change its name, **Save** renames it and
   **Save as new** keeps the original and makes another.
-* **Removing a condition:** click the **-** at the end of its row, or select the row by clicking its number and press
+* **Removing a condition:** click the bin at the end of its row, or select the row by clicking its number and press
   Delete.
 * **Seeing the effect:** **Apply** saves the filter and turns it on, leaving the editor open. (Cancel doesn't undo what's
   been applied.)

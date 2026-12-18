@@ -24,8 +24,13 @@
 #include "dlg_reporter_filters.h"
 
 #include <algorithm>
+#include <cstring>
+#include <map>
+#include <memory>
 #include <utility>
 
+#include <wx/bmpbndl.h>
+#include <wx/graphics.h>
 #include <wx/settings.h>
 
 #include <wx/tokenzr.h>
@@ -50,6 +55,66 @@ wxComboBox* newList(wxWindow* parent)
 {
     return new wxComboBox(parent, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0, nullptr,
                           static_cast<int>(wxCB_DROPDOWN) | static_cast<int>(wxCB_READONLY));
+}
+
+constexpr int BIN_ICON_SIZE = 14;
+
+// A bin, drawn in the given colour, for each row's remove button.
+wxBitmap drawBinIcon(int size, wxColour const& colour)
+{
+    wxImage image(size, size);
+    image.InitAlpha();
+    std::memset(image.GetAlpha(), 0, size * size);
+
+    std::unique_ptr<wxGraphicsContext> gc(wxGraphicsContext::Create(image));
+    if (gc)
+    {
+        gc->SetAntialiasMode(wxANTIALIAS_DEFAULT);
+        // On a 14x14 grid, with the lines along the middle of its squares,
+        // like the Reporter's funnels, so they're sharp at 1x.
+        double u = size / 14.0;
+        wxGraphicsPath bin = gc->CreatePath();
+
+        // Handle and lid.
+        bin.MoveToPoint(5.5 * u, 3.5 * u);
+        bin.AddLineToPoint(5.5 * u, 1.5 * u);
+        bin.AddLineToPoint(8.5 * u, 1.5 * u);
+        bin.AddLineToPoint(8.5 * u, 3.5 * u);
+        bin.MoveToPoint(1.5 * u, 3.5 * u);
+        bin.AddLineToPoint(12.5 * u, 3.5 * u);
+
+        // Body. (Straight sides, as slanted ones blur at 1x.)
+        bin.MoveToPoint(2.5 * u, 3.5 * u);
+        bin.AddLineToPoint(2.5 * u, 12.5 * u);
+        bin.AddLineToPoint(11.5 * u, 12.5 * u);
+        bin.AddLineToPoint(11.5 * u, 3.5 * u);
+
+        // Ribs.
+        bin.MoveToPoint(5.5 * u, 5.5 * u);
+        bin.AddLineToPoint(5.5 * u, 10.5 * u);
+        bin.MoveToPoint(8.5 * u, 5.5 * u);
+        bin.AddLineToPoint(8.5 * u, 10.5 * u);
+
+        gc->SetPen(wxPen(colour, wxRound(u)));
+        gc->StrokePath(bin);
+    }
+    gc.reset(); // (the image is only written to when it's done with)
+    return wxBitmap(image);
+}
+
+// The bin in the buttons' text colour, so it suits light and dark themes.
+wxBitmapBundle binIcon()
+{
+    static std::map<wxUint32, wxBitmapBundle> icons;
+    wxColour colour = wxSystemSettings::GetColour(wxSYS_COLOUR_BTNTEXT);
+    auto& icon = icons[colour.GetRGBA()];
+    if (!icon.IsOk())
+    {
+        // (At 2x too, for high-DPI screens.)
+        icon = wxBitmapBundle::FromBitmaps(drawBinIcon(BIN_ICON_SIZE, colour),
+                                           drawBinIcon(2 * BIN_ICON_SIZE, colour));
+    }
+    return icon;
 }
 
 void selectInList(wxComboBox* list, int selection)
@@ -243,7 +308,8 @@ void ReporterFilterEditor::rebuildRows_()
         controls.value = new wxComboBox(rowPanel_, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(180, -1));
         controls.unit = new wxStaticText(rowPanel_, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(60, -1));
 
-        controls.remove = new wxButton(rowPanel_, wxID_ANY, "-", wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+        controls.remove = new wxButton(rowPanel_, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+        controls.remove->SetBitmap(binIcon());
 
         controls.selector->SetName(wxString::Format("filterEditor.row%d", index));
         controls.field->SetName(wxString::Format("filterEditor.option%d", index));
