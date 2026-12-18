@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv 3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-18 00:11+0000\n"
+"POT-Creation-Date: 2026-12-18 18:02+0000\n"
 "PO-Revision-Date: 2026-11-07 20:35+0200\n"
 "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
 "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
@@ -145,7 +145,7 @@ msgstr "Pastiprinājums"
 msgid "Q"
 msgstr "Q"
 
-#: src/gui/dialogs/dlg_filter.h src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/dlg_filter.h
 msgid "Filter"
 msgstr "Filtrs"
 
@@ -1028,7 +1028,7 @@ msgid "Description:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Shown with the name in the Filter button's menu (optional)."
+msgid "Shown with the name in the SF button's menu (optional)."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
@@ -1490,6 +1490,18 @@ msgstr "josla"
 msgid "freq."
 msgstr "frekv."
 
+#. TRANSLATORS: short for Saved Filter.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "SF"
+msgstr "D"
+
+#. TRANSLATORS: short for Quick Filter.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "QF"
+msgstr "Q"
+
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Message:"
 msgstr "Ziņojums:"
@@ -1666,16 +1678,23 @@ msgstr "Filtrs"
 msgid "Your Quick Filter conflicts and can't be applied."
 msgstr ""
 
+#. TRANSLATORS: %s is the filter's name, e.g. "DX".
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Click: filter on/off (amber = on)"
+#, fuzzy, c-format
+msgid "Saved Filter: %s"
+msgstr "Filtrs"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Click: Saved Filter on/off (amber = on)"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Right-click: choose a filter"
-msgstr ""
+#, fuzzy
+msgid "Right-click: choose a Saved Filter"
+msgstr "Filtrs"
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Click or right-click: choose a filter"
+msgid "Saved Filter: none (click or right-click to choose one)"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
