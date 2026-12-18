@@ -1984,14 +1984,14 @@ def test_updates_while_sorted():
             check_equal(row_for(app, "K1ABC")[STATUS], "TX", "K1ABC's status after saying TX again")
             k1abc.transmit("RADEV1", False)
             wait_for_cell(app, "K1ABC", STATUS, "RX")
-            k1abc.transmit("8PSK", False)  # a new mode while still receiving
-            wait_for_cell(app, "K1ABC", TX_MODE, "8PSK")
+            k1abc.transmit("700E", False)  # a new mode while still receiving
+            wait_for_cell(app, "K1ABC", TX_MODE, "700E")
 
             # The mode last used: the same mode again changes nothing.
             sort_by(TX_MODE)
-            k1abc.transmit("8PSK", False)  # 8PSK was already its last mode
+            k1abc.transmit("700E", False)  # 700E was already its last mode
             time.sleep(1)
-            check_equal(row_for(app, "K1ABC")[TX_MODE], "8PSK", "K1ABC's mode after using it again")
+            check_equal(row_for(app, "K1ABC")[TX_MODE], "700E", "K1ABC's mode after using it again")
             k1abc.transmit("700D", True)
             wait_for_cell(app, "K1ABC", TX_MODE, "700D")
             k1abc.transmit("700D", False)
@@ -2022,7 +2022,7 @@ def test_updates_while_sorted():
             check_equal(row_for(app, "K1ABC")[RX_CALLSIGN], "ZL1ZZ", "K1ABC's RX callsign after hearing it again")
             vk5dgr.receive("K1ABC", "RADEV1", 5)
             wait_for_cell(app, "VK5DGR", RX_CALLSIGN, "K1ABC")
-            k1abc.receive("ZL1ZZ", "8PSK", 20)  # same callsign and SNR, new mode
+            k1abc.receive("ZL1ZZ", "700E", 20)  # same callsign and SNR, new mode
             time.sleep(1)
             check_equal(row_for(app, "K1ABC")[RX_CALLSIGN], "ZL1ZZ",
                         "K1ABC's RX callsign after a mode-only reception")
