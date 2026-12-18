@@ -26,6 +26,7 @@ bool defaultsMatchApplication()
     result &= check("hamlibSerialRate", rig.hamlibSerialRate.get(), 0u);
     result &= check("hamlibSerialPort", rig.hamlibSerialPort.get(), "");
     result &= check("hamlibPttSerialPort", rig.hamlibPttSerialPort.get(), "");
+    result &= check("hamlibSerialHandshake", rig.hamlibSerialHandshake.get(), "Default");
     result &= check("hamlibForceRTSOn", rig.hamlibForceRTSOn.get(), false);
     result &= check("hamlibForceDTROn", rig.hamlibForceDTROn.get(), false);
     result &= check("useSerialPTT", rig.useSerialPTT.get(), false);
@@ -63,6 +64,7 @@ bool roundTripPreservesValues()
     rig.hamlibSerialRate = 9600;
     rig.hamlibSerialPort = wxString::FromUTF8("/dev/ttyUSB0");
     rig.hamlibPttSerialPort = wxString::FromUTF8("/dev/ttyUSB1");
+    rig.hamlibSerialHandshake = wxString::FromUTF8("XONXOFF");
     rig.hamlibForceRTSOn = true;
     rig.useSerialPTT = true;
     rig.serialPTTPort = wxString::FromUTF8("/dev/ttyS0");
@@ -94,6 +96,7 @@ bool roundTripPreservesValues()
     result &= check("hamlibSerialRate", afterRestart.hamlibSerialRate.get(), 9600u);
     result &= check("hamlibSerialPort", afterRestart.hamlibSerialPort.get(), "/dev/ttyUSB0");
     result &= check("hamlibPttSerialPort", afterRestart.hamlibPttSerialPort.get(), "/dev/ttyUSB1");
+    result &= check("hamlibSerialHandshake", afterRestart.hamlibSerialHandshake.get(), "XONXOFF");
     result &= check("hamlibForceRTSOn", afterRestart.hamlibForceRTSOn.get(), true);
     result &= check("useSerialPTT", afterRestart.useSerialPTT.get(), true);
     result &= check("serialPTTPort", afterRestart.serialPTTPort.get(), "/dev/ttyS0");

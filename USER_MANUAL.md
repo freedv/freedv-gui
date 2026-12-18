@@ -181,6 +181,15 @@ Hamlib comes with a default serial rate for each radio.  If your radio
 has a different serial rate change the Serial Rate drop down box to
 match your radio.
 
+Hamlib also chooses how the serial port's flow control is handled, which
+for some radios means waiting for a CTS line that never comes: USB to
+serial interfaces often carry only the TX, RX and ground wires.  If FreeDV
+times out while connecting to a radio that works with other programs,
+change the Serial Handshake drop down box to "None".  "Default" leaves
+whatever Hamlib has for the radio in place.  Importing settings from WSJT-X
+(or WS, JTDX or JS8Call) in the Setup Wizard brings its handshake setting
+across too.
+
 When **Test** is pressed, the "Serial Params" field is populated and
 displayed.  This will help track down any mismatches between Hamlib
 and your radio.
@@ -1017,6 +1026,8 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649, #1690) - thanks @barjac!
     * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
     * FreeDV Reporter: add Saved Filters, chosen and turned off and on with one button, and shared as files. Filters set from a column's heading are now one Quick Filter, with more comparisons, which can be saved as Saved Filters. The idle filter is now in the Last TX heading's menu and in Saved Filters, so needs to be set up again if it was on; column filters from earlier versions aren't carried over. (PR #1677)
+    * Move every Predefined Frequency below 10 MHz down by 3 kHz, except for 60 meters (one time only). (PR #1663)
+    * Hamlib: Add serial flow control option. (PR #1699)
 2. Bugfixes:
     * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
     * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)
@@ -1024,6 +1035,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings and Setup Wizard: with reporting on, require a callsign and a valid grid square/locator before saving, and show a grid square that isn't one in red. The Setup Wizard says when a grid square imported from another program isn't one, instead of importing it. (PR #1655, #1659)
     * Settings: let a frequency too small to show, saved by an earlier version, be removed from the list. (PR #1660)
     * Settings and Setup Wizard: with reporting on, require a callsign FreeDV Reporter accepts, and show one it won't in red. The Setup Wizard says when a callsign imported from another program isn't one, instead of importing it. (PR #1670, #1672)
+    * Various memory safety improvements. (PR #1687)
 3. Build system:
     * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
     * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)

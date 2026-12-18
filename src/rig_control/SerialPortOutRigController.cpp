@@ -43,6 +43,10 @@ void SerialPortOutRigController::onConnected_()
 
 SerialPortOutRigController::~SerialPortOutRigController()
 {
+    // As in ~SerialPortRigController(): the unkey done below isn't something
+    // to report to an application that has let go of this controller.
+    stopReporting();
+
     // Disable PTT before shutdown.
     std::shared_ptr<std::promise<void>> prom = std::make_shared<std::promise<void> >();
     auto fut = prom->get_future();
@@ -54,6 +58,12 @@ SerialPortOutRigController::~SerialPortOutRigController()
     fut.wait();
     
     waitForAllTasksComplete_();
+}
+
+void SerialPortOutRigController::stopReporting()
+{
+    SerialPortRigController::stopReporting();
+    enqueue_([this]() { onPttChange.clear(); });
 }
 
 void SerialPortOutRigController::ptt(bool state)
