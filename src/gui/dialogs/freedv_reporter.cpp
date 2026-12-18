@@ -255,11 +255,11 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
 namespace
 {
 // A funnel for the headings of the columns that are filtered, and for the
-// Quick Filter's button. What it's filled with is for the Quick Filter: the
-// Filter button's amber or, while that's off (or, on the button, there's
-// none), grey. A blue outline is for the Saved Filter, so that a column
-// in both shows both.
-enum class FunnelFill { NONE, AMBER, GREY };
+// SF and QF buttons. In a heading, what it's filled with is for the Quick
+// Filter: amber while that's on, grey while it's off. A blue outline is for
+// the Saved Filter, so that a column in both shows both. On the buttons, a
+// filled funnel (blue for SF, amber for QF) says there's a filter to turn on.
+enum class FunnelFill { NONE, AMBER, GREY, BLUE };
 wxBitmapBundle filterIcon(FunnelFill fill, bool savedFilter = false); // (below)
 }
 
@@ -451,13 +451,18 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     bandFilterSizer->Add(m_trackExactFreq, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
     m_trackExactFreq->Enable(false);
     
-    m_filterToggle = new wxToggleButton(this, wxID_ANY, _("Filter"), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+    // TRANSLATORS: short for Saved Filter.
+    m_filterToggle = new wxToggleButton(this, wxID_ANY, _("SF"), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+    m_filterToggle->SetBitmap(filterIcon(FunnelFill::NONE, true));
+    m_filterToggle->SetBitmapPosition(wxRIGHT);
     bandFilterSizer->Add(m_filterToggle, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
     m_filterToggle->Bind(wxEVT_TOGGLEBUTTON, &FreeDVReporterDialog::OnFilterToggle, this);
 
     // The Quick Filter's on/off: the same funnel as its columns' headings.
-    m_quickFilterToggle = new wxToggleButton(this, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
+    // TRANSLATORS: short for Quick Filter.
+    m_quickFilterToggle = new wxToggleButton(this, wxID_ANY, _("QF"), wxDefaultPosition, wxDefaultSize, wxBU_EXACTFIT);
     m_quickFilterToggle->SetBitmap(filterIcon(FunnelFill::GREY));
+    m_quickFilterToggle->SetBitmapPosition(wxRIGHT);
     bandFilterSizer->Add(m_quickFilterToggle, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
     m_quickFilterToggle->Bind(wxEVT_TOGGLEBUTTON, &FreeDVReporterDialog::OnQuickFilterToggle, this);
     
@@ -2064,30 +2069,36 @@ void FreeDVReporterDialog::updateFilterToggle_()
     m_filterToggle->SetBackgroundColour(chosenFilterOn_ ? AMBER : wxNullColour);
     m_filterToggle->SetForegroundColour(chosenFilterOn_ ? *wxBLACK : wxNullColour);
 
-    m_filterToggle->SetLabel(_("Filter"));
+    auto filter = filterStore_->find(chosenFilter_);
+    if (filterIconBlue_ != (filter != nullptr))
+    {
+        // (Set only when it changes: on GTK, setting it redraws the button.)
+        filterIconBlue_ = filter != nullptr;
+        m_filterToggle->SetBitmap(filterIcon(filterIconBlue_ ? FunnelFill::BLUE : FunnelFill::NONE, true));
+    }
 
     wxString tip;
-    auto filter = filterStore_->find(chosenFilter_);
     if (filter != nullptr)
     {
-        tip = filter->name;
-        if (!filter->description.IsEmpty()) tip += ": " + filter->description;
+        // TRANSLATORS: %s is the filter's name, e.g. "DX".
+        tip = wxString::Format(_("Saved Filter: %s"), filter->name);
+        if (!filter->description.IsEmpty()) tip += " (" + filter->description + ")";
         tip += "\n";
-        tip += _("Click: filter on/off (amber = on)");
+        tip += _("Click: Saved Filter on/off (amber = on)");
         tip += "\n";
-        tip += _("Right-click: choose a filter");
+        tip += _("Right-click: choose a Saved Filter");
     }
     else
     {
-        tip = _("Click or right-click: choose a filter");
+        tip = _("Saved Filter: none (click or right-click to choose one)");
     }
     m_filterToggle->SetToolTip(tip);
     m_filterToggle->Refresh();
 
     if (m_quickFilterToggle == nullptr) return;
 
-    // Amber when on, as the Filter button is. Off, its funnel stays amber
-    // while there's a Quick Filter to turn back on; with none, it's grey.
+    // Amber when on, as SF is. Off, its funnel stays amber while there's a
+    // Quick Filter to turn back on; with none, it's grey.
     bool quickOn = !quickFilter.empty() && model->isQuickFilterOn();
     m_quickFilterToggle->Enable(!quickFilter.empty());
     if (quickFilterIconAmber_ != !quickFilter.empty())
@@ -2098,6 +2109,7 @@ void FreeDVReporterDialog::updateFilterToggle_()
     }
     m_quickFilterToggle->SetValue(quickOn);
     m_quickFilterToggle->SetBackgroundColour(quickOn ? AMBER : wxNullColour);
+    m_quickFilterToggle->SetForegroundColour(quickOn ? *wxBLACK : wxNullColour);
 
     wxString quickTip;
     if (quickFilter.empty())
@@ -2422,14 +2434,17 @@ wxBitmap drawFilterIcon(int size, FunnelFill fill, bool savedFilter)
         funnel.AddLineToPoint(5.5 * u, 7.0 * u);
         funnel.CloseSubpath();
 
+        const wxColour BLUE(30, 120, 230);
         bool amber = fill == FunnelFill::AMBER;
         if (fill != FunnelFill::NONE)
         {
-            gc->SetBrush(wxBrush(amber ? wxColour(255, 191, 0) : wxColour(176, 176, 176)));
+            wxColour inside = amber ? wxColour(255, 191, 0) : wxColour(176, 176, 176);
+            if (fill == FunnelFill::BLUE) inside = BLUE;
+            gc->SetBrush(wxBrush(inside));
             gc->FillPath(funnel);
         }
         wxColour outline = amber ? wxColour(122, 90, 0) : wxColour(96, 96, 96);
-        if (savedFilter) outline = wxColour(30, 120, 230);
+        if (savedFilter) outline = fill == FunnelFill::BLUE ? wxColour(15, 60, 140) : BLUE;
         gc->SetPen(wxPen(outline, wxRound(u)));
         gc->StrokePath(funnel);
     }

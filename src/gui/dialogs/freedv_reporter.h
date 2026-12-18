@@ -204,6 +204,7 @@ class FreeDVReporterDialog : public wxFrame
         wxToggleButton* m_filterToggle = nullptr;
         wxToggleButton* m_quickFilterToggle = nullptr; // a funnel
         bool quickFilterIconAmber_ = false; // its funnel's colour, as last set
+        bool filterIconBlue_ = false; // whether SF's funnel is filled, as last set
         wxComboBox* m_bandFilter;
         wxCheckBox* m_trackFrequency;
         wxRadioButton* m_trackFreqBand;

@@ -506,11 +506,11 @@ FreeDV remembers both, and whether each was on, for next time.
 
 ### Saved Filters
 
-* **Choosing one:** right-click the **Filter** button at the bottom of the window and pick it from the list, which also
-  turns it on. It's ticked in the list; choose it again to untick it, so that no Saved Filter is in use. While none is
+* **Choosing one:** right-click the **SF** (Saved Filter) button at the bottom of the window and pick it from the list,
+  which also turns it on. It's ticked in the list; choose it again to untick it, so that no Saved Filter is in use. While none is
   in use, a normal click on the button opens the list too.
-* **Turning it off and on:** click the **Filter** button. It's amber while the filter is on. Hover over it to see which
-  filter it is.
+* **Turning it off and on:** click the **SF** button. Its funnel is filled blue while a Saved Filter is chosen, and the
+  button is amber while the filter is on. Hover over it to see which filter it is.
 * **Seeing what it filters:** while it's on, the headings of its columns show a funnel with a blue outline. On Linux,
   hovering over such a heading shows what it's filtered by.
 * **Making one from what's listed now:** set a Quick Filter (see below) so that the list shows the stations you want,
@@ -558,15 +558,15 @@ While there's a Quick Filter:
 
 * The headings of its columns show an amber funnel, which also has the blue outline if the Saved Filter that's on
   filters that column too. On Linux, hovering over such a heading shows what it's filtered by.
-* **Turning it off and on:** click the funnel button next to the Filter button. It's amber while the Quick Filter
-  is on. Off, every station shows again but the Quick Filter is kept, and its headings' funnels turn grey, so you
+* **Turning it off and on:** click the **QF** (Quick Filter) button next to the SF button. Its funnel is filled
+  amber while there's a Quick Filter, and the button is amber while it's on. Off, every station shows again but the Quick Filter is kept, and its headings' funnels turn grey, so you
   can briefly see what it's hiding. Changing it from a heading turns it back on.
 * **Removing or changing one condition:** the ones that are set are ticked in the heading's menu. Choose it again to
   untick it, which removes it. To change its value, tick it once more: the box opens with the value it had.
 * **Remove this column from Quick Filter**, in a heading's menu, removes everything set on that column.
 * **Clear all columns from Quick Filter**, in any heading's menu, removes all of it.
 
-With no Quick Filter, the funnel button's funnel is grey and the button can't be clicked.
+With no Quick Filter, the QF button's funnel is grey and the button can't be clicked.
 
 ### When the two conflict
 
@@ -576,7 +576,7 @@ on, isn't a conflict.) Rather than leaving the list empty with no explanation:
 
 * **Setting a Quick Filter** that conflicts with the Saved Filter that's on: it isn't applied. **Back** returns to
   the value to change it; **OK** leaves the Quick Filter as it was.
-* **Turning a Saved Filter on**, by choosing it or with the Filter button: the Saved Filter wins, and the whole Quick
+* **Turning a Saved Filter on**, by choosing it or with the SF button: the Saved Filter wins, and the whole Quick
   Filter is cleared, even while it's off.
 * **Saving a Saved Filter** that conflicts with the Quick Filter: it's always saved, then you're asked which to keep.
   **Keep Quick Filter** leaves the saved one off; **Use Saved Filter** turns it on and clears the Quick Filter.

@@ -181,7 +181,7 @@ ReporterFilterEditor::ReporterFilterEditor(wxWindow* parent, ReporterFilter::Nam
     description_ = new wxTextCtrl(this, wxID_ANY, filter.description);
     description_->SetName("filterEditor.description");
     description_->SetMaxLength(ReporterFilterStore::MAX_DESCRIPTION_LENGTH);
-    description_->SetToolTip(_("Shown with the name in the Filter button's menu (optional)."));
+    description_->SetToolTip(_("Shown with the name in the SF button's menu (optional)."));
     nameSizer->Add(description_, 2, ALL_CENTRED, 5);
     mainSizer->Add(nameSizer, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
 
