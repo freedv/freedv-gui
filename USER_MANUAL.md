@@ -188,7 +188,9 @@ times out while connecting to a radio that works with other programs,
 change the Serial Handshake drop down box to "None".  "Default" leaves
 whatever Hamlib has for the radio in place.  Importing settings from WSJT-X
 (or WS, JTDX or JS8Call) in the Setup Wizard brings its handshake setting
-across too.
+across too.  With "None" or "XONXOFF", FreeDV also turns the serial port's
+RTS line off, as some radios transmit while it's on; check "Force RTS"
+if your interface needs it (for example, to power it).
 
 When **Test** is pressed, the "Serial Params" field is populated and
 displayed.  This will help track down any mismatches between Hamlib
