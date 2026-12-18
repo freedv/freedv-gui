@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv-3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-13 12:39+0000\n"
+"POT-Creation-Date: 2026-12-18 00:11+0000\n"
 "PO-Revision-Date: 2026-11-03 18:10+0100\n"
 "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
 "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
@@ -103,7 +103,8 @@ msgstr ""
 msgid "Enable"
 msgstr "Aktivera"
 
-#: src/gui/dialogs/dlg_filter.cpp
+#: src/gui/dialogs/dlg_filter.cpp src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Default"
 msgstr "Standard"
 
@@ -293,16 +294,31 @@ msgid "Serial Rate:"
 msgstr "Seriehastighet:"
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+#, fuzzy
+msgid "Serial Handshake:"
+msgstr "Seriehastighet:"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid ""
+"Flow control on the Hamlib serial port; choose None for radios whose USB "
+"interface has no RTS/CTS lines"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "None"
+msgstr "Ingen"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Hardware"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "PTT uses:"
 msgstr "PTT använder:"
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "PTT Serial Device:"
 msgstr "Seriell PTT-enhet:"
-
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "None"
-msgstr "Ingen"
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "CAT via Data port"
@@ -1011,7 +1027,7 @@ msgid "Description:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-msgid "Shown with the name in the Filter menu (optional)."
+msgid "Shown with the name in the Filter button's menu (optional)."
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
@@ -1028,22 +1044,25 @@ msgid "Add condition"
 msgstr "%d sekund återstår"
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
-#, fuzzy
-msgid "Remove condition"
-msgstr "%d sekund återstår"
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
-#, fuzzy
-msgid "Removes the selected row."
-msgstr "Ta bort markerade från listan"
-
-#: src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "Save as new"
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "Save"
 msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Apply"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Saves the filter and turns it on, leaving this window open."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy
+msgid "Remove this condition"
+msgstr "%d sekund återstår"
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 msgid ""
@@ -1098,6 +1117,12 @@ msgstr ""
 #: src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "Saves the filter under its new name and turns it on."
 msgstr ""
+
+#. TRANSLATORS: %s is a folder.
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy, c-format
+msgid "Saved Filters are kept in %s"
+msgstr "Filter"
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy
@@ -1534,6 +1559,15 @@ msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy
+msgid "Save filter as..."
+msgstr "Filter"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Save the full current filter state as a new filter"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
 msgid "Edit..."
 msgstr "&Redigera inställningar..."
 
@@ -1637,7 +1671,11 @@ msgid "Click: filter on/off (amber = on)"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Choose a filter from the Filter menu"
+msgid "Right-click: choose a filter"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Click or right-click: choose a filter"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1732,6 +1770,11 @@ msgstr "Filter"
 msgid "Couldn't write %s."
 msgstr "Kunde inte öppna: %s"
 
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "idle %s"
+msgstr ""
+
 #. TRANSLATORS: %s is what a column's filtered by, e.g. "less than 1000km".
 #: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy, c-format
@@ -1741,6 +1784,12 @@ msgstr "Filter"
 #: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy, c-format
 msgid "Quick Filter (off): %s"
+msgstr "Filter"
+
+#. TRANSLATORS: the filter's name, then what it filters a column by, e.g. "less than 1000km".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy, c-format
+msgid "Saved Filter \"%s\": %s"
 msgstr "Filter"
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1753,6 +1802,12 @@ msgstr "Ange värde för kolumnfiltret:"
 #, fuzzy, c-format
 msgid "Enter value for Quick Filter (%s):"
 msgstr "Ange värde för kolumnfiltret:"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid ""
+"Time since the station last transmitted or, if it hasn't yet, since it "
+"connected."
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
@@ -1771,6 +1826,16 @@ msgstr "Backsteg"
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "OK"
 msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Idle less than (minutes)"
+msgstr "Inaktiv mer än (minuter)..."
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Idle more than (minutes)"
+msgstr "Inaktiv mer än (minuter)..."
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Remove this column from Quick Filter"
@@ -3189,6 +3254,10 @@ msgid "Voice Keyer: Playing file %s to mic input"
 msgstr "Röstnycklare: spelar upp filen %s till mikrofoningången"
 
 #, fuzzy
+#~ msgid "Removes the selected row."
+#~ msgstr "Ta bort markerade från listan"
+
+#, fuzzy
 #~ msgid "Clear Quick Filter"
 #~ msgstr "Rensa kolumnfilter"
 
@@ -3202,9 +3271,6 @@ msgstr "Röstnycklare: spelar upp filen %s till mikrofoningången"
 #, fuzzy
 #~ msgid "Filter Off"
 #~ msgstr "Filter"
-
-#~ msgid "Idle more than (minutes)..."
-#~ msgstr "Inaktiv mer än (minuter)..."
 
 #~ msgid "Disabled"
 #~ msgstr "Inaktiverad"
