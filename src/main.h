@@ -448,7 +448,13 @@ class MainFrame : public TopFrame
         void StopRecFileFromDecoder();
         void StopRecFileFromMic();
         
+        // Whether FreeDV Reporter is told this station only receives: with one
+        // sound card, or "Force RX Only reporting" on. Transmitting is still
+        // possible in the latter case; it just isn't reported there.
         bool isReceiveOnly();
+
+        // Whether this station can transmit (it has the second sound card).
+        bool canTransmit();
 
     protected:
 
@@ -760,6 +766,9 @@ class MainFrame : public TopFrame
         void tryApplyPendingSettings_();
         void applySettingsWhileRunning_(uint32_t effects);
         void updateTransmitControls_();
+
+        // Whether a reporter is told when this station transmits.
+        bool reportsTransmitTo_(std::shared_ptr<IReporter> const& reporter);
 
         void executeOnUiThreadAndWait_(std::function<void()> fn);
         

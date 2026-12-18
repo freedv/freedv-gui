@@ -1385,6 +1385,67 @@ def test_off_at_start():
                         "Saved as turned off")
 
 
+def test_force_receive_only():
+    """With "Force RX Only reporting", FreeDV can still transmit, but FreeDV
+    Reporter isn't told: it lists the station as receive only and never sees
+    it transmit. (Issue #1703.)"""
+    def transmit(app):
+        check(app.get("main.btnPTT")["enabled"], "XMIT enabled")
+        app.click("main.btnPTT")
+        app.wait_until(lambda: app.state()["transmitting"], timeout=15, description="FreeDV to transmit")
+        time.sleep(1)
+        app.click("main.btnPTT")
+        app.wait_until(lambda: not app.state()["transmitting"] and app.get("main.btnOnOff")["enabled"],
+                       timeout=15, description="FreeDV to go back to receive")
+
+    def as_listed(server):
+        """What a viewer connecting now is told about FreeDV: whether it's
+        receive only, and when it last transmitted (None if never)."""
+        with server.viewer() as viewer:
+            connection = viewer.wait_for_event("new_connection", CALLSIGN_OF_FREEDV)
+            tx = viewer.wait_for_event("tx_report", CALLSIGN_OF_FREEDV)
+            return connection["rx_only"], tx["last_tx"]
+
+    with audio_devices(), ReporterServer() as server:
+        watcher = server.viewer()
+        settings = reporter_settings(server.hostname, **{"/Reporting/FreeDV/ForceReceiveOnly": True})
+        settings.update(audio_settings())
+        with freedvtest.start(settings=settings) as app:
+            app.wait_for_window("main")
+            start_modem_only(app)
+            app.wait_until(lambda: CALLSIGN_OF_FREEDV in watcher.callsigns(), timeout=15,
+                           description="FreeDV to be listed on the server")
+            check_equal(as_listed(server), (True, None), "FreeDV as listed (receive only, last TX)")
+
+            # Transmitting: by the XMIT button and by the PTT key, as usual...
+            transmit(app)
+            app.activate("main")
+            app.key("main.notebook", "Space")
+            app.wait_until(lambda: app.state()["transmitting"], timeout=15,
+                           description="FreeDV to transmit on the PTT key")
+            app.key("main.notebook", "Space")
+            app.wait_until(lambda: not app.state()["transmitting"] and app.get("main.btnOnOff")["enabled"],
+                           timeout=15, description="FreeDV to go back to receive on the PTT key")
+
+            # ...but the server never hears of it.
+            time.sleep(3)
+            check_equal(as_listed(server), (True, None), "FreeDV as listed after transmitting")
+            check_equal([data for data in watcher.events("tx_report", CALLSIGN_OF_FREEDV) if data["transmitting"]],
+                        [], "TX reports seen by a viewer")
+
+            # Turned off while running, transmitting is reported again.
+            change_settings(app, "Reporting", ckboxFreeDVReporterForceReceiveOnly=False)
+            app.wait_until(lambda: CALLSIGN_OF_FREEDV in watcher.callsigns() and
+                           as_listed(server)[0] is False, timeout=15,
+                           description="FreeDV to be listed as transmitting too")
+            transmit(app)
+            app.wait_until(lambda: as_listed(server)[1] is not None, timeout=15,
+                           description="the server to have FreeDV's transmission")
+
+            stop_modem(app)
+            quit_and_check_log(app)
+
+
 def test_qsy_with_radio():
     """Being asked to change frequency with a radio that FreeDV can retune:
     it offers to."""
@@ -3219,6 +3280,7 @@ SCENARIOS = {
     "turn_off": test_turn_off,
     "off_at_start": test_off_at_start,
     "settings_while_running": test_settings_while_running,
+    "force_receive_only": test_force_receive_only,
     "qsy_with_radio": test_qsy_with_radio,
     "new_callsign": test_new_callsign,
     "refused_callsign": test_refused_callsign,
