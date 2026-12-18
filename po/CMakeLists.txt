@@ -42,6 +42,7 @@ if(XGETTEXT_EXECUTABLE)
             --language=C++
             --keyword=_
             --keyword=wxTRANSLATE
+            --keyword=RIG_TRANSLATE
             --keyword=wxPLURAL:1,2
             --keyword=wxGETTEXT_IN_CONTEXT:1c,2
             --keyword=wxGETTEXT_IN_CONTEXT_PLURAL:1c,2,3
