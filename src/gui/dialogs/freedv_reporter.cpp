@@ -255,10 +255,11 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
 namespace
 {
 // A funnel for the headings of the columns that are filtered, and for the
-// SF and QF buttons. In a heading, what it's filled with is for the Quick
-// Filter: amber while that's on, grey while it's off. A blue outline is for
-// the Saved Filter, so that a column in both shows both. On the buttons, a
-// filled funnel (blue for SF, amber for QF) says there's a filter to turn on.
+// SF and QF buttons. In a heading, blue is for the Saved Filter that's on,
+// and amber (grey while it's off) for the Quick Filter; a column in both is
+// split, blue on the left. On the buttons, a filled funnel (blue for SF,
+// amber for QF) says there's a filter to turn on; a blue outline on SF's
+// says none is chosen.
 enum class FunnelFill { NONE, AMBER, GREY, BLUE };
 wxBitmapBundle filterIcon(FunnelFill fill, bool savedFilter = false); // (below)
 }
@@ -2436,15 +2437,37 @@ wxBitmap drawFilterIcon(int size, FunnelFill fill, bool savedFilter)
 
         const wxColour BLUE(30, 120, 230);
         bool amber = fill == FunnelFill::AMBER;
-        if (fill != FunnelFill::NONE)
+        wxColour inside = amber ? wxColour(255, 191, 0) : wxColour(176, 176, 176);
+        wxColour outline = amber ? wxColour(122, 90, 0) : wxColour(96, 96, 96);
+        if (fill == FunnelFill::BLUE)
         {
-            wxColour inside = amber ? wxColour(255, 191, 0) : wxColour(176, 176, 176);
-            if (fill == FunnelFill::BLUE) inside = BLUE;
+            inside = BLUE;
+            outline = wxColour(15, 60, 140);
+        }
+        else if (savedFilter && fill == FunnelFill::NONE)
+        {
+            outline = BLUE;
+        }
+
+        if (savedFilter && (fill == FunnelFill::AMBER || fill == FunnelFill::GREY))
+        {
+            // In both: blue on the left, the Quick Filter's colour on the
+            // right. (The middle is on a pixel's edge at 1x, so it's sharp.)
+            gc->Clip(0, 0, size / 2.0, size);
+            gc->SetBrush(wxBrush(BLUE));
+            gc->FillPath(funnel);
+            gc->ResetClip();
+            gc->Clip(size / 2.0, 0, size / 2.0, size);
+            gc->SetBrush(wxBrush(inside));
+            gc->FillPath(funnel);
+            gc->ResetClip();
+            outline = wxColour(64, 64, 64);
+        }
+        else if (fill != FunnelFill::NONE)
+        {
             gc->SetBrush(wxBrush(inside));
             gc->FillPath(funnel);
         }
-        wxColour outline = amber ? wxColour(122, 90, 0) : wxColour(96, 96, 96);
-        if (savedFilter) outline = fill == FunnelFill::BLUE ? wxColour(15, 60, 140) : BLUE;
         gc->SetPen(wxPen(outline, wxRound(u)));
         gc->StrokePath(funnel);
     }
@@ -2503,7 +2526,8 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
         wxString savedConditions = describe(savedFilter, col);
         bool isSaved = !savedConditions.IsEmpty();
         bool hasFilter = isSaved || !quickConditions.IsEmpty();
-        FunnelFill fill = quickConditions.IsEmpty() ? FunnelFill::NONE : (on ? FunnelFill::AMBER : FunnelFill::GREY);
+        FunnelFill fill = quickConditions.IsEmpty() ? (isSaved ? FunnelFill::BLUE : FunnelFill::NONE)
+                                                    : (on ? FunnelFill::AMBER : FunnelFill::GREY);
 
         // (Set only when it changes: on GTK, setting it redraws the heading.)
         // (Which funnel is remembered: the heading only says if there's one.)

@@ -511,7 +511,7 @@ FreeDV remembers both, and whether each was on, for next time.
   in use, a normal click on the button opens the list too.
 * **Turning it off and on:** click the **SF** button. Its funnel is filled blue while a Saved Filter is chosen, and the
   button is amber while the filter is on. Hover over it to see which filter it is.
-* **Seeing what it filters:** while it's on, the headings of its columns show a funnel with a blue outline. On Linux,
+* **Seeing what it filters:** while it's on, the headings of its columns show a blue funnel. On Linux,
   hovering over such a heading shows what it's filtered by.
 * **Making one from what's listed now:** set a Quick Filter (see below) so that the list shows the stations you want,
   then choose Manage Filters->Save filter as..., also in every column heading's menu. The filter editor opens with its
@@ -556,8 +556,8 @@ The Saved Filter editor works the same way; there, Idle is an option of its own.
 
 While there's a Quick Filter:
 
-* The headings of its columns show an amber funnel, which also has the blue outline if the Saved Filter that's on
-  filters that column too. On Linux, hovering over such a heading shows what it's filtered by.
+* The headings of its columns show an amber funnel. If the Saved Filter that's on filters that column too, the funnel
+  is split: blue on the left, amber on the right. On Linux, hovering over such a heading shows what it's filtered by.
 * **Turning it off and on:** click the **QF** (Quick Filter) button next to the SF button. Its funnel is filled
   amber while there's a Quick Filter, and the button is amber while it's on. Off, every station shows again but the Quick Filter is kept, and its headings' funnels turn grey, so you
   can briefly see what it's hiding. Changing it from a heading turns it back on.
