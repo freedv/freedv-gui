@@ -1146,7 +1146,7 @@ int MainApp::FilterEvent(wxEvent& event)
             // (e.g. TOT) from immediately restarting TX -- see main.h.
             if (frame->m_RxRunning.load(std::memory_order_acquire) && !tuneActive && !frame->m_pttKeyRequireRelease_ &&
                 (mainWindowActive || totWarningActive || reporterActiveButNotUpdatingTextMessage) &&
-                wxGetApp().appConfiguration.enableSpaceBarForPTT && !frame->isReceiveOnly()) {
+                wxGetApp().appConfiguration.enableSpaceBarForPTT && frame->canTransmit()) {
 
                 // space bar controls tx/rx if keyer not running
                 if (frame->vk_state == VK_IDLE) {
@@ -1187,7 +1187,7 @@ int MainApp::FilterEvent(wxEvent& event)
                 !frame->m_reporterDialog->isTextMessageFieldInFocus();
             bool totWarningActive = frame->m_totWarningDialog_ != nullptr && frame->m_totWarningDialog_->IsActive();
             if (frame->m_RxRunning.load(std::memory_order_acquire) && (mainWindowActive || totWarningActive || reporterActiveButNotUpdatingTextMessage) &&
-                wxGetApp().appConfiguration.enableSpaceBarForPTT && !frame->isReceiveOnly() &&
+                wxGetApp().appConfiguration.enableSpaceBarForPTT && frame->canTransmit() &&
                 wxGetApp().appConfiguration.pttMomentaryMode) {
 
                 if (frame->vk_state == VK_IDLE) {
@@ -1789,10 +1789,14 @@ void MainFrame::togglePTT(void) {
     m_gaugeLevel->Reset();
     m_gaugeLevel->SetZoneColours(newTx);
     
-    // Report TX change to registered reporters
+    // Report TX change to registered reporters (except FreeDV Reporter, if
+    // it's been told this station only receives).
     for (auto& obj : wxGetApp().m_reporters)
     {
-        obj->transmit(freedvInterface.getCurrentTxModeStr(), newTx);
+        if (reportsTransmitTo_(obj))
+        {
+            obj->transmit(freedvInterface.getCurrentTxModeStr(), newTx);
+        }
     }
     
     // If we're recording, switch to/from modulator and radio.
