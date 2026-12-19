@@ -2119,10 +2119,10 @@ void FreeDVReporterDialog::updateFilterToggle_()
         // TRANSLATORS: %s is the filter's name, e.g. "DX".
         tip = wxString::Format(_("Saved Filter: %s"), filter->name);
         if (!filter->description.IsEmpty()) tip += " (" + filter->description + ")";
+        tip += "\n\n";
+        tip += _("Right-click: choose a Saved Filter");
         tip += "\n";
         tip += _("Click: Saved Filter on/off (amber = on)");
-        tip += "\n";
-        tip += _("Right-click: choose a Saved Filter");
     }
     else
     {
@@ -2167,7 +2167,9 @@ void FreeDVReporterDialog::updateFilterToggle_()
             columns += wxGetTranslation(ReporterFilter::FieldLabel(field));
         }
         // TRANSLATORS: %s is the columns it's made from, e.g. "Distance, Message".
-        quickTip = wxString::Format(_("Quick Filter: %s (right-click a heading to change)"), columns);
+        quickTip = wxString::Format(_("Quick Filter: %s"), columns);
+        quickTip += "\n\n";
+        quickTip += _("Right-click a column heading: change the Quick Filter");
         quickTip += "\n";
         quickTip += _("Click: Quick Filter on/off (amber = on)");
     }

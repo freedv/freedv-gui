@@ -568,7 +568,7 @@ def test_column_filters():
                             "Remove this column, Clear Quick Filter and Save enabled")
                 check_filter_button(app, "SF", on=False)
                 check_quick_button(app, on=True)
-                check("Quick Filter: Callsign (" in app.get("reporter.btnQuickFilter")["tooltip"],
+                check(app.get("reporter.btnQuickFilter")["tooltip"].startswith("Quick Filter: Callsign\n\n"),
                       "Quick Filter button's tooltip: %r" % app.get("reporter.btnQuickFilter")["tooltip"])
 
                 # Turned off, it's kept: every station shows, and the heading
@@ -650,7 +650,7 @@ def test_column_filters():
                 wait_for_callsigns(app, ["K1ABC"])
                 check(sorted(filtered_columns(app)) == ["Callsign", "km"],
                       "The filtered columns aren't both marked: %r" % filtered_columns(app))
-                check("Quick Filter: Callsign, Distance (" in app.get("reporter.btnQuickFilter")["tooltip"],
+                check(app.get("reporter.btnQuickFilter")["tooltip"].startswith("Quick Filter: Callsign, Distance\n\n"),
                       "Quick Filter button's tooltip: %r" % app.get("reporter.btnQuickFilter")["tooltip"])
 
                 # Each heading's tooltip says what it's filtered by.
@@ -837,7 +837,7 @@ def test_idle_filter():
             app.activate("reporter")
             check_equal(filtered_columns(app), ["Last TX"], "Columns in the Quick Filter")
             check_heading_tooltips(app, {"Last TX": "Quick Filter: idle less than 1 minutes"})
-            check("Quick Filter: Last TX (" in app.get("reporter.btnQuickFilter")["tooltip"],
+            check(app.get("reporter.btnQuickFilter")["tooltip"].startswith("Quick Filter: Last TX\n\n"),
                   "Quick Filter button's tooltip: %r" % app.get("reporter.btnQuickFilter")["tooltip"])
             open_filter_editor(app, SAVE_FILTER)
             check_equal(editor_rows(app), [("Idle", "less than", "1", "minutes")], "Conditions")
@@ -2430,7 +2430,8 @@ def test_filter_sets():
                 check_equal(filtered_columns(app), ["Status"], "Columns in NoRX")
                 check_heading_tooltips(app, {"Status": "Saved Filter \"NoRX\": is not RX Only"})
                 tooltip = app.get("reporter.btnFilter")["tooltip"]
-                check(tooltip.startswith("Saved Filter: NoRX (Hide RX-only stations)\n"), "Filter button's tooltip: %r" % tooltip)
+                check_equal(tooltip, "Saved Filter: NoRX (Hide RX-only stations)\n\nRight-click: choose a Saved Filter\n"
+                                     "Click: Saved Filter on/off (amber = on)", "SF button's tooltip")
                 for item in ["Edit...", "Delete", "Export..."]:
                     check_equal(app.menu_enabled("Manage Filters/" + item, window="reporter"), True,
                                 "%s enabled" % item)
