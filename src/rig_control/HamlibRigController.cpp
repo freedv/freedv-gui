@@ -30,6 +30,9 @@
 #include <chrono>
 #include <thread>
 #include <strings.h>
+#if !defined(WIN32)
+#include <sys/stat.h>
+#endif // !defined(WIN32)
 
 #include "HamlibRigController.h"
 
@@ -534,6 +537,20 @@ void HamlibRigController::connectImpl_()
         rig_set_conf(tmpRig, rig_token_lookup(tmpRig, "serial_handshake"), serialHandshake_.c_str());
     }
 
+    // Without hardware flow control, nothing sets RTS unless Hamlib is told
+    // to, and it's left on when the port is opened (Linux raises it, as
+    // Hamlib does on Windows). Some radios key up while it's on (the FX-4CR,
+    // issue #1692), so turn it off, unless it's to be forced on or is how
+    // Hamlib keys the radio on this same port.
+    bool rtsKeysRadioPort = 
+        pttType_ == PTT_VIA_RTS && (pttSerialPort_.empty() || pttSerialPort_ == serialPort_);
+    bool turnedRtsOff = TurnsRtsOffForHandshake(serialHandshake_) && !forceRtsOn_ && !rtsKeysRadioPort;
+    if (turnedRtsOff)
+    {
+        log_debug("hamlib: turning RTS off (no hardware flow control)");
+        rig_set_conf(tmpRig, rig_token_lookup(tmpRig, "rts_state"), "OFF");
+    }
+
     // Icom workaround from WSJT-X. Not sure it's needed here as
     // FreeDV doesn't do split.
     rig_set_conf(tmpRig, rig_token_lookup(tmpRig, "no_xchg"), "1");
@@ -587,6 +604,23 @@ void HamlibRigController::connectImpl_()
         std::this_thread::sleep_for(std::chrono::milliseconds(RIGCTLD_RETRY_DELAY_MS));
         result = rig_open(tmpRig);
     }
+#if !defined(WIN32)
+    struct stat portInfo;
+    if ((result == -RIG_EIO || result == RIG_EIO) && turnedRtsOff &&
+        stat(serialPort_.c_str(), &portInfo) == 0 && S_ISCHR(portInfo.st_mode))
+    {
+        // Hamlib won't open a port whose RTS it can't change, and ports with
+        // no control lines (the ptys of virtual serial ports, for example)
+        // can't have it changed. Then again, there's no RTS line there to key
+        // a radio, so try again leaving it alone. (A port that isn't there
+        // at all fails the same way, so it's not tried again.)
+        log_warn("Couldn't open %s with RTS off (%s); trying again leaving RTS alone",
+                 serialPort_.c_str(), HAMLIB_FRIENDLY_ERROR_FN(result));
+        rig_close(tmpRig);
+        rig_set_conf(tmpRig, rig_token_lookup(tmpRig, "rts_state"), "Unset");
+        result = rig_open(tmpRig);
+    }
+#endif // !defined(WIN32)
     if (result == RIG_OK)
     {
         log_debug("hamlib: rig_open() OK");

@@ -91,6 +91,14 @@ private:
     // above rather than indexing this.)
     static constexpr const char* SERIAL_HANDSHAKE_VALUES[] = { SERIAL_HANDSHAKE_DEFAULT, "None", "Hardware", "XONXOFF" };
 
+    // Whether RTS is turned off on connecting with this handshake setting:
+    // with "None" or "XONXOFF" chosen nothing else controls it. ("Default"
+    // and "Hardware" leave it as it's always been.)
+    static bool TurnsRtsOffForHandshake(std::string const& serialHandshake)
+    {
+        return serialHandshake == "None" || serialHandshake == "XONXOFF";
+    }
+
     // Lets unit tests reach the (simulated) radio behind the controller.
     friend struct HamlibRigControllerTestAccess;
 
