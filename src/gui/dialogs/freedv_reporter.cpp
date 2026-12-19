@@ -3300,7 +3300,14 @@ int FreeDVReporterDialog::FreeDVReporterDataModel::Compare (const wxDataViewItem
             rightCopy.Trim(false);
             rightCopy.Trim(true);
 
-            if (leftCopy == "")
+            if (leftCopy == "" && rightCopy == "")
+            {
+                // Two blanks are equal; the tie-break below orders them.
+                // (Answering 1 both ways breaks the sort's ordering rules,
+                // which can crash it.)
+                result = 0;
+            }
+            else if (leftCopy == "")
             {
                 result = 1;
             }

@@ -210,7 +210,11 @@ void MainFrame::OnToolsOptions(wxCommandEvent& event)
         optionsDlg->SetReturnCode(0);
     }
 
-    if (optionsDlg->ShowModal() == wxOK)
+    // After Apply then Cancel, what Apply saved is what FreeDV now uses, so
+    // the main window is brought up to date with it as after OK (or it would
+    // go on showing, say, the frequency in the units it had).
+    int result = optionsDlg->ShowModal();
+    if (result == wxOK || optionsDlg->changesApplied())
     {
         // Enable/disable FreeDV Reporter quick options
         m_reporterHidden->Enable(
@@ -547,7 +551,7 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq, 
                 }
             }
             
-            m_cboReportFrequency->SetValue(freqString);
+            setReportFrequencyBoxText_(freqString);
         }
         m_txtModeStatus->Refresh();
 
@@ -1146,7 +1150,7 @@ int MainApp::FilterEvent(wxEvent& event)
             // (e.g. TOT) from immediately restarting TX -- see main.h.
             if (frame->m_RxRunning.load(std::memory_order_acquire) && !tuneActive && !frame->m_pttKeyRequireRelease_ &&
                 (mainWindowActive || totWarningActive || reporterActiveButNotUpdatingTextMessage) &&
-                wxGetApp().appConfiguration.enableSpaceBarForPTT && !frame->isReceiveOnly()) {
+                wxGetApp().appConfiguration.enableSpaceBarForPTT && frame->canTransmit()) {
 
                 // space bar controls tx/rx if keyer not running
                 if (frame->vk_state == VK_IDLE) {
@@ -1187,7 +1191,7 @@ int MainApp::FilterEvent(wxEvent& event)
                 !frame->m_reporterDialog->isTextMessageFieldInFocus();
             bool totWarningActive = frame->m_totWarningDialog_ != nullptr && frame->m_totWarningDialog_->IsActive();
             if (frame->m_RxRunning.load(std::memory_order_acquire) && (mainWindowActive || totWarningActive || reporterActiveButNotUpdatingTextMessage) &&
-                wxGetApp().appConfiguration.enableSpaceBarForPTT && !frame->isReceiveOnly() &&
+                wxGetApp().appConfiguration.enableSpaceBarForPTT && frame->canTransmit() &&
                 wxGetApp().appConfiguration.pttMomentaryMode) {
 
                 if (frame->vk_state == VK_IDLE) {
@@ -1789,10 +1793,14 @@ void MainFrame::togglePTT(void) {
     m_gaugeLevel->Reset();
     m_gaugeLevel->SetZoneColours(newTx);
     
-    // Report TX change to registered reporters
+    // Report TX change to registered reporters (except FreeDV Reporter, if
+    // it's been told this station only receives).
     for (auto& obj : wxGetApp().m_reporters)
     {
-        obj->transmit(freedvInterface.getCurrentTxModeStr(), newTx);
+        if (reportsTransmitTo_(obj))
+        {
+            obj->transmit(freedvInterface.getCurrentTxModeStr(), newTx);
+        }
     }
     
     // If we're recording, switch to/from modulator and radio.
@@ -2098,8 +2106,7 @@ void MainFrame::OnLogQSO(wxCommandEvent&)
         // (words, a negative, one too big) is logged as no frequency, rather
         // than one cast out of it.
         dxFreq = m_cboReportFrequency->GetValue();
-        dxFreqHz = ReportingConfiguration::DisplayedFrequencyToHz(
-            dxFreq, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
+        dxFreqHz = ReportingConfiguration::DisplayedFrequencyToHz(dxFreq, reportFrequencyBoxAsKhz_);
         
         log_info("No rows selected, defaulting logging to %" PRIu64 " Hz", dxFreqHz);
     }
@@ -2194,7 +2201,12 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
     wxString freqStr = m_cboReportFrequency->GetValue();
     auto oldFreq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
 
-    wxString oldFreqString = reportFrequencyString_(oldFreq);
+    // Read in the units the box's text was written in, which aren't yet the
+    // ones chosen in Settings if this runs as Settings closes, before the box
+    // is rewritten in them: on Windows, the box loses the focus then if it
+    // had it. Read in the new units, "14.2500" would be 14.25 kHz.
+    bool boxAsKhz = reportFrequencyBoxAsKhz_;
+    wxString oldFreqString = reportFrequencyString_(oldFreq, boxAsKhz);
 
     // Whether what's in the box can be used: empty (no frequency) or a
     // frequency.
@@ -2202,8 +2214,7 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
     if (freqStr.Length() > 0)
     {
         // Rounded to the nearest 100 Hz, as it's used.
-        uint64_t hz = ReportingConfiguration::DisplayedFrequencyToHz(
-            freqStr, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
+        uint64_t hz = ReportingConfiguration::DisplayedFrequencyToHz(freqStr, boxAsKhz);
         hz = (hz + 50) / 100 * 100;
 
         if (hz > 0)
@@ -2321,8 +2332,21 @@ void MainFrame::OnCenterRx(wxCommandEvent&)
 // (rounded to 100 Hz, as it's used), or empty if it isn't a frequency.
 wxString MainFrame::reportFrequencyString_(uint64_t hz)
 {
-    return wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ?
+    return reportFrequencyString_(hz, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
+}
+
+wxString MainFrame::reportFrequencyString_(uint64_t hz, bool asKhz)
+{
+    return asKhz ?
         wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000.0 / 1000.0, 4);
+}
+
+// Puts text into the frequency box, noting the units it's in (the ones chosen
+// in Settings) for what it's read as (see OnChangeReportFrequency()).
+void MainFrame::setReportFrequencyBoxText_(wxString const& text)
+{
+    reportFrequencyBoxAsKhz_ = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    m_cboReportFrequency->SetValue(text);
 }
 
 wxString MainFrame::reportFrequencyListString_(wxString const& text)
@@ -2477,7 +2501,7 @@ void MainFrame::updateReportingFreqList_()
     }
 
     m_reportFrequencyList->SetStringValue(prevSelected);
-    m_cboReportFrequency->SetValue(prevSelected);
+    setReportFrequencyBoxText_(prevSelected);
     
     // Update associated label if the units have changed
     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)

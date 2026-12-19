@@ -217,7 +217,16 @@ bool MainFrame::isReceiveOnly()
 {
     return 
         wxGetApp().appConfiguration.reportingConfiguration.freedvReporterForceReceiveOnly || 
-        g_nSoundCards.load(std::memory_order_acquire) <= 1;
+        !canTransmit();
+}
+
+//----------------------------------------------------------------
+// canTransmit()
+//----------------------------------------------------------------
+
+bool MainFrame::canTransmit()
+{
+    return g_nSoundCards.load(std::memory_order_acquire) > 1;
 }
 
 //----------------------------------------------------------------

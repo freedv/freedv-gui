@@ -1330,7 +1330,7 @@ void MainFrame::loadConfiguration_()
         {
             sVal = wxNumberFormatter::ToString(freq, 4);
         }
-        m_cboReportFrequency->SetValue(sVal);
+        setReportFrequencyBoxText_(sVal);
     }
 
     m_textBits->SetLabel(BITS_UNK_LABEL);
@@ -1541,6 +1541,7 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV 
     m_panelSNR = nullptr;
 
     suppressFreqModeUpdates_ = false;
+    reportFrequencyBoxAsKhz_ = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
     reportedSideband_ = IReporter::Sideband::UNKNOWN;
     firstFreqUpdateOnConnect_ = false;
     lastBand_ = BAND_OTHER;
@@ -3165,7 +3166,7 @@ void MainFrame::startReporting_()
                 // Immediately transmit selected TX mode and frequency to avoid UI glitches.
                 for (auto& obj : wxGetApp().m_reporters)
                 {
-                    obj->transmit(freedvInterface.getCurrentTxModeStr(), g_tx.load(std::memory_order_acquire));
+                    obj->transmit(freedvInterface.getCurrentTxModeStr(), g_tx.load(std::memory_order_acquire) && reportsTransmitTo_(obj));
                     obj->freqChange(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
                     // (The reporters made here start out not knowing the
                     // sideband.)
@@ -3468,13 +3469,19 @@ void MainFrame::tryApplyPendingSettings_()
     applyExec.detach();
 }
 
+bool MainFrame::reportsTransmitTo_(std::shared_ptr<IReporter> const& reporter)
+{
+    // FreeDV Reporter's server shows a TX report from a station that said
+    // it only receives like anyone else's, so it isn't sent one.
+    return reporter != wxGetApp().m_sharedReporterObject || !isReceiveOnly();
+}
+
 void MainFrame::updateTransmitControls_()
 {
     bool running = m_RxRunning.load(std::memory_order_acquire);
-    bool txEnabled = 
-        running && 
-        !wxGetApp().appConfiguration.reportingConfiguration.freedvReporterForceReceiveOnly &&
-        (g_nSoundCards.load(std::memory_order_acquire) == 2);
+    // "Force RX Only reporting" only changes what FreeDV Reporter is told;
+    // transmitting is still possible.
+    bool txEnabled = running && canTransmit();
 
     m_togBtnAnalog->Enable(running);
     m_togBtnVoiceKeyer->Enable(txEnabled);
@@ -4714,7 +4721,7 @@ void MainFrame::initializeFreeDVReporter_()
     }
     else
     {
-        wxGetApp().m_sharedReporterObject->transmit(freedvInterface.getCurrentTxModeStr(), txStatus);
+        wxGetApp().m_sharedReporterObject->transmit(freedvInterface.getCurrentTxModeStr(), txStatus && !receiveOnly);
         wxGetApp().m_sharedReporterObject->freqChange(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
         // (Not a repeat: the FreeDVReporter made above is new, and doesn't
         // know the sideband until told. It then keeps it across reconnects.)
@@ -4839,7 +4846,7 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
         // 14.2500.
         bool frequencyChanges = freqString != reportFrequencyString_(
             wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
-        m_cboReportFrequency->SetValue(freqString);
+        setReportFrequencyBoxText_(freqString);
 
         // ...if the frequency changes. If FreeDV's already there, it may
         // still need to change sideband.

@@ -246,7 +246,10 @@ FreeDV times out while connecting to a radio that works with other
 programs, change the Serial Handshake drop down box to “None”. “Default”
 leaves whatever Hamlib has for the radio in place. Importing settings
 from WSJT-X (or WS, JTDX or JS8Call) in the Setup Wizard brings its
-handshake setting across too.</p>
+handshake setting across too. With “None” or “XONXOFF”, FreeDV also
+turns the serial port’s RTS line off, as some radios transmit while it’s
+on; check “Force RTS” if your interface needs it (for example, to power
+it).</p>
 <p>When <strong>Test</strong> is pressed, the “Serial Params” field is
 populated and displayed. This will help track down any mismatches
 between Hamlib and your radio.</p>
@@ -1284,6 +1287,14 @@ FreeDV Reporter accepts, and show one it won’t in red. The Setup Wizard
 says when a callsign imported from another program isn’t one, instead of
 importing it. (PR #1670, #1672)</li>
 <li>Various memory safety improvements. (PR #1687)</li>
+<li>Hamlib: with Serial Handshake set to None or XONXOFF, turn RTS off
+so that radios which take it as PTT don’t transmit. (PR #1705)</li>
+<li>FreeDV Reporter: “Force RX Only reporting” no longer stops FreeDV
+from transmitting (including with the PTT key); it only keeps
+transmissions off FreeDV Reporter. (PR #1704)</li>
+<li>FreeDV Reporter: fix a crash when the list is sorted by Msg and two
+or more stations have no message. (PR #1706)</li>
+<li>Fix race condition involving frequency unit changes. (PR #1707)</li>
 </ul></li>
 <li>Build system:
 <ul>
