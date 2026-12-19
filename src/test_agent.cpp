@@ -1845,10 +1845,18 @@ static bool HoverOverCell_(
         return false;
     }
 
+    // To the window the real pointer's motion goes to: with wxWidgets'
+    // generic list (as on Windows) that's the child window drawing the rows,
+    // which doesn't pass it on to the list.
+#if defined(wxHAS_GENERIC_DATAVIEWCTRL)
+    wxWindow* rows = dataView->GetMainWindow();
+#else
+    wxWindow* rows = dataView;
+#endif // defined(wxHAS_GENERIC_DATAVIEWCTRL)
     wxMouseEvent motion(wxEVT_MOTION);
-    motion.SetEventObject(dataView);
-    motion.SetPosition(position);
-    dataView->ProcessWindowEvent(motion);
+    motion.SetEventObject(rows);
+    motion.SetPosition(rows->ScreenToClient(dataView->ClientToScreen(position)));
+    rows->ProcessWindowEvent(motion);
     return true;
 }
 
@@ -2076,6 +2084,7 @@ void TestAgent::commandGetState_(yyjson_val* id)
     AddString_(doc, reporting, "reportingCallsign", reportingConfig.reportingCallsign.get());
     AddString_(doc, reporting, "reportingGridSquare", reportingConfig.reportingGridSquare.get());
     yyjson_mut_obj_add_uint(doc, reporting, "reportingFrequency", reportingConfig.reportingFrequency.get());
+    yyjson_mut_obj_add_bool(doc, reporting, "reportingFrequencyAsCentre", reportingConfig.reportingFrequencyAsCentre.get());
     yyjson_mut_obj_add_bool(doc, reporting, "freedvReporterEnabled", reportingConfig.freedvReporterEnabled.get());
     yyjson_mut_obj_add_bool(doc, reporting, "pskReporterEnabled", reportingConfig.pskReporterEnabled.get());
     yyjson_mut_obj_add_bool(doc, reporting, "freedvReporterForcedOff", reportingConfig.freedvReporterForcedOff.get());

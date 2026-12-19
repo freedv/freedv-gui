@@ -96,7 +96,7 @@ def write_csv_log(path, rows, sideband=None):
     with open(path, "w") as f:
         f.write("date,time,callsign,mode,frequency_hz,snr_db%s\n" % (",sideband" if sideband is not None else ""))
         for moment, callsign, frequency, snr in rows:
-            f.write("%s,%s,%s,RADEV1,%d,%d%s\n" % (moment[:10], moment[11:], callsign, frequency, snr,
+            f.write("%s,%s,%s,RADEV2,%d,%d%s\n" % (moment[:10], moment[11:], callsign, frequency, snr,
                                                   "," + sideband if sideband is not None else ""))
 
 
@@ -336,7 +336,7 @@ def test_no_udp():
         csv_log = os.path.join(folder, "heard.csv")
         with open(csv_log, "w") as f:
             f.write("date,time,callsign,mode,frequency_hz,snr_db\n")
-            f.write("2026-03-04,05:06:07,K1ABC/P,RADEV1,14236000,7\n")
+            f.write("2026-03-04,05:06:07,K1ABC/P,RADEV2,14236000,7\n")
         with audio_devices():
             with freedvtest.start(settings=settings(
                     Reporting__Enable=True, Reporting__Callsign=CALLSIGN, Reporting__GridSquare=GRID_SQUARE,
@@ -369,8 +369,8 @@ def test_reporter():
         csv_log = os.path.join(folder, "heard.csv")
         write_csv_log(csv_log, [("2026-03-04 05:06:07", "K1ABC", 7177000, 4),
                                 ("2026-03-04 21:43:02", "ZL9ZZ", 14236000, 11)])
-        extra = dict(Reporting__FreeDV__Enable=True, Reporting__FreeDV__Hostname=server.hostname,
-                     Reporting__FreeDV__UseTls=False, Reporting__CSV__LogFilePath=csv_log)
+        extra = dict(Reporting__FreeDV__Enable=True, Reporting__FreeDV__UseTls=False,
+                     Reporting__CSV__LogFilePath=csv_log, Reporting__FreeDV__Hostname=server.hostname)
         with freedvtest.start(settings=logging_settings(logger, **extra)) as app:
             app.wait_for_window("main")
             app.menu("Tools/FreeDV Reporter")

@@ -8,10 +8,11 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.0.0\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-11-27 23:12-0800\n"
+"POT-Creation-Date: 2026-12-07 20:36+0000\n"
 "PO-Revision-Date: 2026-10-06 14:00+ZONE\n"
 "Last-Translator: manotroll <manotroll@gmail.com>\n"
-"Language-Team: Brazilian Portuguese <ldpbr-translation@lists.sourceforge.net>\n"
+"Language-Team: Brazilian Portuguese <ldpbr-"
+"translation@lists.sourceforge.net>\n"
 "Language: pt_BR\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -610,6 +611,27 @@ msgstr "Entrada de frequência em kHz"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid ""
+"Center shows and takes frequencies as the center of the signal, 1.5kHz above "
+"the USB dial, including in FreeDV Reporter's Frequency column. Analog mode "
+"always shows the dial. Only the display changes: the radio, FreeDV Reporter, "
+"PSK Reporter and logs still use the dial frequency."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Show frequencies as:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Dial"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Center"
+msgstr "Centralizar RX"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
 "FreeDV is running: frequency/mode control changes reconnect to the radio "
 "when applied."
 msgstr ""
@@ -854,10 +876,21 @@ msgstr "Freq (Hz):"
 msgid "Amplitude (pk): "
 msgstr "Amplitude (pk):"
 
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Enter center frequency (MHz):"
+msgstr "Insira a frequência (MHz):"
+
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Enter center frequency (kHz):"
+msgstr "Insira a frequência (kHz):"
+
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid ""
-"Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or "
-"FN31pr). Enter them, or turn off reporting, and try again."
+"Reporting needs a callsign FreeDV Reporter accepts (an amateur radio "
+"callsign, e.g. W1AW, 2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. "
+"FN31 or FN31pr). Enter them, or turn off reporting, and try again."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
@@ -1145,6 +1178,11 @@ msgid "callsign"
 msgstr "indicativo de chamada"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
+#, c-format
+msgid "callsign (%s is not an amateur radio callsign FreeDV Reporter accepts)"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "grid square"
 msgstr "Quadrado da grade"
 
@@ -1184,6 +1222,15 @@ msgstr "Revise cada página antes de clicar em Concluir."
 #, fuzzy
 msgid "Setup Wizard"
 msgstr "Assistente de Configuração..."
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr MHz"
+msgstr ""
+
+#. TRANSLATORS: Abbreviation of "Center" (centre frequency).
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr kHz"
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
 msgid "Callsign"
@@ -1478,6 +1525,27 @@ msgstr "Tempo máximo de inatividade"
 msgid "QSY request sent to %s"
 msgstr "Solicitação QSY enviada para %s"
 
+#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
+msgid "MHz"
+msgstr "MHz"
+
+#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
+msgid "kHz"
+msgstr "kHz"
+
+#. TRANSLATORS: the first %s is a frequency with its units, e.g.
+#. 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
+#: src/gui/dialogs/freedv_reporter.cpp src/ongui.cpp
+#, c-format
+msgid "%s %s dial"
+msgstr ""
+
+#. TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "%s dial"
+msgstr ""
+
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid ">= (Greater or equal to)"
 msgstr ">= (Maior ou igual a)"
@@ -1627,6 +1695,13 @@ msgid_plural "%d seconds remaining"
 msgstr[0] "%d segundo restante"
 msgstr[1] "%d segundos restantes"
 
+#: src/gui/util/CallsignEntry.h
+msgid ""
+"Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur "
+"radio callsign has a digit after its first one to three characters and ends "
+"in a letter (e.g. W1AW, 2E0ABC or 3DA0RU)."
+msgstr ""
+
 #: src/gui/util/GridSquare.cpp
 msgid "ENE"
 msgstr "ENE"
@@ -1715,22 +1790,6 @@ msgstr ""
 "freedv.org."
 
 #: src/main.cpp src/ongui.cpp
-msgid "Radio Freq. (kHz)"
-msgstr "Frequência de rádio (kHz)"
-
-#: src/main.cpp src/ongui.cpp
-msgid "kHz"
-msgstr "kHz"
-
-#: src/main.cpp src/ongui.cpp src/topFrame.cpp
-msgid "Radio Freq. (MHz)"
-msgstr "Frequência de rádio (MHz)"
-
-#: src/main.cpp src/ongui.cpp
-msgid "MHz"
-msgstr "MHz"
-
-#: src/main.cpp src/ongui.cpp
 msgid "Turn On"
 msgstr "Ligado"
 
@@ -1745,7 +1804,7 @@ msgstr ""
 "Alternar Voice Keyer usando arquivo %s. Clique com o botão direito para ver "
 "opções adicionais."
 
-#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV1, 700D).
+#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV2, 700D).
 #: src/main.cpp src/topFrame.cpp
 #, c-format
 msgid "Mode: %s"
@@ -1996,6 +2055,24 @@ msgstr ""
 msgid "Low Sample Rate"
 msgstr "Taxa de amostragem padrão"
 
+#: src/main.cpp
+#, c-format
+msgid ""
+"FreeDV Reporter refused to let \"%s\" report, so your station won't be "
+"reported. The other stations are still shown.\n"
+"\n"
+"FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or "
+"3DA0RU). Correct the callsign in Settings->Edit Settings."
+msgstr ""
+
+#: src/main.cpp
+#, c-format
+msgid ""
+"\n"
+"\n"
+"The server said: %s"
+msgstr ""
+
 #. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
 #: src/main.cpp
 #, fuzzy, c-format
@@ -2185,6 +2262,24 @@ msgstr ""
 #, fuzzy, c-format
 msgid "&Delete %s%s from list"
 msgstr "Remover os selecionados da lista"
+
+#: src/ongui.cpp
+#, fuzzy
+msgid "Center Freq. (MHz)"
+msgstr "Insira a frequência (MHz):"
+
+#: src/ongui.cpp
+#, fuzzy
+msgid "Center Freq. (kHz)"
+msgstr "Insira a frequência (kHz):"
+
+#: src/ongui.cpp src/topFrame.cpp
+msgid "Radio Freq. (MHz)"
+msgstr "Frequência de rádio (MHz)"
+
+#: src/ongui.cpp
+msgid "Radio Freq. (kHz)"
+msgstr "Frequência de rádio (kHz)"
 
 #: src/ongui.cpp
 msgid "Export FreeDV Configuration"

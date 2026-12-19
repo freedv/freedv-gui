@@ -244,6 +244,16 @@ bool PlotWaterfall::repaintAll_(wxPaintEvent&)
     return false;
 }               
     
+void PlotWaterfall::setCentredLabels(bool centred)
+{
+    if (centred != m_centredLabels)
+    {
+        m_centredLabels = centred;
+        graticuleLabelsValid_ = false;
+        Refresh();
+    }
+}
+
 void PlotWaterfall::refreshData()
 {
     // Force redraw of entire control if not using RADE. This is determined
@@ -342,7 +352,8 @@ void PlotWaterfall::rebuildGraticuleLabels_()
 
     // Check if small screen size means text will overlap
     int textXStep = STEP_F_HZ * freq_hz_to_px;
-    snprintf(buf, STR_LENGTH, "%.1fk", ((float)MAX_F_HZ - STEP_F_HZ)/1000.0f);
+    // (The widest label: the top one, or the lowest, with its minus sign.)
+    snprintf(buf, STR_LENGTH, "%.1fk", (m_centredLabels ? (float)STEP_F_HZ - CENTRE_F_HZ : (float)MAX_F_HZ - STEP_F_HZ)/1000.0f);
     GetTextExtent(buf, &text_w, &text_h);
     bool overlappedX = (text_w > textXStep);
 
@@ -353,7 +364,15 @@ void PlotWaterfall::rebuildGraticuleLabels_()
             int x = f*freq_hz_to_px;
             x += PLOT_BORDER + leftOffset_;
 
-            snprintf(buf, STR_LENGTH, "%.1fk", f/1000.0f);
+            if (m_centredLabels && f == CENTRE_F_HZ)
+            {
+                // (The centre itself needs no units.)
+                snprintf(buf, STR_LENGTH, "0");
+            }
+            else
+            {
+                snprintf(buf, STR_LENGTH, "%.1fk", (m_centredLabels ? f - CENTRE_F_HZ : f)/1000.0f);
+            }
             GetTextExtent(buf, &text_w, &text_h);
             freqLabels_.push_back({
                 wxString(buf),
@@ -512,29 +531,8 @@ void PlotWaterfall::drawGraticule(wxGraphicsContext* ctx)
     drawDataGridlines_(ctx);
 
     float freq_hz_to_px = (float)m_imgWidth/(MAX_F_HZ-MIN_F_HZ);
-    float verticalBarLength = PLOT_BORDER + YBOTTOM_TEXT_OFFSET + 5;
-    
-    float sum = 0.0;
-    for (auto& f : rxOffsets_)
-    {
-        sum += f;
-    }
-    float averageOffset = rxOffsets_.size() == 0 ? 0 : sum / rxOffsets_.size();
-    
     if (m_rxFreq != 0.0) {
-        int x;
-
-        // get average offset and draw sync tuning line
-        ctx->SetPen(wxPen(sync_ ? GREEN_COLOR : ORANGE_COLOR, 3));
-        x = (m_rxFreq + averageOffset) * freq_hz_to_px;
-        x += PLOT_BORDER + leftOffset_;
-        ctx->StrokeLine(x, 0, x, verticalBarLength);
-    
-        // red rx tuning line
-        ctx->SetPen(wxPen(RED_COLOR, 3));
-        x = m_rxFreq*freq_hz_to_px;
-        x += PLOT_BORDER + leftOffset_;
-        ctx->StrokeLine(x, 0, x, 2 * verticalBarLength / 3);
+        drawTuningIndicator_(ctx, m_rxFreq, freq_hz_to_px, dataX0);
     }
 }
 

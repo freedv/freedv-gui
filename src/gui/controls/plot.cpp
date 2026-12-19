@@ -70,6 +70,7 @@ PlotPanel::PlotPanel(wxWindow* parent, const char* plotName) : wxPanel(parent, w
     m_rubberBand        = false;
     m_mouseDown         = false;
     sync_               = false;
+    mistuneState_       = MistuneState::UNKNOWN;
     m_penShortDash      = wxPen(wxColor(0xA0, 0xA0, 0xA0), 1, wxPENSTYLE_SHORT_DASH);
     m_penDotDash        = wxPen(wxColor(0xD0, 0xD0, 0xD0), 1, wxPENSTYLE_DOT_DASH);
     m_penSolid          = wxPen(wxColor(0x00, 0x00, 0x00), 1, wxPENSTYLE_SOLID);
@@ -79,6 +80,70 @@ PlotPanel::PlotPanel(wxWindow* parent, const char* plotName) : wxPanel(parent, w
 #if defined(__APPLE__)
     GivePlotOwnLayer(this);
 #endif // defined(__APPLE__)
+}
+
+//-------------------------------------------------------------------------
+// drawTuningIndicator_()
+//-------------------------------------------------------------------------
+void PlotPanel::drawTuningIndicator_(wxGraphicsContext* ctx, float rxFreqHz, float freqHzToPx, int dataX0)
+{
+    float verticalBarLength = PLOT_BORDER + YBOTTOM_TEXT_OFFSET + 5;
+
+    float sum = 0.0;
+    for (auto& f : rxOffsets_)
+    {
+        sum += f;
+    }
+    float averageOffset = rxOffsets_.size() == 0 ? 0 : sum / rxOffsets_.size();
+
+    // get average offset and draw sync tuning line
+    ctx->SetPen(wxPen(sync_ ? GREEN_COLOR : ORANGE_COLOR, 3));
+    int x = (rxFreqHz + averageOffset) * freqHzToPx;
+    x += dataX0;
+    ctx->StrokeLine(x, 0, x, verticalBarLength);
+
+    // If too high/low, draw the respective symbol next to the tuning line.
+    wxString tuneSymbol;
+    bool shiftLeft = false;
+
+    switch (mistuneState_)
+    {
+        case MistuneState::TOO_HIGH:
+            tuneSymbol = ">>>";
+            shiftLeft = true;
+            break;
+        case MistuneState::TOO_LOW:
+            tuneSymbol = "<<<";
+            x += 10;
+            break;
+        default:
+            break;
+    }
+
+    if (tuneSymbol != "")
+    {
+        // (CreateFont allocates, so only do it when something's drawn.)
+        ctx->SetFont(ctx->CreateFont(GetFont(), sync_ ? GREEN_COLOR : ORANGE_COLOR));
+
+        if (shiftLeft)
+        {
+            // Make sure symbol doesn't overlap the tuning line
+            wxDouble width = 0;
+            wxDouble height = 0;
+            wxDouble descent = 0;
+            wxDouble externalLeading = 0;
+            ctx->GetTextExtent(tuneSymbol, &width, &height, &descent, &externalLeading);
+            x -= 10 + width;
+        }
+
+        ctx->DrawText(tuneSymbol, x, 0);
+    }
+
+    // red rx tuning line
+    ctx->SetPen(wxPen(RED_COLOR, 3));
+    x = rxFreqHz * freqHzToPx;
+    x += dataX0;
+    ctx->StrokeLine(x, 0, x, 2 * verticalBarLength / 3);
 }
 
 //-------------------------------------------------------------------------
