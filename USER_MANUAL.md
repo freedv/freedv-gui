@@ -1036,6 +1036,8 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Settings: let a frequency too small to show, saved by an earlier version, be removed from the list. (PR #1660)
     * Settings and Setup Wizard: with reporting on, require a callsign FreeDV Reporter accepts, and show one it won't in red. The Setup Wizard says when a callsign imported from another program isn't one, instead of importing it. (PR #1670, #1672)
     * Various memory safety improvements. (PR #1687)
+    * FreeDV Reporter: "Force RX Only reporting" no longer stops FreeDV from transmitting (including with the PTT key); it only keeps transmissions off FreeDV Reporter. (PR #1704)
+    * FreeDV Reporter: fix a crash when the list is sorted by Msg and two or more stations have no message. (PR #1706)
 3. Build system:
     * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
     * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)

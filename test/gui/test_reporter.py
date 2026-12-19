@@ -1506,6 +1506,67 @@ def test_off_at_start():
                         "Saved as turned off")
 
 
+def test_force_receive_only():
+    """With "Force RX Only reporting", FreeDV can still transmit, but FreeDV
+    Reporter isn't told: it lists the station as receive only and never sees
+    it transmit. (Issue #1703.)"""
+    def transmit(app):
+        check(app.get("main.btnPTT")["enabled"], "XMIT enabled")
+        app.click("main.btnPTT")
+        app.wait_until(lambda: app.state()["transmitting"], timeout=15, description="FreeDV to transmit")
+        time.sleep(1)
+        app.click("main.btnPTT")
+        app.wait_until(lambda: not app.state()["transmitting"] and app.get("main.btnOnOff")["enabled"],
+                       timeout=15, description="FreeDV to go back to receive")
+
+    def as_listed(server):
+        """What a viewer connecting now is told about FreeDV: whether it's
+        receive only, and when it last transmitted (None if never)."""
+        with server.viewer() as viewer:
+            connection = viewer.wait_for_event("new_connection", CALLSIGN_OF_FREEDV)
+            tx = viewer.wait_for_event("tx_report", CALLSIGN_OF_FREEDV)
+            return connection["rx_only"], tx["last_tx"]
+
+    with audio_devices(), ReporterServer() as server:
+        watcher = server.viewer()
+        settings = reporter_settings(server.hostname, **{"/Reporting/FreeDV/ForceReceiveOnly": True})
+        settings.update(audio_settings())
+        with freedvtest.start(settings=settings) as app:
+            app.wait_for_window("main")
+            start_modem_only(app)
+            app.wait_until(lambda: CALLSIGN_OF_FREEDV in watcher.callsigns(), timeout=15,
+                           description="FreeDV to be listed on the server")
+            check_equal(as_listed(server), (True, None), "FreeDV as listed (receive only, last TX)")
+
+            # Transmitting: by the XMIT button and by the PTT key, as usual...
+            transmit(app)
+            app.activate("main")
+            app.key("main.notebook", "Space")
+            app.wait_until(lambda: app.state()["transmitting"], timeout=15,
+                           description="FreeDV to transmit on the PTT key")
+            app.key("main.notebook", "Space")
+            app.wait_until(lambda: not app.state()["transmitting"] and app.get("main.btnOnOff")["enabled"],
+                           timeout=15, description="FreeDV to go back to receive on the PTT key")
+
+            # ...but the server never hears of it.
+            time.sleep(3)
+            check_equal(as_listed(server), (True, None), "FreeDV as listed after transmitting")
+            check_equal([data for data in watcher.events("tx_report", CALLSIGN_OF_FREEDV) if data["transmitting"]],
+                        [], "TX reports seen by a viewer")
+
+            # Turned off while running, transmitting is reported again.
+            change_settings(app, "Reporting", ckboxFreeDVReporterForceReceiveOnly=False)
+            app.wait_until(lambda: CALLSIGN_OF_FREEDV in watcher.callsigns() and
+                           as_listed(server)[0] is False, timeout=15,
+                           description="FreeDV to be listed as transmitting too")
+            transmit(app)
+            app.wait_until(lambda: as_listed(server)[1] is not None, timeout=15,
+                           description="the server to have FreeDV's transmission")
+
+            stop_modem(app)
+            quit_and_check_log(app)
+
+
 def test_qsy_with_radio():
     """Being asked to change frequency with a radio that FreeDV can retune:
     it offers to."""
@@ -2044,14 +2105,14 @@ def test_updates_while_sorted():
             check_equal(row_for(app, "K1ABC")[STATUS], "TX", "K1ABC's status after saying TX again")
             k1abc.transmit("RADEV1", False)
             wait_for_cell(app, "K1ABC", STATUS, "RX")
-            k1abc.transmit("8PSK", False)  # a new mode while still receiving
-            wait_for_cell(app, "K1ABC", TX_MODE, "8PSK")
+            k1abc.transmit("700E", False)  # a new mode while still receiving
+            wait_for_cell(app, "K1ABC", TX_MODE, "700E")
 
             # The mode last used: the same mode again changes nothing.
             sort_by(TX_MODE)
-            k1abc.transmit("8PSK", False)  # 8PSK was already its last mode
+            k1abc.transmit("700E", False)  # 700E was already its last mode
             time.sleep(1)
-            check_equal(row_for(app, "K1ABC")[TX_MODE], "8PSK", "K1ABC's mode after using it again")
+            check_equal(row_for(app, "K1ABC")[TX_MODE], "700E", "K1ABC's mode after using it again")
             k1abc.transmit("700D", True)
             wait_for_cell(app, "K1ABC", TX_MODE, "700D")
             k1abc.transmit("700D", False)
@@ -2082,7 +2143,7 @@ def test_updates_while_sorted():
             check_equal(row_for(app, "K1ABC")[RX_CALLSIGN], "ZL1ZZ", "K1ABC's RX callsign after hearing it again")
             vk5dgr.receive("K1ABC", "RADEV1", 5)
             wait_for_cell(app, "VK5DGR", RX_CALLSIGN, "K1ABC")
-            k1abc.receive("ZL1ZZ", "8PSK", 20)  # same callsign and SNR, new mode
+            k1abc.receive("ZL1ZZ", "700E", 20)  # same callsign and SNR, new mode
             time.sleep(1)
             check_equal(row_for(app, "K1ABC")[RX_CALLSIGN], "ZL1ZZ",
                         "K1ABC's RX callsign after a mode-only reception")
@@ -4341,6 +4402,7 @@ SCENARIOS = {
     "turn_off": test_turn_off,
     "off_at_start": test_off_at_start,
     "settings_while_running": test_settings_while_running,
+    "force_receive_only": test_force_receive_only,
     "qsy_with_radio": test_qsy_with_radio,
     "new_callsign": test_new_callsign,
     "refused_callsign": test_refused_callsign,

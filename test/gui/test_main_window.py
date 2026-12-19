@@ -378,20 +378,32 @@ def test_ptt_key_elsewhere():
             stop_modem(app)
             quit_and_check_log(app)
 
-        # Receiving only, there's nothing for it to do.
-        for extra in [dict(Reporting__FreeDV__ForceReceiveOnly=True),
-                      {"Audio__soundCard2InDeviceName": "none", "Audio__soundCard2OutDeviceName": "none"}]:
-            with freedvtest.start(settings=settings(Rig__PttMomentaryMode=("Audio__soundCard2InDeviceName" in extra),
-                                                    **reporting, **extra)) as app:
-                app.wait_for_window("main")
-                start_modem(app)
-                app.activate("main")
-                app.key("main.notebook", "Space", hold=True)
-                time.sleep(1)
-                check_equal(transmitting(app), False, "Transmitting after pressing the PTT key while receive only")
-                app.key("main.notebook", "Space", release=True)
-                stop_modem(app)
-                quit_and_check_log(app)
+        # Without a second sound card (receive only), there's nothing for it to do.
+        with freedvtest.start(settings=settings(Rig__PttMomentaryMode=True, Audio__soundCard2InDeviceName="none",
+                                                Audio__soundCard2OutDeviceName="none", **reporting)) as app:
+            app.wait_for_window("main")
+            start_modem(app)
+            app.activate("main")
+            app.key("main.notebook", "Space", hold=True)
+            time.sleep(1)
+            check_equal(transmitting(app), False, "Transmitting after pressing the PTT key while receive only")
+            app.key("main.notebook", "Space", release=True)
+            stop_modem(app)
+            quit_and_check_log(app)
+
+        # "Force RX Only reporting" only changes what FreeDV Reporter is told
+        # (see test_reporter.py's force_receive_only): the key still works.
+        with freedvtest.start(settings=settings(Reporting__FreeDV__ForceReceiveOnly=True, **reporting)) as app:
+            app.wait_for_window("main")
+            start_modem(app)
+            check_equal(app.get("main.btnPTT")["enabled"], True, "XMIT enabled with Force RX Only reporting")
+            app.activate("main")
+            app.key("main.notebook", "Space")
+            wait_for_transmit(app)
+            app.key("main.notebook", "Space")
+            wait_for_transmit(app, False)
+            stop_modem(app)
+            quit_and_check_log(app)
 
 
 def test_tx_level():
