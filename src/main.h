@@ -463,7 +463,13 @@ class MainFrame : public TopFrame
         void StopRecFileFromDecoder();
         void StopRecFileFromMic();
         
+        // Whether FreeDV Reporter is told this station only receives: with one
+        // sound card, or "Force RX Only reporting" on. Transmitting is still
+        // possible in the latter case; it just isn't reported there.
         bool isReceiveOnly();
+
+        // Whether this station can transmit (it has the second sound card).
+        bool canTransmit();
 
     protected:
 
@@ -670,6 +676,13 @@ class MainFrame : public TopFrame
         float      vk_rx_time;
         float      vk_rx_sync_time;
         bool suppressFreqModeUpdates_;
+
+        // Whether the frequency box's text was written in kHz, and what was
+        // added to the dial frequency for it (the centre's offset, if the
+        // centre frequency was shown): see setReportFrequencyBoxText_(). It's
+        // read as it was written.
+        bool reportFrequencyBoxAsKhz_;
+        int64_t reportFrequencyBoxOffsetHz_;
         bool firstFreqUpdateOnConnect_;
 
         // The sideband last told to the reporters (see reportSideband_()).
@@ -796,9 +809,13 @@ class MainFrame : public TopFrame
         void applySettingsWhileRunning_(uint32_t effects);
         void updateTransmitControls_();
 
+        // Whether a reporter is told when this station transmits.
+        bool reportsTransmitTo_(std::shared_ptr<IReporter> const& reporter);
+
         void executeOnUiThreadAndWait_(std::function<void()> fn);
         
         void updateReportingFreqList_();
+        void setReportFrequencyBoxText_(wxString const& text);
         wxString reportFrequencyListString_(wxString const& text);
         wxString listDialString_(wxString const& shown);
         void updateFreqBoxLabel_();

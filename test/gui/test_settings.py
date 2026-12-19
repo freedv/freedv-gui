@@ -1251,6 +1251,71 @@ def check_reporting_config(app, expected):
         check_equal(config[key], expected_value, "reporting setting " + key)
 
 
+def test_frequency_units_with_box_focused():
+    """The frequency in the main window's box is read in the units it was
+    written in, and as the dial or centre frequency it was written as, not as
+    chosen in Settings since: the box is reread when it loses the focus, and
+    on Windows that can happen as Settings closes, before the box is rewritten
+    as now chosen. Here it's after Apply and then Cancel, after which the box
+    is brought up to date as after OK.
+
+    (Where the box keeps the focus until after it's rewritten, as on Linux,
+    this only shows the box brought up to date, with FreeDV staying where it
+    was: the misreading is only seen on Windows.)"""
+    def box(app):
+        return app.get("main.cboReportFrequency")["value"].replace(",", "")
+
+    with freedvtest.start(settings={"/Reporting/Frequency": 14236000}) as app:
+        app.wait_for_window("main")
+        check_equal(box(app), "14.2360", "Frequency box")
+
+        # In the box (as after typing a frequency into it), then to kHz.
+        app.focus("main.cboReportFrequency")
+        open_settings(app, "Rig Control")
+        set_value(app, "ckboxFrequencyEntryAsKHz", True)
+        press_apply(app)
+        press_cancel(app)
+
+        # Out of the box: FreeDV's still on 14.2360 MHz, shown in kHz.
+        app.focus("main.cboReportFrequency", lost=True)
+        check_equal(box(app), "14236.0", "Frequency box after leaving it")
+        check_equal(app.get("main.boxReportFrequency")["label"], "Radio Freq. (kHz)", "Frequency box label")
+        check_saved(app, {"/Reporting/FrequencyAsKHz": 1})
+
+        # And back to MHz the same way.
+        app.focus("main.cboReportFrequency")
+        open_settings(app, "Rig Control")
+        set_value(app, "ckboxFrequencyEntryAsKHz", False)
+        press_apply(app)
+        press_cancel(app)
+        app.focus("main.cboReportFrequency", lost=True)
+        check_equal(box(app), "14.2360", "Frequency box after leaving it")
+
+        # To Center the same way: the dial frequency in the box isn't taken
+        # for the centre (which would move FreeDV 1.5 kHz down).
+        app.focus("main.cboReportFrequency")
+        open_settings(app, "Rig Control")
+        app.click(name("rbFrequencyCentre"))
+        press_apply(app)
+        press_cancel(app)
+        app.focus("main.cboReportFrequency", lost=True)
+        check_equal(box(app), "14.2375", "Frequency box after leaving it")
+        check_equal(app.get("main.boxReportFrequency")["label"], "Center Freq. (MHz)", "Frequency box label")
+        check_saved(app, {"/Reporting/FrequencyAsCentre": 1, "/Reporting/Frequency": 14236000})
+
+        # And back to Dial (where the centre would move it 1.5 kHz up).
+        app.focus("main.cboReportFrequency")
+        open_settings(app, "Rig Control")
+        app.click(name("rbFrequencyDial"))
+        press_apply(app)
+        press_cancel(app)
+        app.focus("main.cboReportFrequency", lost=True)
+        check_equal(box(app), "14.2360", "Frequency box after leaving it")
+        check_equal(app.get("main.boxReportFrequency")["label"], "Radio Freq. (MHz)", "Frequency box label")
+        check_equal(app.quit(), 0, "FreeDV's exit code")
+        check_equal(saved(app).get("/Reporting/Frequency"), "14236000", "Saved frequency")
+
+
 def test_reporting():
     """The Reporting tab."""
     needs_reporting = ["txt_callsign", "txt_grid_square", "ckboxManualFrequencyReporting", "ckboxPskReporterEnable",
@@ -2215,6 +2280,7 @@ SCENARIOS = {
     "rig_control": test_rig_control,
     "frequency_list": test_frequency_list,
     "frequency_list_from_main_window": test_frequency_list_from_main_window,
+    "frequency_units_with_box_focused": test_frequency_units_with_box_focused,
     "reporting": test_reporting,
     "voice_keyer": test_voice_keyer,
     "display": test_display,

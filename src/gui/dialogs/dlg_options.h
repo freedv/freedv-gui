@@ -56,6 +56,10 @@ class OptionsDlg : public wxDialog
         void DisplayFifoPACounters();
         
         void setSessionActive(bool active);
+
+        // Whether Apply saved the settings while the dialog was last shown
+        // (so that they're in use even if it was then closed with Cancel).
+        bool changesApplied() const { return changesApplied_; }
         
     protected:
 
@@ -334,6 +338,7 @@ class OptionsDlg : public wxDialog
          void testAudioInput(const wxString& inDevName, const wxString& outDevName, wxButton* btn);
 
          bool sessionActive_;
+         bool changesApplied_;
 
          // What's shown and edited: a copy of the configuration as it was
          // when it was shown (or last applied), and that copy as edited.
