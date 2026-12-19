@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv-3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-19 11:47+0000\n"
+"POT-Creation-Date: 2026-12-19 14:12+0000\n"
 "PO-Revision-Date: 2026-11-03 18:10+0100\n"
 "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
 "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
@@ -655,7 +655,7 @@ msgstr "Fördefinierade frekvenser"
 msgid "Add"
 msgstr "Lägg till"
 
-#: src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "Remove"
 msgstr "Ta bort"
 
@@ -1076,6 +1076,10 @@ msgid ""
 msgstr ""
 
 #: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "This needs compass points, e.g. N, NE or SSW."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "This needs to be a number (0 or more for minutes)."
 msgstr ""
 
@@ -1132,6 +1136,11 @@ msgstr "Filter"
 #, fuzzy
 msgid "Quick Filter"
 msgstr "Filter"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy
+msgid "Removes this condition from the Quick Filter."
+msgstr "%d sekund återstår"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "FreeDV Setup Wizard"
@@ -1849,6 +1858,10 @@ msgid "Temporarily combined with Saved Filter \"%s\""
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
+msgid "This filter needs compass points, e.g. N, NE or SSW."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
 msgid "This column's filter needs a number (0 or more for minutes)."
 msgstr ""
 
@@ -2209,6 +2222,10 @@ msgstr "Inaktiv mer än (minuter)..."
 
 #: src/gui/util/ReporterFilter.cpp
 msgid "longer ago than"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "compass points"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
