@@ -6,8 +6,12 @@ name: RADE loss baseline
 # verification report quotes the baseline the test used. Called by the Linux,
 # macOS and Windows workflows, whose test jobs have no rade_c build.
 #
-# rade_c and radae are pinned to commits, so that the bounds only move when
-# they're deliberately moved forward here.
+# rade_c is the one FreeDV builds: the RADE_C_GIT_TAG of the freedv-backend
+# FreeDV builds (FREEDV_BACKEND_GIT_TAG in cmake/BuildFreeDVBackend.cmake),
+# read from there rather than pinned again here, so the two can't drift apart.
+# It's built as the backend builds it (with rade_c's own Opus). radae is
+# pinned to a commit, so that the bounds only move when it's deliberately
+# moved forward here; the tests use the same commit (radae_commit).
 #
 # Without this job's baseline, the RADE loss tests fail (unless they find a
 # rade_c build to work it out with themselves); the other tests still run.
@@ -26,16 +30,8 @@ on:
         value: ${{ jobs.baseline.outputs.radae_commit }}
 
 env:
-  # freedv/rade_c, main: the same commit the backend builds the modem from
-  # (RADE_C_GIT_TAG in freedv-backend's cmake/BuildRADE.cmake). The baseline
-  # has to be measured with the rade_c the app under test links, or the loss
-  # test compares FreeDV against a codec it doesn't run. Move the two pins
-  # together.
-  RADE_C_COMMIT: 79e3374f1cebd8bbccf037243c7f6d83b1ebac14
   # drowe67/radae, branch main (loss.py and all.wav).
   RADAE_COMMIT: b9abf772ea1ba5c7763904d3492520ac45770420
-  # Opus, as rade_c's own build pins it.
-  OPUS_URL: https://github.com/xiph/opus/archive/940d4e5af64351ca8ba8390df3f555484c567fbb.zip
 
 jobs:
   baseline:
@@ -46,6 +42,12 @@ jobs:
       radae_commit: ${{ steps.baseline.outputs.radae_commit }}
 
     steps:
+    # Only for which freedv-backend FreeDV builds.
+    - uses: actions/checkout@v6
+      with:
+        sparse-checkout: cmake/BuildFreeDVBackend.cmake
+        sparse-checkout-cone-mode: false
+
     - name: Install required packages
       shell: bash
       run: |
@@ -72,7 +74,19 @@ jobs:
               retry git -C "$1" fetch --depth 1 "$2" "$3"
               git -C "$1" checkout -q FETCH_HEAD
           }
-          fetch_commit rade_c https://github.com/freedv/rade_c "$RADE_C_COMMIT"
+
+          # The rade_c the app under test links: the baseline has to be
+          # measured with it, or the loss test compares FreeDV against a
+          # codec it doesn't run.
+          BACKEND_TAG=$(sed -n 's/^set(FREEDV_BACKEND_GIT_TAG "\([^"]*\)".*/\1/p' cmake/BuildFreeDVBackend.cmake)
+          test -n "$BACKEND_TAG"
+          retry curl -fsSL -o BuildRADE.cmake \
+              "https://raw.githubusercontent.com/freedv/freedv-backend/$BACKEND_TAG/cmake/BuildRADE.cmake"
+          RADE_C_REF=$(sed -n 's/^set(RADE_C_GIT_TAG \([^ )]*\)).*/\1/p' BuildRADE.cmake)
+          test -n "$RADE_C_REF"
+          echo "freedv-backend $BACKEND_TAG builds rade_c $RADE_C_REF"
+          fetch_commit rade_c https://github.com/freedv/rade_c "$RADE_C_REF"
+          echo "RADE_C_COMMIT=$(git -C rade_c rev-parse HEAD)" >> "$GITHUB_ENV"
           fetch_commit rade_src https://github.com/drowe67/radae.git "$RADAE_COMMIT"
 
     - name: Build rade_c wav tools
@@ -80,7 +94,7 @@ jobs:
       working-directory: ${{github.workspace}}
       run: |
           set -eux
-          cmake -S rade_c -B rade_c/build -DCMAKE_BUILD_TYPE=Release -DOPUS_URL="$OPUS_URL"
+          cmake -S rade_c -B rade_c/build -DCMAKE_BUILD_TYPE=Release
           cmake --build rade_c/build -j$(nproc)
 
     - name: Compute RADE loss baseline

@@ -448,7 +448,7 @@ jobs:
       run: |
           . ./rade-venv/bin/activate
           chmod +x *.AppImage
-          RADE_BASELINE_LOSS="${{ needs.rade-loss-baseline.outputs.baseline }}" FREEDV_BINARY=./$(echo -n *.AppImage) ./test/test_rade_loss.sh 2>&1 | tee tmp.log
+          RADE_BASELINE_LOSS="${{ needs.rade-loss-baseline.outputs.baseline }}" RADAE_COMMIT="${{ needs.rade-loss-baseline.outputs.radae_commit }}" FREEDV_BINARY=./$(echo -n *.AppImage) ./test/test_rade_loss.sh 2>&1 | tee tmp.log
           grep "PASS" tmp.log
 
     # Assemble the RADE integration verification report from the run above. Once

@@ -119,6 +119,9 @@ if [ "$FREEDV_TEST" == "rx" ]; then
     echo "Got $NUM_RESYNCS sync changes"
 else
     kill $RECORD_PID
+    # The recorder writes the WAV header as it exits: wait for that
+    # before the file's read (or rewritten in place below).
+    wait $RECORD_PID 2>/dev/null
     sox --buffer 32768 test.wav -t raw -r 8k -c 1 -b 16 -e signed-integer test.raw silence 1 0.1 0.1% reverse silence 1 0.1 0.1% reverse
     python3 $SCRIPTPATH/check-for-zeros.py test.raw
 fi

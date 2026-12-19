@@ -1,7 +1,7 @@
 # Shared by the test_*.sh scripts that run FreeDV against virtual audio
 # cables; they source it before starting anything.
 #
-# Whatever the script records in FDV_PID, RECORD_PID, PLAY_PID and RADIO_PID,
+# Whatever the script records in FDV_PID, RECORD_PID and PLAY_PID,
 # and whatever cables create_virtual_audio_cables loaded, are stopped and
 # unloaded however the script ends: normally, on an error or on SIGINT/SIGTERM
 # (e.g. ctest's timeout: see TIMEOUT_SIGNAL_NAME in CMakeLists.txt). Left
@@ -58,7 +58,7 @@ kill_process_tree () {
 
 stop_test_processes_and_cables () {
     local pid index
-    for pid in $FDV_PID $RECORD_PID $PLAY_PID $RADIO_PID; do
+    for pid in $FDV_PID $RECORD_PID $PLAY_PID; do
         kill_process_tree "$pid"
     done
     if [ "$OPERATING_SYSTEM" == "Linux" ]; then

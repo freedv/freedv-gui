@@ -280,6 +280,18 @@ function Test-RadeLoss {
     if (-not (Test-Path "$current_loc\rade_src")) {
         & git.exe clone -b main https://github.com/drowe67/radae.git "$current_loc\rade_src"
     }
+    # The radae commit the baseline was computed with ($env:RADAE_COMMIT, from
+    # rade-loss-baseline.yml in CI), so loss.py and all.wav are the same ones.
+    if ($env:RADAE_COMMIT) {
+        & git.exe -C "$current_loc\rade_src" checkout -q $env:RADAE_COMMIT 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            & git.exe -C "$current_loc\rade_src" fetch -q origin $env:RADAE_COMMIT
+            & git.exe -C "$current_loc\rade_src" checkout -q $env:RADAE_COMMIT
+            if ($LASTEXITCODE -ne 0) {
+                throw "Could not check out radae $env:RADAE_COMMIT"
+            }
+        }
+    }
 
     # Nothing from an earlier run in this folder may stand in for this one's: with an old rxfeatures.f32
     # left behind, an RX run that wrote nothing would still be measured (against the old file).

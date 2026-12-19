@@ -106,6 +106,9 @@ FREEDV_EXIT_CODE=$?
 
 # Stop recording, play back in RX mode
 kill $RECORD_PID
+# The recorder writes the WAV header as it exits: wait for that
+# before the file's read (or rewritten in place below).
+wait $RECORD_PID 2>/dev/null
 
 # Workaround/performance improvement: strip silence at beginning and end of recording
 # As well as reducing the amount of audio that needs to be played back, it also helps

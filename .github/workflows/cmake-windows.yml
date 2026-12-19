@@ -757,3 +757,4 @@ jobs:
       sanitizer-mode: true
       mode-to-test: RADEV2
       loss-baseline: ${{ needs.rade-loss-baseline.outputs.baseline }}
+      radae-commit: ${{ needs.rade-loss-baseline.outputs.radae_commit }}

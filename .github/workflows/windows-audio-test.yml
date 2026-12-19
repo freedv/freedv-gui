@@ -161,6 +161,7 @@ jobs:
       timeout-minutes: ${{ inputs['sanitizer-mode'] && 15 || 10 }}
       env:
         LOSS_BASELINE: ${{ inputs['loss-baseline'] }}
+        RADAE_COMMIT: ${{ inputs['radae-commit'] }}
       run: |
           # (Without a baseline from rade-loss-baseline, -BaselineLoss is left
           # out, and the test fails unless it can compute one itself.)

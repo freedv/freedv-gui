@@ -62,6 +62,14 @@ rm -f tx_in.wav test.wav test_stripped.wav txfeatures.f32 rxfeatures.f32
 if [ ! -d "$(pwd)/rade_src" ]; then
     git clone -b main https://github.com/drowe67/radae.git rade_src
 fi
+# The radae commit the baseline was computed with (RADAE_COMMIT, from
+# rade-loss-baseline.yml in CI), so loss.py and all.wav are the same ones.
+if [ -n "${RADAE_COMMIT:-}" ]; then
+    if ! git -C rade_src checkout -q "$RADAE_COMMIT" 2>/dev/null; then
+        git -C rade_src fetch -q origin "$RADAE_COMMIT" && git -C rade_src checkout -q "$RADAE_COMMIT" || {
+            echo "Could not check out radae $RADAE_COMMIT"; exit 1; }
+    fi
+fi
 sox $(pwd)/rade_src/wav/all.wav -r 48000 $(pwd)/tx_in.wav
 
 # The RADE feature loss we allow for the round trip through real audio hardware.
@@ -193,6 +201,9 @@ FREEDV_EXIT_CODE=$?
 
 # Stop recording, play back in RX mode
 kill $RECORD_PID
+# The recorder writes the WAV header as it exits: wait for that
+# before the file's read (or rewritten in place below).
+wait $RECORD_PID 2>/dev/null
 #cp $(pwd)/gmon.out $(pwd)/gmon.out.tx
 
 # Workaround/performance improvement: strip silence at beginning and end of recording
