@@ -220,6 +220,19 @@ elseif(PGO_USE_PROFILE)
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-profile-instr-unprofiled -fprofile-use=${PGO_USE_PROFILE}")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-profile-instr-unprofiled -fprofile-use=${PGO_USE_PROFILE}")
     set(CMAKE_OBJCXX_FLAGS "${CMAKE_OBJCXX_FLAGS} -Wno-profile-instr-unprofiled -fprofile-use=${PGO_USE_PROFILE}")
+    if(BUILD_OSX_UNIVERSAL)
+        # The profile is made with an ARM build only. Some functions compile
+        # differently for x86_64, so the x86_64 half doesn't find their
+        # profile ("function control flow change detected (hash mismatch)",
+        # an error with -Werror) and builds them without it, as it does
+        # functions the profile never reached. (Some of wxWidgets' do on
+        # arm64 too, built universal rather than for arm64 alone.) Not
+        # -Xarch_x86_64 only: the precompiled headers are built for each
+        # architecture apart, and on arm64 it'd be an unused argument.
+        set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-backend-plugin")
+        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-backend-plugin")
+        set(CMAKE_OBJCXX_FLAGS "${CMAKE_OBJCXX_FLAGS} -Wno-backend-plugin")
+    endif(BUILD_OSX_UNIVERSAL)
 endif(PGO_INSTRUMENT AND PGO_USE_PROFILE)
  
 if(ENABLE_ASAN)

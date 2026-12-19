@@ -267,15 +267,19 @@ jobs:
     #    name: InstrumentsTraces-${{matrix.os}}
     #    path: ${{github.workspace}}/build_osx/InstrumentsTraces.zip
 
-  # Only build and publish universal binary after making sure code works properly on both 
-  # x86 and ARM. No point in doing so if there's a failure on either.
+  # The optimization profile for the universal binary, from an ARM build only:
+  # both halves are built with it (see PGO_USE_PROFILE in CMakeLists.txt).
+  # A profile from an Intel build too made no measurable difference on an
+  # Intel Mac (the audio and RADE code compiles the same on both; what
+  # differs is mostly wxWidgets'), and Intel runners are the scarcest and
+  # least reliable.
   dist-pgo-instrument:
     needs: [scope]
     if: ${{ needs.scope.outputs.tier == 'full' }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26-intel, macos-26]  # ARM64, x86_64
+        os: [macos-26]  # ARM64
 
     runs-on: ${{ matrix.os }}
 
@@ -287,47 +291,18 @@ jobs:
     #  with:
     #    detached: true
 
-    # Homebrew no longer builds bottles for Intel Macs, so anything installed
-    # with it there is built from source: ccache-action's `brew install ccache`
-    # alone took over four hours (it builds LLVM). Install ccache's own macOS
-    # release instead, which ccache-action then finds and uses.
-    - name: Install ccache (Intel)
-      if: ${{ matrix.os == 'macos-26-intel' }}
-      env:
-        CCACHE_VERSION: "4.14.4"
-        CCACHE_SHA256: "de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72"
-      run: |
-        curl -sSLf -o "$RUNNER_TEMP/ccache.tar.gz" "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/ccache-${CCACHE_VERSION}-darwin.tar.gz"
-        echo "${CCACHE_SHA256}  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
-        tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP"
-        sudo install -m 755 "$RUNNER_TEMP/ccache-${CCACHE_VERSION}-darwin/ccache" /usr/local/bin/ccache
-        ccache --version | head -1
-
-    # There's a bug where macos-26 ends up downloading macos-26-intel's cache and thus 
-    # having few/no cache hits. To prevent this, we make sure that the cache key is unique
-    # enough on both platforms to avoid inadvertent matches.
+    # (-aarch64: the key it had alongside an Intel build's, so the cache
+    # carries on.)
     - name: ccache
       uses: hendrikmuhs/ccache-action@v1.2.23
-      if: ${{ matrix.os == 'macos-26-intel' }}
-      with:
-        key: ${{ github.job }}-x86_64
-        max-size: "1G"
-        create-symlink: true
-
-    - name: ccache
-      uses: hendrikmuhs/ccache-action@v1.2.23
-      if: ${{ matrix.os == 'macos-26' }}
       with:
         key: ${{ github.job }}-aarch64
         max-size: "1G"
         create-symlink: true
 
     # Only what this job uses: it builds with Xcode's clang (so no llvm@20 or
-    # lld@20) and nothing here imports numpy. On Intel these are built from
-    # source (see above), so the step has a time limit rather than letting a
-    # long build tie the runner up for hours.
+    # lld@20) and nothing here imports numpy.
     - name: Install needed packages
-      timeout-minutes: 90
       run: |
         brew install automake libtool sox gettext
 
@@ -403,7 +378,7 @@ jobs:
     - name: Merge profile data
       if: ${{ needs.scope.outputs.tier == 'full' }}
       run: |
-          $(xcrun -find llvm-profdata) merge -output ${{ github.workspace }}/code.profdata ${{github.workspace}}/profdata-macos-26-intel/code-*.profraw ${{github.workspace}}/profdata-macos-26/code-*.profraw
+          $(xcrun -find llvm-profdata) merge -output ${{ github.workspace }}/code.profdata ${{github.workspace}}/profdata-macos-26/code-*.profraw
 
     - name: Build freedv-gui (unsigned)
       if: ${{ vars.FREEDV_MACOS_CODE_SIGNING_TEAM_ID == '' && needs.scope.outputs.tier == 'full' }}
