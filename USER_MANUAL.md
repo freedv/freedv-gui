@@ -527,14 +527,16 @@ FreeDV remembers both, and whether each was on, for next time.
   Delete.
 * **Seeing the effect:** **Apply** saves the filter and turns it on, leaving the editor open. (Cancel doesn't undo what's
   been applied.)
-* **Sharing:** Manage Filters->Export... writes the chosen filter to a file to pass on to others, and Import... reads
-  one in. Distances and frequencies in the file are in fixed units, so it works the same whichever units each
-  station uses.
+* **Sharing:** Manage Filters->Export... writes a copy of the chosen filter to a file to pass on to others, and
+  Import... copies one in to your Saved Filters (see below for where they're kept), saying where it went. Both start in
+  your Documents folder, then in the folder you last used. Distances and frequencies in the file are in fixed units, so
+  it works the same whichever units each station uses.
 * **Examples:** FreeDV comes with a few. Manage Filters->Show example filters hides or shows them, and Restore example
   filters brings back any you've deleted.
 
-Each Saved Filter is a small file. The folder they're in can be changed in Settings->Edit Settings->Reporting (this
-doesn't move existing ones).
+Each Saved Filter is a small file, kept in the Saved Filters folder: every filter file in it is listed. The folder
+can be changed in Settings->Edit Settings->Reporting (this doesn't move existing ones). It isn't where Import and Export
+start, as those are for files passed between people.
 
 ### Quick Filters
 

@@ -3158,6 +3158,13 @@ def test_filter_files():
                                 ["FreeDV Reporter Saved Filter 1", "name=UK NET", "description=Evening net",
                                  "distance|less_than|965.606699", "callsign|starts_with|W6"], "What was written")
 
+                def filters_folder():
+                    if freedvtest.audio.WINDOWS:
+                        return os.path.join(app.home_dir, "reporter-filters")
+                    if freedvtest.audio.MACOS:
+                        return os.path.join(app.home_dir, "Documents", "freedv", "reporter-filters")
+                    return os.path.join(app.home_dir, ".local", "share", "freedv", "reporter-filters")
+
                 def read_in(name, text=None):
                     if text is not None:
                         with open(os.path.join(folder, name), "w") as f:
@@ -3165,15 +3172,23 @@ def test_filter_files():
                     app.choose_next_path(os.path.join(folder, name))
                     app.menu("Manage Filters/Import...", window="reporter")
 
-                def messages():
-                    app.wait_until(lambda: app.message_boxes() != [], description="FreeDV to say something")
-                    return [box["message"] for box in app.message_boxes(clear=True)]
+                def messages(until=None):
+                    # Until any, or one containing until, has been shown.
+                    shown = []
+                    def done():
+                        shown.extend(box["message"] for box in app.message_boxes(clear=True))
+                        return shown != [] if until is None else any(until in message for message in shown)
+                    app.wait_until(done, description="FreeDV to say something")
+                    return shown
 
                 # The name's in use. Overwriting the chosen one uses it.
                 header = "FreeDV Reporter Saved Filter 1\n"
                 app.answer_next_message_box("yes")
                 read_in("new.fdvfilter", header + "name=uk net\ncallsign|starts_with|K1\n")
-                check('already a filter called "uk net"' in messages()[0], "Not asked about the name")
+                shown = messages(until="Imported")
+                check('already a filter called "uk net"' in shown[0], "Not asked about the name")
+                check_equal(shown[1:], ['Imported "uk net" into your Saved Filters, in %s.' % filters_folder()],
+                            "Said where it went")
                 wait_for_callsigns(app, ["K1ABC"])
                 check_equal(is_chosen(app, "uk net"), True, "The overwritten filter chosen")
 
@@ -3190,7 +3205,7 @@ def test_filter_files():
                 app.set_value("@Import Filter/wxTextCtrl", "NET 2")
                 app.click("@Import Filter/OK")
                 app.wait_for_window_closed("@Import Filter")
-                messages()
+                messages(until='Imported "NET 2"')
                 app.activate("reporter")
                 check_equal((is_chosen(app, "NET 2  \u2013  Evening net"), is_chosen(app, "uk net")), (False, True),
                             "The new filter and the one in use chosen")
@@ -3209,12 +3224,7 @@ def test_filter_files():
                     read_in("other.txt", text)
                     shown = messages()
                     check(len(shown) == 1 and problem in shown[0], "Messages displayed: %r" % shown)
-                if freedvtest.audio.WINDOWS:
-                    used = os.path.join(app.home_dir, "reporter-filters")
-                elif freedvtest.audio.MACOS:
-                    used = os.path.join(app.home_dir, "Documents", "freedv", "reporter-filters")
-                else:
-                    used = os.path.join(app.home_dir, ".local", "share", "freedv", "reporter-filters")
+                used = filters_folder()
                 check_equal(sorted(os.listdir(used)), ["NET 2.fdvfilter", "Near.fdvfilter", "NoRX.fdvfilter",
                                                        "TX30.fdvfilter", "uk net.fdvfilter"], "Filter files")
 
@@ -3238,6 +3248,9 @@ def test_filter_files():
                 check_filter_button(app, "SF", on=False)
                 check_equal(os.listdir(other), ["Copied.fdvfilter"], "Files in the new folder")
                 quit_and_check_log(app)
+                # Import and Export start next time where they were last used.
+                check_equal(freedvtest.read_config(app.config_path).get("/Reporting/FreeDV/SavedFilters/ShareFolder"),
+                            folder, "Folder last imported from")
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 

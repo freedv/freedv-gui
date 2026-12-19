@@ -63,6 +63,7 @@ ReportingConfiguration::ReportingConfiguration()
     , freedvReporterColumnFilterOperators("/Reporting/FreeDV/ColumnFilterOperators", {})
     , freedvReporterColumnFilterValues("/Reporting/FreeDV/ColumnFilterValues", {})
     , freedvReporterSavedFiltersFolder("/Reporting/FreeDV/SavedFilters/Folder", wxT(""))
+    , freedvReporterFilterShareFolder("/Reporting/FreeDV/SavedFilters/ShareFolder", wxT(""))
     , freedvReporterSavedFilterName("/Reporting/FreeDV/SavedFilters/Chosen", wxT(""))
     , freedvReporterSavedFilterEnabled("/Reporting/FreeDV/SavedFilters/Enabled", false)
     , freedvReporterShowExampleFilters("/Reporting/FreeDV/SavedFilters/ShowExamples", true)
@@ -256,6 +257,7 @@ void ReportingConfiguration::load(wxConfigBase* config)
     load_(config, freedvReporterColumnFilterOperators);
     load_(config, freedvReporterColumnFilterValues);
     load_(config, freedvReporterSavedFiltersFolder);
+    load_(config, freedvReporterFilterShareFolder);
     load_(config, freedvReporterSavedFilterName);
     load_(config, freedvReporterSavedFilterEnabled);
     load_(config, freedvReporterShowExampleFilters);
@@ -399,6 +401,7 @@ void ReportingConfiguration::save(wxConfigBase* config)
     save_(config, freedvReporterColumnFilterOperators);
     save_(config, freedvReporterColumnFilterValues);
     save_(config, freedvReporterSavedFiltersFolder);
+    save_(config, freedvReporterFilterShareFolder);
     save_(config, freedvReporterSavedFilterName);
     save_(config, freedvReporterSavedFilterEnabled);
     save_(config, freedvReporterShowExampleFilters);

@@ -31,6 +31,7 @@
 #include <wx/menuitem.h>
 #include <wx/filedlg.h>
 #include <wx/stdpaths.h>
+#include <wx/filename.h>
 #include <wx/textdlg.h>
 #include "../controls/MsgListPopup.h"
 #include "../util/ActionQueue.h"
@@ -2300,14 +2301,30 @@ void FreeDVReporterDialog::OnDeleteFilter(wxCommandEvent&)
     useFilter_(wxString(chosenFilter_), chosenFilterOn_);
 }
 
+wxString FreeDVReporterDialog::filterShareFolder_()
+{
+    // Where filters were last imported from or exported to, else Documents.
+    // (Without a folder to start in, the AppImage offered its own, which
+    // can't be written to.)
+    wxString folder = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterFilterShareFolder;
+    if (folder.IsEmpty() || !wxDirExists(folder)) folder = wxStandardPaths::Get().GetDocumentsDir();
+    return folder;
+}
+
+void FreeDVReporterDialog::rememberFilterShareFolder_(wxString const& path)
+{
+    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterFilterShareFolder = wxFileName(path).GetPath();
+}
+
 void FreeDVReporterDialog::OnImportFilter(wxCommandEvent&)
 {
     const wxString TITLE = _("Import Filter");
-    wxFileDialog dialog(this, TITLE, wxStandardPaths::Get().GetDocumentsDir(), wxEmptyString,
+    wxFileDialog dialog(this, TITLE, filterShareFolder_(), wxEmptyString,
                         _("FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"),
                         wxFD_OPEN | wxFD_FILE_MUST_EXIST);
     wxString path;
     if (ShowPathDialog(dialog, path) == wxID_CANCEL) return;
+    rememberFilterShareFolder_(path);
 
     ReporterFilter::NamedSet filter;
     wxString problem;
@@ -2356,6 +2373,11 @@ void FreeDVReporterDialog::OnImportFilter(wxCommandEvent&)
                      wxOK | wxICON_ERROR, this);
         return;
     }
+    // (Said, as the file chosen was somewhere else.)
+    // TRANSLATORS: the filter's name, then the Saved Filters folder.
+    wxMessageBox(wxString::Format(_("Imported \"%s\" into your Saved Filters, in %s."), filter.name,
+                                  filterStore_->getFolder()),
+                 TITLE, wxOK | wxICON_INFORMATION, this);
     if (isChosen && chosenFilterOn_)
     {
         turnOnFilter_(filter.name);
@@ -2373,15 +2395,14 @@ void FreeDVReporterDialog::OnExportFilter(wxCommandEvent&)
     ReporterFilter::NamedSet filter = *chosen;
     filter.example = false;
 
-    // (Without a folder to start in, the AppImage offered its own, which
-    // can't be written to.)
     const wxString TITLE = _("Export Filter");
-    wxFileDialog dialog(this, TITLE, wxStandardPaths::Get().GetDocumentsDir(),
+    wxFileDialog dialog(this, TITLE, filterShareFolder_(),
                         filter.name + "." + ReporterFilterStore::FILE_EXTENSION,
                         _("FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"),
                         wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
     wxString path;
     if (ShowPathDialog(dialog, path) == wxID_CANCEL) return;
+    rememberFilterShareFolder_(path);
 
     if (!ReporterFilterStore::Write(path, filter))
     {

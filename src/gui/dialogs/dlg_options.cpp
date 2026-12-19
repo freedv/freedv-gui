@@ -526,7 +526,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     wxStaticText* labelSavedFilters = new wxStaticText(sbReportingFreeDV, wxID_ANY, _("Saved Filters Folder:"), wxDefaultPosition, wxDefaultSize, 0);
     sbSizerSavedFilters->Add(labelSavedFilters, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     m_txtCtrlSavedFiltersFolder = new wxTextCtrl(sbReportingFreeDV, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(200, -1), 0);
-    m_txtCtrlSavedFiltersFolder->SetToolTip(_("Changing this doesn't move existing filters."));
+    m_txtCtrlSavedFiltersFolder->SetToolTip(_("Where FreeDV keeps the Saved Filters it lists. Changing this doesn't move existing filters.\n"
+                                                    "Import and Export, in the FreeDV Reporter window's Manage Filters menu, copy filters in and out of it to share them."));
     sbSizerSavedFilters->Add(m_txtCtrlSavedFiltersFolder, 1, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     m_buttonChooseSavedFiltersFolder = new wxButton(sbReportingFreeDV, wxID_ANY, _("Choose"), wxDefaultPosition, wxSize(-1, -1), 0);
     m_buttonChooseSavedFiltersFolder->SetMinSize(wxSize(120, -1));

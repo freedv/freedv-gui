@@ -611,6 +611,9 @@ class FreeDVReporterDialog : public wxFrame
 
         // Whether conditions conflict with the Quick Filter in use.
         bool conflictsWithQuickFilter_(ReporterFilter::Conditions const& conditions);
+        // Import and Export's starting folder: the last one used, else Documents.
+        wxString filterShareFolder_();
+        void rememberFilterShareFolder_(wxString const& path);
 
         // After the Saved Filters, or which is chosen, have changed.
         void updateFilterMenus_();

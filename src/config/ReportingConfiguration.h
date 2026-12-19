@@ -72,7 +72,9 @@ public:
     // The FreeDV Reporter window's Saved Filters (see ReporterFilterStore):
     // the folder they're in, the name of the one chosen, whether it's on,
     // whether the examples are offered, and whether they've been added.
+    // Also the folder last imported from or exported to (empty: Documents).
     ConfigurationDataElement<wxString> freedvReporterSavedFiltersFolder;
+    ConfigurationDataElement<wxString> freedvReporterFilterShareFolder;
     ConfigurationDataElement<wxString> freedvReporterSavedFilterName;
     ConfigurationDataElement<bool> freedvReporterSavedFilterEnabled;
     ConfigurationDataElement<bool> freedvReporterShowExampleFilters;
