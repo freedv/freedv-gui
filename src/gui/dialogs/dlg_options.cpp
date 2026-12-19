@@ -159,6 +159,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     }
     
     sessionActive_ = false;
+    changesApplied_ = false;
     isTesting_ = false;
     m_audioPlotThread = nullptr;
 
@@ -2161,6 +2162,7 @@ void OptionsDlg::OnApply(wxCommandEvent&)
     bool oldFreqAsKHz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
     
     ExchangeData(EXCHANGE_DATA_OUT, true);
+    changesApplied_ = true;
     
     bool khzChanged = 
         wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz != oldFreqAsKHz;
@@ -2192,6 +2194,7 @@ void OptionsDlg::OnApply(wxCommandEvent&)
 //-------------------------------------------------------------------------
 void OptionsDlg::OnInitDialog(wxInitDialogEvent&)
 {
+    changesApplied_ = false;
     ExchangeData(EXCHANGE_DATA_IN, false);
 }
 

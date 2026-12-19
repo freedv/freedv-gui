@@ -948,6 +948,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Various memory safety improvements. (PR #1687)
     * FreeDV Reporter: "Force RX Only reporting" no longer stops FreeDV from transmitting (including with the PTT key); it only keeps transmissions off FreeDV Reporter. (PR #1704)
     * FreeDV Reporter: fix a crash when the list is sorted by Msg and two or more stations have no message. (PR #1706)
+    * Fix race condition involving frequency unit changes. (PR #1707)
 3. Build system:
     * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
     * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)
