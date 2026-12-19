@@ -1828,12 +1828,13 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
                 // Back to the dial frequency it's kept as.
                 wxString dial = ReportingConfiguration::OffsetDisplayedFrequency(
                     item, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz, -freqListOffsetHz_);
-                if (dial.IsEmpty())
+                // One the offset can't apply to (not a frequency, or below
+                // the offset) was shown as it's stored, so it's kept as it
+                // is, as it would be with Dial.
+                if (!dial.IsEmpty())
                 {
-                    // (Below the offset: not a dial frequency there can be.)
-                    continue;
+                    item = dial;
                 }
-                item = dial;
             }
             tmpList.push_back(item);
         }

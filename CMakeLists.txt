@@ -916,7 +916,6 @@ add_test(NAME ut_file_recording
          COMMAND sh -c "${CMAKE_CURRENT_SOURCE_DIR}/test/test_ut_recording.sh")
 freedv_set_test_pass_criteria(ut_file_recording "PASS: file input and output")
 
-# Note: loading/saving feature files is currently not RT-safe
 add_test(NAME rade_loss
          COMMAND sh -c "${CMAKE_CURRENT_SOURCE_DIR}/test/test_rade_loss.sh")
 
@@ -1021,7 +1020,7 @@ foreach(scenario transmit ptt_key ptt_key_elsewhere tx_level receive analog play
 endforeach(scenario)
 
 # The reporter scenario needs what the FreeDV Reporter tests do.
-foreach(scenario manual frequency_in_khz callsign_list reporter selected_khz no_udp)
+foreach(scenario manual frequency_in_khz centre_frequency callsign_list reporter selected_khz no_udp)
     add_test(NAME gui_log_qso_${scenario}
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_log_qso.py ${scenario})
     set_tests_properties(gui_log_qso_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)

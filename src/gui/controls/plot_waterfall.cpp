@@ -249,7 +249,10 @@ void PlotWaterfall::setCentredLabels(bool centred)
     if (centred != m_centredLabels)
     {
         m_centredLabels = centred;
+        // The frequency labels are drawn into the cached graticule bitmap
+        // (drawStaticGraticule_()), so that has to be redrawn too.
         graticuleLabelsValid_ = false;
+        graticuleBitmapValid_ = false;
         Refresh();
     }
 }

@@ -2141,7 +2141,13 @@ void MainFrame::OnLogQSO(wxCommandEvent&)
         // than one cast out of it.
         dxFreq = m_cboReportFrequency->GetValue();
         dxFreqHz = ReportingConfiguration::DisplayedFrequencyToHz(dxFreq, reportFrequencyBoxAsKhz_);
-        
+
+        // Logged as the dial, as the other two sources are: a centre
+        // frequency in the box is the dial below it (see
+        // OnChangeReportFrequency()).
+        auto boxOffset = (uint64_t)reportFrequencyBoxOffsetHz_;
+        dxFreqHz = dxFreqHz > boxOffset ? dxFreqHz - boxOffset : 0;
+
         log_info("No rows selected, defaulting logging to %" PRIu64 " Hz", dxFreqHz);
     }
 

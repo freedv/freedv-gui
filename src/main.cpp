@@ -2117,14 +2117,22 @@ int MainFrame::getIdealStationsHeardColumnLength_(int col)
 #ifdef _USE_TIMER
 
 // The demodulator only reports how far off the signal is while its RX chain
-// runs, and that chain is muted while transmitting half duplex: drop the last
-// verdict rather than painting it through the whole transmission.
+// runs. That chain is muted while transmitting half duplex, and bypassed in
+// analog mode and while TX audio is monitored (see TxRxThread's
+// eitherOrRfDemodulationStep): drop the last verdict rather than painting it
+// for as long as that lasts.
 // shortcut: like the pipeline, stays muted briefly after releasing PTT
 // (g_rxMutedUntilNs), so the arrow can be up to that late; include it here if
 // that ever shows.
 MistuneState MainFrame::plotMistuneState_()
 {
-    if (g_half_duplex.load(std::memory_order_relaxed) && g_tx.load(std::memory_order_relaxed))
+    bool tx = g_tx.load(std::memory_order_relaxed);
+    bool demodBypassed =
+        g_analog.load(std::memory_order_relaxed) ||
+        g_recVoiceKeyerFile.load(std::memory_order_relaxed) ||
+        (g_voice_keyer_tx.load(std::memory_order_relaxed) && g_monitorVoiceKeyerAudio.load(std::memory_order_relaxed)) ||
+        (tx && g_monitorTxAudio.load(std::memory_order_relaxed));
+    if ((g_half_duplex.load(std::memory_order_relaxed) && tx) || demodBypassed)
     {
         return MistuneState::UNKNOWN;
     }

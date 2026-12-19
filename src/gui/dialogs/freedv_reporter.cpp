@@ -1471,6 +1471,13 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::updateHighlights()
         wxDataViewItemArray itemsChanged;
         wxDataViewItemArray itemsDeleted;
         bool contentChanged = false;
+
+        // A highlight changing doesn't change any text, so it doesn't need
+        // columnsNeedAutosize_'s refit of every row (on Windows, a full
+        // autosizeColumns()). macOS still gets the column relayout of
+        // setColumnAutosize_(true) after one, which its rendering needs (see
+        // setColumnAutosize_()).
+        bool highlightChanged = false;
         for (auto& item : allReporterData_)
         {
             if (item.second->isPendingDelete)
@@ -1599,7 +1606,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::updateHighlights()
 
                         if (isHighlightUpdated)
                         {
-                            columnsNeedAutosize_ = true;
+                            highlightChanged = true;
                         }
                     }
                 }
@@ -1608,6 +1615,9 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::updateHighlights()
 
         if (itemsChanged.size() > 0)
         {
+            // Autosizing off while the rows change: with it on, macOS
+            // measures every row for each one (see setColumnAutosize_()).
+            setColumnAutosize_(false);
             ItemsChanged(itemsChanged);
         }
 
@@ -1620,7 +1630,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::updateHighlights()
             parent_->CallAfter([this]() { parent_->DeselectItem(); });
         }
         
-        if (contentChanged || columnsNeedWidthCheck_ || columnsNeedAutosize_)
+        if (contentChanged || columnsNeedWidthCheck_ || columnsNeedAutosize_ || highlightChanged)
         {
 #if defined(__APPLE__) || defined(WIN32)
             // Refitting measures every row of every column, so only do it when the
@@ -1653,6 +1663,12 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::updateHighlights()
                 setColumnAutosize_(true);
 #endif // defined(WIN32)
             }
+#if defined(__APPLE__)
+            else if (highlightChanged)
+            {
+                setColumnAutosize_(true);
+            }
+#endif // defined(__APPLE__)
         }
     };
     fnQueue_.push_back(std::move(handler));
@@ -3385,6 +3401,10 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::clearAllEntries_()
 #endif // defined(__linux__)
         }
 
+        // As in the user-disconnect handler: a tip still up for the row
+        // would otherwise outlive it (and keep a pointer to it once it's
+        // freed).
+        parent_->forgetFrequencyTip_(wxDataViewItem(row.second));
         row.second->isPendingDelete = true;
         row.second->deleteTime = wxDateTime::Now();
     }

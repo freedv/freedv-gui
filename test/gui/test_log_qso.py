@@ -235,6 +235,27 @@ def test_frequency_in_khz():
             quit_and_check_log(app)
 
 
+def test_centre_frequency():
+    """With centre frequencies shown, the frequency box holds the dial plus
+    1.5 kHz; a contact logged from it (nothing chosen in a list) is logged at
+    the dial, as one from either list is."""
+    with WsjtxListener() as logger, audio_devices():
+        with freedvtest.start(settings=logging_settings(logger, Reporting__FrequencyAsCentre=True)) as app:
+            app.wait_for_window("main")
+            start_modem(app)
+            check_equal(number(app.get("main.cboReportFrequency")["value"]), "14.2375", "Frequency box (the centre)")
+
+            open_log_entry(app)
+            check_equal(number(log_entry(app)["frequency"]), "14.2360", "Frequency (the dial)")
+            fill_in(app, dxCall="K1ABC")
+            confirm(app)
+            status, decodes, contact = logged(logger)
+            check_equal(contact["frequency"], FREQUENCY, "Frequency logged")
+
+            stop_modem(app)
+            quit_and_check_log(app)
+
+
 def test_callsign_list():
     """Logging someone from the list of callsigns heard, which doesn't need
     FreeDV to be running."""
@@ -473,6 +494,7 @@ def test_selected_khz():
 SCENARIOS = {
     "manual": test_manual,
     "frequency_in_khz": test_frequency_in_khz,
+    "centre_frequency": test_centre_frequency,
     "callsign_list": test_callsign_list,
     "reporter": test_reporter,
     "selected_khz": test_selected_khz,
