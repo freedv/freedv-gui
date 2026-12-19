@@ -1,10 +1,12 @@
 add_library(fdv_gui_util STATIC
     AppIcon.cpp
     Callsign.cpp
+    ColumnHeaderTooltip.cpp
     GridSquare.cpp
     LabelOverrideAccessible.cpp
     NameOverrideAccessible.cpp
     ReporterFilter.cpp
+    ReporterFilterStore.cpp
     SerialPortList.cpp
     TabLayoutSerializer.cpp
     wxListViewComboPopup.cpp
@@ -12,6 +14,14 @@ add_library(fdv_gui_util STATIC
     WindowPositionRestore.cpp)
 
 target_compile_options(fdv_gui_util PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
+
+if(APPLE)
+    # A heading's title and icon together (see ColumnHeaderIcon.h).
+    target_sources(fdv_gui_util PRIVATE ColumnHeaderIcon_osx.mm)
+
+    # wx/defs.h names the deprecated NSOpenGL* types when compiled as Objective-C++.
+    set_source_files_properties(ColumnHeaderIcon_osx.mm PROPERTIES COMPILE_OPTIONS -Wno-deprecated-declarations)
+endif(APPLE)
 target_link_libraries(fdv_gui_util PUBLIC FreeDVBackend::fdv_util)
 
 # The icon's images, for the windows (see AppIcon.cpp). Windows has them in
@@ -56,6 +66,9 @@ FreeDVUnitTestUsesWxWidgets(GridSquareTest)
 
 DefineFreeDVUnitTest(gui_util ReporterFilterTest fdv_gui_util ${FREEDV_LINK_LIBS})
 FreeDVUnitTestUsesWxWidgets(ReporterFilterTest)
+
+DefineFreeDVUnitTest(gui_util ReporterFilterStoreTest fdv_gui_util ${FREEDV_LINK_LIBS})
+FreeDVUnitTestUsesWxWidgets(ReporterFilterStoreTest)
 
 DefineFreeDVUnitTest(gui_util SerialPortListTest fdv_gui_util ${FREEDV_LINK_LIBS})
 FreeDVUnitTestUsesWxWidgets(SerialPortListTest)

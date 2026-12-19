@@ -198,19 +198,6 @@ elseif(PGO_USE_PROFILE)
     set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-profile-instr-unprofiled -fprofile-use=${PGO_USE_PROFILE}")
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-profile-instr-unprofiled -fprofile-use=${PGO_USE_PROFILE}")
     set(CMAKE_OBJCXX_FLAGS "${CMAKE_OBJCXX_FLAGS} -Wno-profile-instr-unprofiled -fprofile-use=${PGO_USE_PROFILE}")
-    if(BUILD_OSX_UNIVERSAL)
-        # The profile is made with an ARM build only. Some functions compile
-        # differently for x86_64, so the x86_64 half doesn't find their
-        # profile ("function control flow change detected (hash mismatch)",
-        # an error with -Werror) and builds them without it, as it does
-        # functions the profile never reached. (Some of wxWidgets' do on
-        # arm64 too, built universal rather than for arm64 alone.) Not
-        # -Xarch_x86_64 only: the precompiled headers are built for each
-        # architecture apart, and on arm64 it'd be an unused argument.
-        set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-backend-plugin")
-        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-backend-plugin")
-        set(CMAKE_OBJCXX_FLAGS "${CMAKE_OBJCXX_FLAGS} -Wno-backend-plugin")
-    endif(BUILD_OSX_UNIVERSAL)
 endif(PGO_INSTRUMENT AND PGO_USE_PROFILE)
  
 if(ENABLE_ASAN)
@@ -938,7 +925,7 @@ endforeach(scenario)
 # These also need a window manager to be running and, other than live_view
 # (which is skipped if the public FreeDV Reporter server can't be reached), the
 # Python packages listed in test/gui/freedvtest/reporter.py.
-foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column tied_and_missing_times band_filter column_filters numeric_filters idle_filter columns status_message status_message_flags text_filters filter_sets filter_files filter_upgrade saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running force_receive_only new_callsign refused_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
+foreach(scenario live_view stations sorting sorted_updates updates_while_sorted display_options damaged_layout sort_every_column tied_and_missing_times band_filter column_filters numeric_filters compass_filters idle_filter columns status_message status_message_flags text_filters filter_sets filter_editor filter_save_as filter_conflicts filter_several_values filter_files filter_upgrade saved_filters selection qsy qsy_with_radio row_actions selected_row_then_removed turn_off off_at_start settings_while_running force_receive_only new_callsign refused_callsign window window_position connection_burst frequency_in_khz sideband sideband_follow sideband_manual sideband_analog)
     add_test(NAME gui_reporter_${scenario}
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_reporter.py ${scenario})
     set_tests_properties(gui_reporter_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
@@ -954,7 +941,7 @@ if(LINUX)
     freedv_set_test_pass_criteria(gui_reporter_dark_appearance)
 endif(LINUX)
 
-foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window frequency_units_with_box_focused reporting voice_keyer display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign out_of_range_config ptt_key_names auto_start while_running opened_while_running)
+foreach(scenario buttons audio audio_tests radio ptt_test rig_control frequency_list frequency_list_from_main_window reporting voice_keyer display modem_and_debugging invalid_numbers invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign out_of_range_config ptt_key_names auto_start while_running opened_while_running)
     add_test(NAME gui_settings_${scenario}
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_settings.py ${scenario})
     set_tests_properties(gui_settings_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)

@@ -254,6 +254,11 @@ class FreeDV:
         self.home_dir = None
 
         if settings is not None:
+            if sys.platform == "win32":
+                # The Documents folder, where the Reporter's Saved Filters
+                # otherwise go, can't be moved to the stand-in home folder.
+                filters = os.path.join(home or os.path.join(self._temp_dir, "home"), "reporter-filters")
+                settings = {"/Reporting/FreeDV/SavedFilters/Folder": filters, **settings}
             write_config(self.config_path, settings)
         elif config is None:
             # As when run for the first time, other than keeping to itself.
