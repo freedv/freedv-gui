@@ -877,6 +877,7 @@ wxString ReporterFilter::UnitLabel(Field field, bool metricDistances, bool frequ
 std::vector<wxString> ReporterFilter::CompassPoints()
 {
     std::vector<wxString> points;
+    points.reserve(GridSquare::NUM_COMPASS_POINTS);
     for (int index = 0; index < GridSquare::NUM_COMPASS_POINTS; index++)
     {
         points.push_back(wxGetTranslation(GridSquare::CompassPointKey(index)));
