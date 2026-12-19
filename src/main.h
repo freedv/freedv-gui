@@ -657,6 +657,10 @@ class MainFrame : public TopFrame
         float      vk_rx_time;
         float      vk_rx_sync_time;
         bool suppressFreqModeUpdates_;
+
+        // Whether the frequency box's text was written in kHz (see
+        // setReportFrequencyBoxText_()), which it's read in.
+        bool reportFrequencyBoxAsKhz_;
         bool firstFreqUpdateOnConnect_;
 
         // The sideband last told to the reporters (see reportSideband_()).
@@ -775,6 +779,8 @@ class MainFrame : public TopFrame
         void updateReportingFreqList_();
         // FreeDV's frequency as shown in the frequency box.
         static wxString reportFrequencyString_(uint64_t hz);
+        static wxString reportFrequencyString_(uint64_t hz, bool asKhz);
+        void setReportFrequencyBoxText_(wxString const& text);
         wxString reportFrequencyListString_(wxString const& text);
         void addReportFrequencyToList_(wxString const& freq);
         

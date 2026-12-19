@@ -1330,7 +1330,7 @@ void MainFrame::loadConfiguration_()
         {
             sVal = wxNumberFormatter::ToString(freq, 4);
         }
-        m_cboReportFrequency->SetValue(sVal);
+        setReportFrequencyBoxText_(sVal);
     }
 
     m_textBits->SetLabel(BITS_UNK_LABEL);
@@ -1541,6 +1541,7 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV 
     m_panelSNR = nullptr;
 
     suppressFreqModeUpdates_ = false;
+    reportFrequencyBoxAsKhz_ = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
     reportedSideband_ = IReporter::Sideband::UNKNOWN;
     firstFreqUpdateOnConnect_ = false;
     lastBand_ = BAND_OTHER;
@@ -4845,7 +4846,7 @@ void MainFrame::onQsyRequestUIThread_(QsyRequestArgs* args)
         // 14.2500.
         bool frequencyChanges = freqString != reportFrequencyString_(
             wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
-        m_cboReportFrequency->SetValue(freqString);
+        setReportFrequencyBoxText_(freqString);
 
         // ...if the frequency changes. If FreeDV's already there, it may
         // still need to change sideband.

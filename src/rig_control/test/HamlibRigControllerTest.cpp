@@ -2,6 +2,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <future>
 #include <fstream>
@@ -13,6 +14,7 @@
 #include <unistd.h>
 #if !defined(_WIN32)
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -1697,6 +1699,77 @@ bool passesSerialHandshakeToHamlib()
         hasSetting(yaesuDefaults, "serial_handshake", "None");
 }
 
+// Without hardware flow control nothing else sets RTS, and the port leaves it
+// on, which keys some radios (the FX-4CR, issue #1692). So with "None" or
+// "XONXOFF" chosen it's turned off, unless it's to be forced on or Hamlib
+// keys the radio with it on the same port.
+bool turnsRtsOffWithoutFlowControl()
+{
+    const std::string PTT_PORT = "/nonexistent/ptt/port";
+    auto handshake = [&](std::string const& value, HamlibRigController::PttType pttType = HamlibRigController::PTT_VIA_CAT,
+                         std::string const& pttPort = "", bool forceRtsOn = false) {
+        return settingsGivenToHamlib(pttType, 0, pttPort, forceRtsOn, false, SettingsProbe::HANDSHAKE_RIG_NAME, 0, value);
+    };
+    auto unset = handshake(HamlibRigController::SERIAL_HANDSHAKE_DEFAULT)["rts_state"];
+
+    return
+        unset != "OFF" && unset != "ON" &&
+        // Turned off...
+        hasSetting(handshake("None"), "rts_state", "OFF") &&
+        hasSetting(handshake("XONXOFF"), "rts_state", "OFF") &&
+        hasSetting(handshake("None", HamlibRigController::PTT_VIA_CAT_DATA), "rts_state", "OFF") &&
+        hasSetting(handshake("None", HamlibRigController::PTT_VIA_DTR), "rts_state", "OFF") &&
+        hasSetting(handshake("None", HamlibRigController::PTT_VIA_RTS, PTT_PORT), "rts_state", "OFF") &&
+        // ...but left alone with flow control as Hamlib or the user has it...
+        hasSetting(handshake("Hardware"), "rts_state", unset) &&
+        hasSetting(handshake(HamlibRigController::SERIAL_HANDSHAKE_DEFAULT), "rts_state", unset) &&
+        hasSetting(settingsGivenToHamlib(), "rts_state", unset) &&
+        // ...forced on when asked...
+        hasSetting(handshake("None", HamlibRigController::PTT_VIA_CAT, "", true), "rts_state", "ON") &&
+        // ...and left to Hamlib when it keys the radio with RTS on this port.
+        hasSetting(handshake("None", HamlibRigController::PTT_VIA_RTS), "rts_state", unset) &&
+        hasSetting(handshake("None", HamlibRigController::PTT_VIA_RTS, SettingsProbe::SERIAL_PORT), "rts_state", unset);
+}
+
+#if !defined(_WIN32)
+// Ports with no control lines, such as the ptys behind virtual serial ports,
+// can't have RTS changed, and Hamlib won't open one if asked to. FreeDV then
+// connects leaving RTS alone, rather than not at all.
+bool connectsWithoutRtsWhereItCantBeChanged()
+{
+    int master = posix_openpt(O_RDWR | O_NOCTTY);
+    if (master < 0 || grantpt(master) != 0 || unlockpt(master) != 0 || ptsname(master) == nullptr)
+    {
+        std::cout << "[couldn't create a pty] ";
+        if (master >= 0) close(master);
+        return false;
+    }
+    std::string port = ptsname(master);
+    fcntl(master, F_SETFL, fcntl(master, F_GETFL) | O_NONBLOCK);
+
+    SettingsProbe::captured.clear();
+    {
+        Fixture f(SettingsProbe::HANDSHAKE_RIG_NAME, HamlibRigController::PTT_VIA_CAT, false, false, port, 0, 0, "", 
+                  false, false, "None");
+        f.controller.connect();
+        // Nothing answers, so it ends with an error either way.
+        f.waitFor([&]() { return !f.errors.empty(); });
+        f.waitUntilIdle();
+    }
+
+    // What Hamlib sent the radio: it got as far as asking who it is.
+    std::string sent;
+    char buf[256];
+    ssize_t count;
+    while ((count = read(master, buf, sizeof(buf))) > 0) sent.append(buf, count);
+    close(master);
+
+    bool askedForId = sent.find("ID;") != std::string::npos;
+    if (!askedForId) std::cout << "[sent to the radio: \"" << sent << "\"] ";
+    return askedForId && hasSetting(SettingsProbe::captured, "rts_state", "Unset");
+}
+#endif // !defined(_WIN32)
+
 // The drop downs save what Hamlib is given, not their (translated) labels.
 bool mapsSerialHandshakeChoicesToValues()
 {
@@ -2175,6 +2248,10 @@ int main()
     executeTestCase("usesSeparatePttPortOnlyForControlLines", usesSeparatePttPortOnlyForControlLines);
     executeTestCase("forcesControlLinesOnWhenAsked", forcesControlLinesOnWhenAsked);
     executeTestCase("passesSerialHandshakeToHamlib", passesSerialHandshakeToHamlib);
+    executeTestCase("turnsRtsOffWithoutFlowControl", turnsRtsOffWithoutFlowControl);
+#if !defined(_WIN32)
+    executeTestCase("connectsWithoutRtsWhereItCantBeChanged", connectsWithoutRtsWhereItCantBeChanged);
+#endif // !defined(_WIN32)
     executeTestCase("mapsSerialHandshakeChoicesToValues", mapsSerialHandshakeChoicesToValues);
     executeTestCase("passesCivAddressToIcomRadios", passesCivAddressToIcomRadios);
     executeTestCase("limitsTimeToWaitForRadio", limitsTimeToWaitForRadio);
