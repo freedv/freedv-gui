@@ -2047,7 +2047,11 @@ void FreeDVReporterDialog::showFilterMenu_()
 
     // Below the button, not under the pointer: there, with a right-click on
     // X11, GTK closed the menu without choosing the item that was clicked.
+    // The button's tooltip is off meanwhile: GTK still counts the pointer
+    // as over the button, so showed it on top of the menu.
+    m_filterToggle->UnsetToolTip();
     ShowPopupMenu(m_filterToggle, &menu, BelowButtonMenuPosition(m_filterToggle));
+    updateFilterToggle_();
 }
 
 void FreeDVReporterDialog::setQuickFilterOn_(bool on)
@@ -2124,7 +2128,8 @@ void FreeDVReporterDialog::updateFilterToggle_()
     {
         tip = _("Saved Filter: none (click or right-click to choose one)");
     }
-    m_filterToggle->SetToolTip(tip);
+    // (Set only when it changes: on GTK, setting it can show it again.)
+    if (m_filterToggle->GetToolTipText() != tip) m_filterToggle->SetToolTip(tip);
     m_filterToggle->Refresh();
 
     if (m_quickFilterToggle == nullptr) return;
@@ -2166,7 +2171,7 @@ void FreeDVReporterDialog::updateFilterToggle_()
         quickTip += "\n";
         quickTip += _("Click: Quick Filter on/off (amber = on)");
     }
-    m_quickFilterToggle->SetToolTip(quickTip);
+    if (m_quickFilterToggle->GetToolTipText() != quickTip) m_quickFilterToggle->SetToolTip(quickTip);
     m_quickFilterToggle->Refresh();
 }
 
