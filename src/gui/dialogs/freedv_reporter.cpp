@@ -2655,7 +2655,7 @@ wxString FreeDVReporterDialog::describeCondition_(ReporterFilter::Condition cons
     return text + " " + value;
 }
 
-void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, ReporterFilter::Op op)
+void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, ReporterFilter::Op op, int replacing)
 {
     bool metric = wxGetApp().appConfiguration.reportingConfiguration.useMetricDistances;
     bool khz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
@@ -2663,16 +2663,23 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
     auto existing = m->getQuickFilterConditions();
     ReporterFilter::Condition condition {field, op, wxEmptyString};
 
-    auto withCondition = [existing](ReporterFilter::Condition const& added) {
+    if (replacing >= (int)existing.size()) replacing = -1;
+    auto withCondition = [existing, replacing](ReporterFilter::Condition const& added) {
         auto result = existing;
-        result.push_back(added);
+        if (replacing >= 0) result[replacing] = added;
+        else result.push_back(added);
         return result;
     };
 
-    // What it was when last unticked, to put back or change.
+    // What it is now, if it's being changed, or what it was when last
+    // removed, to put back or change.
     wxString value;
     auto removed = removedQuickValues_.find({field, op});
-    if (removed != removedQuickValues_.end())
+    if (replacing >= 0)
+    {
+        value = ReporterFilter::ToDisplayValue(field, existing[replacing].value, metric, khz, op);
+    }
+    else if (removed != removedQuickValues_.end())
     {
         value = ReporterFilter::ToDisplayValue(field, removed->second, metric, khz, op);
     }
@@ -2737,8 +2744,14 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
             };
 
             QuickFilterValueDialog dlg(this, prompt, value, ReporterFilter::IsCallsign(field), choices,
-                                       several, countShown);
-            if (dlg.ShowModal() != wxID_OK) return;
+                                       several, countShown, replacing >= 0);
+            int answer = dlg.ShowModal();
+            if (answer == wxID_DELETE)
+            {
+                removeQuickCondition_(replacing);
+                return;
+            }
+            if (answer != wxID_OK) return;
             value = dlg.getValue();
             if (ReporterFilter::IsCallsign(field)) value.MakeUpper();
             if (!ReporterFilter::FromDisplayValue(field, value, metric, khz, condition.value, op) ||
@@ -2814,8 +2827,11 @@ void FreeDVReporterDialog::OnColumnHeaderRightClick(wxDataViewEvent& event)
         auto menuItem = menu.Append(wxID_ANY, label, wxEmptyString, wxITEM_CHECK);
         menuItem->Check(index != wxNOT_FOUND);
         menu.Bind(wxEVT_MENU, [this, conditionField, op, index](wxCommandEvent&) {
-            if (index != wxNOT_FOUND) removeQuickCondition_(index);
-            else addQuickCondition_(conditionField, op);
+            // A ticked one opens with its value, to change or remove; one
+            // without a value has nothing to change, so is removed.
+            if (index == wxNOT_FOUND) addQuickCondition_(conditionField, op);
+            else if (ReporterFilter::NeedsValue(op)) addQuickCondition_(conditionField, op, index);
+            else removeQuickCondition_(index);
         }, menuItem->GetId());
     };
     bool compassShown = wxGetApp().appConfiguration.reportingConfiguration.reportingDirectionAsCardinal;

@@ -670,7 +670,7 @@ void ReporterFilterEditor::apply_()
 
 QuickFilterValueDialog::QuickFilterValueDialog(wxWindow* parent, wxString const& prompt, wxString const& value,
                                                bool upperCase, std::vector<wxString> const& choices,
-                                               bool severalValues, CountShown countShown)
+                                               bool severalValues, CountShown countShown, bool removable)
     : wxDialog(parent, wxID_ANY, _("Quick Filter"), wxDefaultPosition, wxDefaultSize,
                wxDEFAULT_DIALOG_STYLE)
     , countShown_(std::move(countShown))
@@ -714,7 +714,19 @@ QuickFilterValueDialog::QuickFilterValueDialog(wxWindow* parent, wxString const&
     count_->SetName("quickFilter.count");
     sizer->Add(count_, 0, wxEXPAND | wxALL, FromDIP(10));
 
-    sizer->Add(CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10));
+    auto buttons = new wxBoxSizer(wxHORIZONTAL);
+    if (removable)
+    {
+        // (Away from OK, on the other side.)
+        auto remove = new wxButton(this, wxID_DELETE, _("Remove"));
+        remove->SetName("quickFilter.remove");
+        remove->SetToolTip(_("Removes this condition from the Quick Filter."));
+        remove->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { EndModal(wxID_DELETE); });
+        buttons->Add(remove, 0, wxALIGN_CENTER_VERTICAL);
+    }
+    buttons->AddStretchSpacer();
+    buttons->Add(CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxALIGN_CENTER_VERTICAL);
+    sizer->Add(buttons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10));
     SetSizerAndFit(sizer);
     CentreOnParent();
 

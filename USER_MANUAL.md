@@ -569,8 +569,10 @@ While there's a Quick Filter:
 * **Turning it off and on:** click the **QF** (Quick Filter) button next to the SF button. Its funnel is filled
   amber while there's a Quick Filter, and the button is amber while it's on. Off, every station shows again but the Quick Filter is kept, and its headings' funnels turn grey, so you
   can briefly see what it's hiding. Changing it from a heading turns it back on.
-* **Removing or changing one condition:** the ones that are set are ticked in the heading's menu. Choose it again to
-  untick it, which removes it. To change its value, tick it once more: the box opens with the value it had.
+* **Changing or removing one condition:** the ones that are set are ticked in the heading's menu. Choose one again and
+  the box opens with its value, to change it, or to remove the condition with **Remove**. **Cancel** leaves it as it
+  was. A condition with no value, such as "Starts with a number", is removed straight away. Added again later, a
+  removed condition starts with the value it had.
 * **Remove this column from Quick Filter**, in a heading's menu, removes everything set on that column.
 * **Clear all columns from Quick Filter**, in any heading's menu, removes all of it.
 

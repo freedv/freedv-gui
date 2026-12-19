@@ -159,9 +159,11 @@ public:
 
     // If there are choices, they're listed as well as being able to type a
     // value. Choosing one replaces what's there or, if there can be several,
-    // is added to it.
+    // is added to it. With removable, there's also a Remove button, which
+    // ends it with wxID_DELETE.
     QuickFilterValueDialog(wxWindow* parent, wxString const& prompt, wxString const& value, bool upperCase,
-                           std::vector<wxString> const& choices, bool severalValues, CountShown countShown);
+                           std::vector<wxString> const& choices, bool severalValues, CountShown countShown,
+                           bool removable = false);
 
     wxString getValue() const;
 

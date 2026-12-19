@@ -620,11 +620,23 @@ def test_column_filters():
                 check_equal(checked(DISTANCE), [">= (Greater or equal to)", "<  (Less than)"],
                             "Distance filters in use")
 
-                # Choosing one that's ticked removes just that one. Ticked
-                # again, it starts with the value it had.
+                # Choosing one that's ticked opens it with its value, to
+                # change or remove; Cancel leaves it. Removing it removes just
+                # that one. Ticked again, it starts with the value it had.
                 app.column_context_menu(LIST, DISTANCE, choose=">= (Greater or equal to)")
+                app.wait_for_window("@Quick Filter")
+                check_equal(app.get("quickFilter.value")["value"], "4000", "The value it has")
+                app.click("@Quick Filter/Cancel")
+                app.wait_for_window_closed("@Quick Filter")
+                app.activate("reporter")
+                check_equal(checked(DISTANCE), [">= (Greater or equal to)", "<  (Less than)"],
+                            "Distance filters in use after cancelling")
+                app.column_context_menu(LIST, DISTANCE, choose=">= (Greater or equal to)")
+                app.wait_for_window("@Quick Filter")
+                app.click("quickFilter.remove")
+                app.wait_for_window_closed("@Quick Filter")
+                app.activate("reporter")
                 wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
-                check(not app.window_exists("@Quick Filter"), "A value was asked for when unticking")
                 check_equal(checked(DISTANCE), ["<  (Less than)"], "Distance filters in use after removing one")
                 app.column_context_menu(LIST, DISTANCE, choose=">= (Greater or equal to)")
                 app.wait_for_window("@Quick Filter")
@@ -655,7 +667,7 @@ def test_column_filters():
 
                 # Each heading's tooltip says what it's filtered by.
                 check_heading_tooltips(app, {"Callsign": "Quick Filter: is not VK5DGR",
-                                             "km": "Quick Filter: at least 4000km, less than 20000km"})
+                                             "km": "Quick Filter: less than 20000km, at least 4000km"})
 
                 # Cancelling leaves things as they were.
                 app.column_context_menu(LIST, CALLSIGN, choose="Is")
@@ -2315,10 +2327,7 @@ def item_labels(app, name):
 
 def quick_filter(app, column, comparison, value, existing=None):
     """Sets a Quick Filter condition from a column's heading. If it's set
-    already (to existing), it's unticked first."""
-    if existing is not None:
-        app.column_context_menu(LIST, column, choose=comparison)
-        check(not app.window_exists("@Quick Filter"), "A value was asked for when unticking")
+    already (to existing), choosing it opens it with that value."""
     app.column_context_menu(LIST, column, choose=comparison)
     app.wait_for_window("@Quick Filter")
     if existing is not None:
@@ -2774,10 +2783,13 @@ def test_filter_several_values():
                 app.activate("reporter")
                 wait_for(["K1ABC", "W6XYZ"])
 
-                # Choosing it again removes it.
+                # Choosing it again opens it, to change or remove.
                 app.column_context_menu(LIST, TX_MODE, choose="Is")
+                app.wait_for_window("@Quick Filter")
+                app.click("quickFilter.remove")
+                app.wait_for_window_closed("@Quick Filter")
+                app.activate("reporter")
                 wait_for(everyone)
-                check(not app.window_exists("@Quick Filter"), "A value was asked for when unticking")
                 check_equal(filtered_columns(app), [], "Columns in the Quick Filter after removing it")
 
                 # Statuses too, but there's only one of those.
@@ -3368,7 +3380,11 @@ def test_compass_filters():
             for callsign, point in shown.items():
                 set_filter(app, "Is", point.lower())
                 wait_for_callsigns(app, [callsign])
-                app.column_context_menu(LIST, HEADING, choose="Is")  # unticked
+                app.column_context_menu(LIST, HEADING, choose="Is")
+                app.wait_for_window("@Quick Filter")
+                app.click("quickFilter.remove")
+                app.wait_for_window_closed("@Quick Filter")
+                app.activate("reporter")
                 wait_for_callsigns(app, everyone)
                 set_filter(app, "Is not", point)
                 wait_for_callsigns(app, [other for other in everyone if other != callsign])

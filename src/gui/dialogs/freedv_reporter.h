@@ -637,8 +637,9 @@ class FreeDVReporterDialog : public wxFrame
 
         // Adds a condition to the Quick Filter, asking for its value if it
         // needs one, and removes one. What a removed one's value was is
-        // offered if it's added again.
-        void addQuickCondition_(ReporterFilter::Field field, ReporterFilter::Op op);
+        // offered if it's added again. If replacing is one of its conditions,
+        // that one's value is asked for, to change it (or remove it).
+        void addQuickCondition_(ReporterFilter::Field field, ReporterFilter::Op op, int replacing = -1);
         void removeQuickCondition_(int index);
         std::map<std::pair<ReporterFilter::Field, ReporterFilter::Op>, wxString> removedQuickValues_;
 };
