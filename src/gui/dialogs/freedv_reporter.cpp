@@ -2493,7 +2493,7 @@ wxBitmap drawFilterIcon(int size, FunnelFill fill, bool savedFilter)
         funnel.AddLineToPoint(5.5 * u, 7.0 * u);
         funnel.CloseSubpath();
 
-        const wxColour BLUE(30, 120, 230);
+        const wxColour BLUE(60, 145, 240); // as the level meter's blue
         bool amber = fill == FunnelFill::AMBER;
         wxColour inside = amber ? wxColour(255, 191, 0) : wxColour(176, 176, 176);
         wxColour outline = amber ? wxColour(122, 90, 0) : wxColour(96, 96, 96);
