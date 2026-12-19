@@ -3371,7 +3371,8 @@ def test_compass_filters():
         with freedvtest.start(settings=settings) as app:
             open_reporter(app)
             wait_for_callsigns(app, everyone)
-            check(["Is", "Is not"] == [label for label in labels(app) if label.startswith("Is")] and
+            check(["Is", "Is not", "Contains", "Does not contain"] ==
+                  [label for label in labels(app) if label.startswith("Is") or "ontain" in label] and
                   "<  (Less than)" not in labels(app), "Menu in compass points: %r" % labels(app))
             shown = {row[CALLSIGN]: row[HEADING] for row in app.rows(LIST)}
             check(len(set(shown.values())) == 3, "Headings: %r" % shown)
@@ -3388,6 +3389,13 @@ def test_compass_filters():
                 wait_for_callsigns(app, everyone)
                 set_filter(app, "Is not", point)
                 wait_for_callsigns(app, [other for other in everyone if other != callsign])
+                app.column_context_menu(LIST, HEADING, choose=REMOVE_COLUMN)
+                wait_for_callsigns(app, everyone)
+
+            # Those with a part of the compass in their names.
+            for part in ["N", "E", "S", "W"]:
+                set_filter(app, "Contains", part)
+                wait_for_callsigns(app, [callsign for callsign, point in shown.items() if part in point])
                 app.column_context_menu(LIST, HEADING, choose=REMOVE_COLUMN)
                 wait_for_callsigns(app, everyone)
 

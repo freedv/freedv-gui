@@ -494,6 +494,20 @@ bool matchesCompassPoints()
     result &= matches({Field::HEADING, Op::IS, "N"}, true, at(355));
     result &= matches({Field::HEADING, Op::IS, "N"}, true, at(5));
 
+    // Points with a part of the compass in their names, or none of them.
+    result &= matches({Field::HEADING, Op::CONTAINS, "E"}, true);
+    result &= matches({Field::HEADING, Op::CONTAINS, "S W"}, false);
+    result &= matches({Field::HEADING, Op::DOES_NOT_CONTAIN, "W"}, true);
+    result &= matches({Field::HEADING, Op::DOES_NOT_CONTAIN, "N"}, false);
+    result &= matches({Field::HEADING, Op::CONTAINS, "NE"}, true, at(22.5));     // NNE
+    result &= matches({Field::HEADING, Op::CONTAINS, "NE"}, false, at(90));      // E
+    result &= matches({Field::HEADING, Op::CONTAINS, "E"}, true, at(168));       // SSE
+    result &= matches({Field::HEADING, Op::CONTAINS, "E"}, false, at(170));      // S
+    result &= canMatch({{Field::HEADING, Op::CONTAINS, "E"}, {Field::HEADING, Op::CONTAINS, "W"}}, false);
+    result &= canMatch({{Field::HEADING, Op::CONTAINS, "E"}, {Field::HEADING, Op::CONTAINS, "S"}}, true);
+    result &= canMatch({{Field::HEADING, Op::CONTAINS, "E"}, {Field::HEADING, Op::IS, "SW"}}, false);
+    result &= !ReporterFilter::IsUsable({Field::HEADING, Op::CONTAINS, "X"});
+
     // Without a heading, it's none of them.
     result &= matches({Field::HEADING, Op::IS, "N"}, false, at(NAN));
     result &= matches({Field::HEADING, Op::IS_NOT, "N"}, true, at(NAN));

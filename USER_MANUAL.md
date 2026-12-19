@@ -553,9 +553,11 @@ type the value shows how many stations it would leave, so a 0 shows straight awa
   contain" or "does not start with", only if none of them does. A "/" is part of a callsign, as in M0/G4MKT.
 * **Choosing from a list:** for the status, mode and version, the box also lists what the stations have now. Choosing a
   mode adds it to those already there.
-* **Headings as compass points:** while the Hdg column shows compass points (N, NNE, NE...), its menu offers "Is"
-  and "Is not" with compass points, rather than comparisons in degrees. Several can be given, e.g. "Is NE ENE E". A
-  station matches if its heading is shown as one of them. Stations with no heading are only listed by "Is not".
+* **Headings as compass points:** while the Hdg column shows compass points (N, NNE, NE...), its menu offers "Is",
+  "Is not", "Contains" and "Does not contain" with compass points, rather than comparisons in degrees. Several can be
+  given, e.g. "Is NE ENE E": a station matches if its heading is shown as one of them. "Contains E" lists every
+  station with east in its compass point (NNE to SSE). Stations with no heading are only listed by "Is not" and "Does
+  not contain".
   Filters in degrees keep working whichever the column shows, and a Saved Filter can have either.
 * **Idle** is in the Last TX heading's menu. It's the time since a station last transmitted or, if it hasn't yet, since
   it connected. "Idle less than 30 minutes" hides stations that have been idle for longer.

@@ -159,8 +159,10 @@ public:
     // rather than degrees. Its value is one or more compass points, saved
     // untranslated (N, NNE ... NNW); a station matches "is" if its heading
     // is shown as any of them, as the Hdg column shows it in compass points,
-    // and "is not" if as none of them. A station without a heading meets
-    // only "is not".
+    // and "contains" if the name it's shown as contains any of them (so
+    // "contains E" is any point with east in it). "Is not" and "does not
+    // contain" match if none does. A station without a heading meets only
+    // those two.
     static bool IsCompass(Field field, Op op);
 
     // A condition's values: several, if its field allows them, else just

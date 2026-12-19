@@ -255,13 +255,29 @@ int compassPointIndex(const wxString& name)
 using CompassMask = unsigned int;
 constexpr CompassMask ALL_COMPASS_POINTS = (1u << GridSquare::NUM_COMPASS_POINTS) - 1;
 
+// The compass points a compass condition is about: those it names for "is"
+// and "is not", or those whose names contain one it names for "contains" and
+// "does not contain" (compared untranslated, so that e.g. "contains E" is
+// every point with east in it, in any language).
 CompassMask compassPointsOf(const ReporterFilter::Condition& condition)
 {
+    bool contains = condition.op == ReporterFilter::Op::CONTAINS ||
+                    condition.op == ReporterFilter::Op::DOES_NOT_CONTAIN;
     CompassMask points = 0;
     for (auto& value : ReporterFilter::ValuesOf(condition))
     {
         int index = compassPointIndex(value);
-        if (index >= 0) points |= 1u << index;
+        if (index < 0) continue;
+        if (!contains)
+        {
+            points |= 1u << index;
+            continue;
+        }
+        wxString part = GridSquare::CompassPointKey(index);
+        for (int point = 0; point < GridSquare::NUM_COMPASS_POINTS; point++)
+        {
+            if (wxString(GridSquare::CompassPointKey(point)).Contains(part)) points |= 1u << point;
+        }
     }
     return points;
 }
@@ -280,7 +296,8 @@ std::vector<ReporterFilter::Op> ReporterFilter::OpsFor(Field field)
     if (field == Field::HEADING)
     {
         // In degrees, then in compass points.
-        return {Op::AT_LEAST, Op::MORE_THAN, Op::EQUAL, Op::NOT_EQUAL, Op::LESS_THAN, Op::AT_MOST, Op::IS, Op::IS_NOT};
+        return {Op::AT_LEAST, Op::MORE_THAN, Op::EQUAL, Op::NOT_EQUAL, Op::LESS_THAN, Op::AT_MOST,
+                Op::IS, Op::IS_NOT, Op::CONTAINS, Op::DOES_NOT_CONTAIN};
     }
     switch (KindOf(field))
     {
@@ -297,7 +314,10 @@ std::vector<ReporterFilter::Op> ReporterFilter::OpsFor(Field field)
 
 std::vector<ReporterFilter::Op> ReporterFilter::EditorOpsFor(Field field)
 {
-    if (field == Field::HEADING) return {Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL, Op::IS, Op::IS_NOT};
+    if (field == Field::HEADING)
+    {
+        return {Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL, Op::IS, Op::IS_NOT, Op::CONTAINS, Op::DOES_NOT_CONTAIN};
+    }
     if (field != Field::IDLE && KindOf(field) == Kind::NUMBER) return {Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL};
     if (field == Field::STATUS || field == Field::TX_MODE || field == Field::VERSION) return {Op::IS, Op::IS_NOT};
     return OpsFor(field);
@@ -377,7 +397,7 @@ bool ReporterFilter::Matches(const Condition& condition, const Row& row, const w
         double degrees = row.number[index];
         bool among = std::isfinite(degrees) &&
                      (compassPointsOf(condition) & (1u << GridSquare::CardinalDirectionIndex((int)degrees))) != 0;
-        return condition.op == Op::IS ? among : !among;
+        return IsNegative(condition.op) ? !among : among;
     }
 
     if (kind == Kind::TIME)
@@ -448,7 +468,8 @@ bool ReporterFilter::AllowsSeveralValues(Field field, Op op)
 
 bool ReporterFilter::IsCompass(Field field, Op op)
 {
-    return field == Field::HEADING && (op == Op::IS || op == Op::IS_NOT);
+    return field == Field::HEADING &&
+           (op == Op::IS || op == Op::IS_NOT || op == Op::CONTAINS || op == Op::DOES_NOT_CONTAIN);
 }
 
 std::vector<wxString> ReporterFilter::ValuesOf(const Condition& condition)
@@ -631,7 +652,7 @@ bool headingCanMatch(const ReporterFilter::Conditions& conditions)
             continue;
         }
         CompassMask points = compassPointsOf(condition);
-        allowed &= condition.op == ReporterFilter::Op::IS ? points : ~points;
+        allowed &= ReporterFilter::IsNegative(condition.op) ? ~points : points;
     }
     if (allowed == 0) return false;
     if (allowed == ALL_COMPASS_POINTS) return numbersCanMatch(inDegrees);
