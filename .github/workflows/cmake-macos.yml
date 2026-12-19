@@ -367,13 +367,14 @@ jobs:
         security find-identity -v macos-build.keychain
         xcrun notarytool store-credentials --apple-id "${{ env.MACOS_CODE_SIGNING_USERNAME }}" --password "${{ env.MACOS_CODE_SIGNING_PASSWORD }}" --team-id "${{ vars.FREEDV_MACOS_CODE_SIGNING_TEAM_ID }}" ${{ env.MACOS_NOTARYTOOL_PROFILE_NAME }}
 
+    # By name, into a folder of its own: by pattern, a single artifact found
+    # is put straight into path rather than a folder named after it.
     - name: Download profile data
       if: ${{ needs.scope.outputs.tier == 'full' }}
       uses: actions/download-artifact@v8
       with:
-        merge-multiple: false
-        pattern: profdata-*
-        path: ${{github.workspace}}
+        name: profdata-macos-26
+        path: ${{github.workspace}}/profdata-macos-26
 
     - name: Merge profile data
       if: ${{ needs.scope.outputs.tier == 'full' }}
