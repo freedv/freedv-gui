@@ -449,11 +449,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     needs: [dist-pgo-build, scope]
     if: ${{ needs.scope.outputs.tier == 'full' }}
-    # On the macOS 27 beta image, the RADE check fails about a third of the
-    # time (on the other two, about one time in ten or twenty), with the
-    # audio damaged on its way through BlackHole, so its results are shown
-    # without failing the run.
-    continue-on-error: ${{ matrix.os == 'xcode-27' }}
+    # Any one of these failing doesn't fail the run: test-app-folder-result
+    # below does that if none of them passed. The RADE check here fails now
+    # and then on each version (about a third of the time on the macOS 27
+    # beta image), with the audio damaged on its way through BlackHole.
+    continue-on-error: true
 
     steps:
     - uses: actions/checkout@v6
@@ -502,3 +502,39 @@ jobs:
           . ./rade_venv/bin/activate
           FREEDV_COMPUTER_TO_RADIO_DEVICE="BlackHole1 2ch" FREEDV_RADIO_TO_COMPUTER_DEVICE="BlackHole1 2ch" FREEDV_COMPUTER_TO_SPEAKER_DEVICE="VB-Cable" FREEDV_MICROPHONE_TO_COMPUTER_DEVICE="BlackHole2 2ch" FREEDV_BINARY=./FreeDV-dmg/FreeDV.app/Contents/MacOS/FreeDV PYTHONPATH=$(pwd)/build_osx/rade_src ./test/test_rade_loss.sh 2>&1 | tee temp-test.txt
           grep "PASS" temp-test.txt
+
+    # For test-app-folder-result: a job that's allowed to fail shows as
+    # successful to the jobs that need it, whatever happened.
+    - name: Note that this passed
+      run: echo ${{ matrix.os }} > app-folder-passed.txt
+
+    - name: Stash the note
+      uses: actions/upload-artifact@v7
+      with:
+        name: app-folder-passed-${{ matrix.os }}
+        path: ${{github.workspace}}/app-folder-passed.txt
+        retention-days: 1
+
+  # Fails the run if none of the test-app-folder jobs passed. Requiring all
+  # of them would mean rerunning for each one's occasional failure (and each
+  # rerun needs a macOS runner, which is often not to be had); one is enough
+  # to show the app in the disk image works.
+  test-app-folder-result:
+    needs: [test-app-folder, scope]
+    if: ${{ !cancelled() && needs.scope.outputs.tier == 'full' }}
+    runs-on: ubuntu-slim
+    permissions:
+      actions: read
+    steps:
+    - name: Check that at least one test-app-folder job passed
+      env:
+        GH_TOKEN: ${{ github.token }}
+        REPO: ${{ github.repository }}
+        RUN_ID: ${{ github.run_id }}
+      run: |
+        passed=$(gh api "repos/$REPO/actions/runs/$RUN_ID/artifacts?per_page=100" --jq '[.artifacts[].name | select(startswith("app-folder-passed-")) | ltrimstr("app-folder-passed-")] | join(" ")')
+        if [ -z "$passed" ]; then
+            echo "::error::None of the test-app-folder jobs passed"
+            exit 1
+        fi
+        echo "Passed on: $passed"
