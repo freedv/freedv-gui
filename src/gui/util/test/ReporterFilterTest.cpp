@@ -1,3 +1,4 @@
+#include <cmath>
 #include <iostream>
 #include <string>
 
@@ -80,9 +81,6 @@ bool comparesTextIgnoringCase()
     empty.text[(int)Field::MESSAGE] = "";
     result &= matches({Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""}, false, empty);
 
-    // Earlier versions' alphabetical comparisons still work.
-    result &= matches({Field::CALLSIGN, Op::LESS_THAN, "K"}, true);
-    result &= matches({Field::CALLSIGN, Op::AT_LEAST, "K"}, false);
     return result;
 }
 
@@ -142,9 +140,35 @@ bool offersWhatSuitsEachColumn()
     result &= !ReporterFilter::IsCallsign(Field::GRID_SQUARE);
     result &= !ReporterFilter::IsCallsign(Field::MESSAGE);
 
-    // Text can still have an alphabetical comparison from an earlier
-    // version; nothing else can have what it doesn't offer.
-    result &= ReporterFilter::Fits(Field::CALLSIGN, Op::AT_LEAST);
+    // The editor has a shorter list, all of which fit.
+    result &= ReporterFilter::EditorOpsFor(Field::DISTANCE) ==
+              std::vector<Op>({Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL});
+    result &= ReporterFilter::EditorOpsFor(Field::STATUS) == std::vector<Op>({Op::IS, Op::IS_NOT});
+    result &= ReporterFilter::EditorOpsFor(Field::IDLE) == std::vector<Op>({Op::LESS_THAN, Op::MORE_THAN});
+    for (int field = 0; field < ReporterFilter::NUM_FIELDS; field++)
+    {
+        for (auto op : ReporterFilter::EditorOpsFor((Field)field))
+        {
+            result &= ReporterFilter::Fits((Field)field, op);
+            result &= ReporterFilter::EditorOpLabel(op)[0] != 0;
+        }
+    }
+
+    // Only a message can usefully be empty.
+    result &= ReporterFilter::MayBeEmpty(Field::MESSAGE, Op::IS_NOT);
+    result &= !ReporterFilter::MayBeEmpty(Field::MESSAGE, Op::CONTAINS);
+    result &= !ReporterFilter::MayBeEmpty(Field::CALLSIGN, Op::IS);
+
+    // Idle time is set from Last TX's heading, and each column from its own.
+    result &= ReporterFilter::ColumnOf(Field::IDLE) == Field::LAST_TX;
+    for (int field = 0; field < ReporterFilter::NUM_COLUMNS; field++)
+    {
+        result &= ReporterFilter::ColumnOf((Field)field) == (Field)field;
+    }
+
+    // Nothing can have what doesn't suit it.
+    result &= !ReporterFilter::Fits(Field::CALLSIGN, Op::AT_LEAST);
+    result &= !ReporterFilter::Fits(Field::IDLE, Op::WITHIN_MINUTES);
     result &= ReporterFilter::Fits(Field::CALLSIGN, Op::IS);
     result &= !ReporterFilter::Fits(Field::CALLSIGN, Op::WITHIN_MINUTES);
     result &= !ReporterFilter::Fits(Field::DISTANCE, Op::CONTAINS);
@@ -182,93 +206,344 @@ bool convertsUnitsBothWays()
     return result;
 }
 
-bool readsFiltersFromEarlierVersions()
+bool comparesIdleTime()
 {
+    auto idle = station();
+    idle.number[(int)Field::IDLE] = 45.5;
     bool result = true;
-    Condition condition;
-
-    // Distance >= 4000 (miles, as shown then) is kept, in km.
-    result &= ReporterFilter::FromLegacy(2, 0, "4000", false, true, condition);
-    result &= condition.field == Field::DISTANCE && condition.op == Op::AT_LEAST &&
-              condition.value.StartsWith("6437.3");
-
-    // Frequency < 14.3 MHz, in Hz.
-    result &= ReporterFilter::FromLegacy(5, 4, "14.3", false, false, condition);
-    result &= condition.op == Op::LESS_THAN && condition.value == "14300000";
-
-    // Text equal/not equal become is/is not; other comparisons stay.
-    result &= ReporterFilter::FromLegacy(7, 3, "RX Only", true, true, condition);
-    result &= condition.field == Field::STATUS && condition.op == Op::IS_NOT && condition.value == "RX Only";
-    result &= ReporterFilter::FromLegacy(0, 4, "K", true, true, condition);
-    result &= condition.op == Op::LESS_THAN;
-
-    // Times compared as text, values that weren't numbers, and things that
-    // were never filters are dropped.
-    result &= !ReporterFilter::FromLegacy(9, 0, "12:00", true, true, condition);
-    result &= !ReporterFilter::FromLegacy(2, 0, "far", true, true, condition);
-    result &= !ReporterFilter::FromLegacy(2, -1, "", true, true, condition);
-    result &= !ReporterFilter::FromLegacy(13, 0, "1", true, true, condition);
-    return result;
-}
-
-bool savesAndReadsBack()
-{
-    ReporterFilter::Conditions conditions {
-        {Field::MESSAGE, Op::CONTAINS, "a;b|c\\d"},
-        {Field::DISTANCE, Op::LESS_THAN, "1609.34"},
-        {Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""},
-    };
-    bool result = ReporterFilter::ParseList(ReporterFilter::SerializeList(conditions)) == conditions;
-    result &= ReporterFilter::ParseList("").empty();
-
-    // What isn't understood is skipped, not the whole list.
-    auto parsed = ReporterFilter::ParseList("nonsense;bogus|is|x;status|is_not|RX Only;distance|sideways|1");
-    result &= parsed.size() == 1 && parsed[0] == Condition({Field::STATUS, Op::IS_NOT, "RX Only"});
+    result &= matches({Field::IDLE, Op::LESS_THAN, "30"}, false, idle);
+    result &= matches({Field::IDLE, Op::LESS_THAN, "60"}, true, idle);
+    result &= matches({Field::IDLE, Op::MORE_THAN, "30"}, true, idle);
+    result &= !ReporterFilter::IsUsable({Field::IDLE, Op::LESS_THAN, "-1"});
+    wxString value;
+    result &= !ReporterFilter::FromDisplayValue(Field::IDLE, "-1", true, true, value);
+    result &= ReporterFilter::FromDisplayValue(Field::IDLE, "30", true, true, value) && value == "30";
     return result;
 }
 
 bool exportsAndImportsNamedSets()
 {
-    ReporterFilter::NamedSet set {"UK NET", {{Field::DISTANCE, Op::LESS_THAN, "1609.34"},
+    ReporterFilter::NamedSet set {"UK NET", "Evening net", {{Field::DISTANCE, Op::LESS_THAN, "1609.34"},
                                              {Field::MESSAGE, Op::STARTS_WITH, "net | 1"}}};
     ReporterFilter::NamedSet imported;
     bool result = ReporterFilter::Import(ReporterFilter::Export(set), imported);
     result &= imported.name == set.name && imported.conditions == set.conditions;
+    result &= imported.description == "Evening net" && !imported.example;
+
+    // An example says it's one.
+    auto example = set;
+    example.example = true;
+    result &= ReporterFilter::Import(ReporterFilter::Export(example), imported) && imported.example;
+
+    // The prototype's files aren't read.
+    result &= !ReporterFilter::Import("FreeDV Reporter filter 1\nname=x\nstatus|is|TX\n", imported);
 
     // Windows line endings are fine; other files aren't filters.
     wxString exported = ReporterFilter::Export(set);
     exported.Replace("\n", "\r\n");
     result &= ReporterFilter::Import(exported, imported) && imported.conditions == set.conditions;
     result &= !ReporterFilter::Import("hello\nname=x\n", imported);
-    result &= !ReporterFilter::Import("FreeDV Reporter filter 1\nstatus|is|TX\n", imported);
+    result &= !ReporterFilter::Import("FreeDV Reporter Saved Filter 1\nstatus|is|TX\n", imported);
 
     // A condition that can't be read (from a later version, say) isn't
     // dropped: the filter isn't taken, and the condition is named.
     wxString unreadable;
-    result &= !ReporterFilter::Import("FreeDV Reporter filter 1\nname=x\nstatus|is|TX\nantenna|is|yagi\n",
+    result &= !ReporterFilter::Import("FreeDV Reporter Saved Filter 1\nname=x\nstatus|is|TX\nantenna|is|yagi\n",
                                       imported, &unreadable);
     result &= unreadable == "antenna|is|yagi";
-    result &= !ReporterFilter::Import("FreeDV Reporter filter 1\nname=x\ndistance|contains|1\n", imported);
+    result &= !ReporterFilter::Import("FreeDV Reporter Saved Filter 1\nname=x\ndistance|contains|1\n", imported);
 
     // One with no conditions is a filter (it isn't saved as one, though).
     unreadable.Clear();
-    result &= ReporterFilter::Import("FreeDV Reporter filter 1\nname=x\n  \n", imported, &unreadable);
+    result &= ReporterFilter::Import("FreeDV Reporter Saved Filter 1\nname=x\n  \n", imported, &unreadable);
     result &= imported.conditions.empty() && unreadable.IsEmpty();
     return result;
 }
 
-bool startsWithUsefulSets()
+bool hasUsableExamples()
 {
-    auto metric = ReporterFilter::StarterSets(true);
-    auto imperial = ReporterFilter::StarterSets(false);
+    auto metric = ReporterFilter::Examples(true);
+    auto imperial = ReporterFilter::Examples(false);
     bool result = metric.size() == 3 && imperial.size() == 3;
-    result &= metric[2].name == "Within 1000 km" && metric[2].conditions[0].value == "1000";
-    result &= imperial[2].name == "Within 600 miles" &&
-              ReporterFilter::ToDisplayValue(Field::DISTANCE, imperial[2].conditions[0].value, false, true) == "600";
-    for (auto& set : metric)
+    result &= metric[1].name == "Near" && metric[1].conditions[0].value == "1000";
+    result &= imperial[1].name == "Near" &&
+              ReporterFilter::ToDisplayValue(Field::DISTANCE, imperial[1].conditions[0].value, false, true) == "600";
+    for (auto& filter : metric)
     {
-        for (auto& condition : set.conditions) result &= ReporterFilter::IsUsable(condition);
+        result &= filter.example && !filter.description.IsEmpty();
+        for (auto& condition : filter.conditions) result &= ReporterFilter::IsUsable(condition);
     }
+    return result;
+}
+
+bool canMatch(ReporterFilter::Conditions const& conditions, bool expected)
+{
+    if (ReporterFilter::CanMatch(conditions) == expected) return true;
+    std::cout << "[";
+    for (auto& condition : conditions) std::cout << ReporterFilter::Serialize(condition).ToStdString() << " ";
+    std::cout << (expected ? "can't match" : "can match") << "] ";
+    return false;
+}
+
+bool findsConditionsThatCantBothMatch()
+{
+    bool result = true;
+
+    // Numbers.
+    result &= canMatch({{Field::DISTANCE, Op::LESS_THAN, "1000"}, {Field::DISTANCE, Op::MORE_THAN, "2000"}}, false);
+    result &= canMatch({{Field::DISTANCE, Op::LESS_THAN, "2000"}, {Field::DISTANCE, Op::MORE_THAN, "1000"}}, true);
+    result &= canMatch({{Field::DISTANCE, Op::LESS_THAN, "1000"}, {Field::DISTANCE, Op::AT_LEAST, "1000"}}, false);
+    result &= canMatch({{Field::DISTANCE, Op::AT_MOST, "1000"}, {Field::DISTANCE, Op::AT_LEAST, "1000"}}, true);
+    result &= canMatch({{Field::SNR, Op::EQUAL, "5"}, {Field::SNR, Op::NOT_EQUAL, "5"}}, false);
+    result &= canMatch({{Field::SNR, Op::EQUAL, "5"}, {Field::SNR, Op::EQUAL, "6"}}, false);
+    result &= canMatch({{Field::SNR, Op::NOT_EQUAL, "5"}, {Field::SNR, Op::NOT_EQUAL, "6"}}, true);
+    result &= canMatch({{Field::IDLE, Op::LESS_THAN, "10"}, {Field::IDLE, Op::MORE_THAN, "30"}}, false);
+
+    // Different columns never conflict.
+    result &= canMatch({{Field::DISTANCE, Op::LESS_THAN, "1000"}, {Field::SNR, Op::MORE_THAN, "2000"}}, true);
+
+    // Times: within the last 10 minutes, but more than 30 ago.
+    result &= canMatch({{Field::LAST_TX, Op::WITHIN_MINUTES, "10"}, {Field::LAST_TX, Op::MORE_THAN_MINUTES_AGO, "30"}},
+                       false);
+    result &= canMatch({{Field::LAST_TX, Op::WITHIN_MINUTES, "30"}, {Field::LAST_TX, Op::MORE_THAN_MINUTES_AGO, "10"}},
+                       true);
+    result &= canMatch({{Field::LAST_TX, Op::WITHIN_MINUTES, "10"}, {Field::LAST_TX, Op::MORE_THAN_MINUTES_AGO, "10"}},
+                       false);
+
+    // Text, ignoring case.
+    result &= canMatch({{Field::TX_MODE, Op::IS, "RADEV1"}, {Field::TX_MODE, Op::IS, "700D"}}, false);
+    result &= canMatch({{Field::TX_MODE, Op::IS, "RADEV1"}, {Field::TX_MODE, Op::IS, "radev1"}}, true);
+    result &= canMatch({{Field::TX_MODE, Op::IS, "RADEV1"}, {Field::TX_MODE, Op::IS_NOT, "radev1"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::IS, "G4MKT"}, {Field::CALLSIGN, Op::STARTS_WITH, "M0"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::IS, "G4MKT"}, {Field::CALLSIGN, Op::CONTAINS, "4mk"}}, true);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G"}, {Field::CALLSIGN, Op::STARTS_WITH, "M"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G"}, {Field::CALLSIGN, Op::STARTS_WITH, "g4"}}, true);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G4"}, {Field::CALLSIGN, Op::DOES_NOT_START_WITH, "G"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G"}, {Field::CALLSIGN, Op::DOES_NOT_START_WITH, "G4"}}, true);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G4M"}, {Field::CALLSIGN, Op::DOES_NOT_CONTAIN, "4"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::CONTAINS, "/P"}, {Field::CALLSIGN, Op::DOES_NOT_CONTAIN, "/"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::CONTAINS, "/"}, {Field::CALLSIGN, Op::DOES_NOT_CONTAIN, "/P"}}, true);
+    result &= canMatch({{Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""},
+                        {Field::MESSAGE, Op::DOES_NOT_START_WITH_NUMBER, ""}}, false);
+    result &= canMatch({{Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""}, {Field::MESSAGE, Op::STARTS_WITH, "net"}}, false);
+    result &= canMatch({{Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""}, {Field::MESSAGE, Op::STARTS_WITH, " 3"}}, true);
+    result &= canMatch({{Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""}, {Field::MESSAGE, Op::STARTS_WITH, "  "}}, true);
+    result &= canMatch({{Field::MESSAGE, Op::IS, ""}, {Field::MESSAGE, Op::IS_NOT, ""}}, false);
+    result &= canMatch({{Field::MESSAGE, Op::IS, ""}, {Field::MESSAGE, Op::STARTS_WITH_NUMBER, ""}}, false);
+
+    // A list that's empty now isn't a conflict: that callsign may come on.
+    result &= canMatch({{Field::CALLSIGN, Op::IS, "VK5DGR"}, {Field::DISTANCE, Op::LESS_THAN, "1"}}, true);
+
+    // What can't be used is ignored, as when matching.
+    result &= canMatch({{Field::DISTANCE, Op::LESS_THAN, "far"}, {Field::DISTANCE, Op::MORE_THAN, "2000"}}, true);
+    return result;
+}
+
+bool findsConflictsBetweenFilters()
+{
+    // (Not called near and far: Windows' headers define those as macros.)
+    ReporterFilter::Conditions nearby {{Field::DISTANCE, Op::LESS_THAN, "1000"}, {Field::TX_MODE, Op::IS, "RADEV1"}};
+    ReporterFilter::Conditions distant {{Field::DISTANCE, Op::MORE_THAN, "2000"}};
+    ReporterFilter::Conditions impossible {{Field::SNR, Op::LESS_THAN, "0"}, {Field::SNR, Op::MORE_THAN, "10"}};
+    ReporterFilter::Conditions callsign {{Field::CALLSIGN, Op::IS, "VK5DGR"}};
+
+    bool result = true;
+    result &= ReporterFilter::Conflict(nearby, distant);
+    result &= ReporterFilter::Conflict(distant, nearby);
+    result &= !ReporterFilter::Conflict(nearby, callsign);
+    result &= !ReporterFilter::Conflict(nearby, {});
+    result &= !ReporterFilter::Conflict({}, distant);
+
+    // One that can't match on its own isn't made worse by the other.
+    result &= !ReporterFilter::Conflict(nearby, impossible);
+    return result;
+}
+
+bool showsExampleDescriptionsInUnitsUsed()
+{
+    bool result = true;
+    auto metric = ReporterFilter::Examples(true);
+    auto nearby = metric[1];
+    result &= nearby.name == "Near";
+
+    // Added in km, shown in miles, and back.
+    result &= ReporterFilter::UpdateExampleDescription(nearby, false) && nearby.description == "Within 600 miles";
+    result &= ReporterFilter::UpdateExampleDescription(nearby, true) && nearby.description == "Within 1000km";
+    result &= !ReporterFilter::UpdateExampleDescription(nearby, true);
+
+    // Changed by the user, or not an example: left alone.
+    auto changed = metric[1];
+    changed.description = "Close by";
+    result &= !ReporterFilter::UpdateExampleDescription(changed, false) && changed.description == "Close by";
+    auto own = metric[1];
+    own.example = false;
+    result &= !ReporterFilter::UpdateExampleDescription(own, false) && own.description == "Within 1000km";
+
+    // Ones with no units don't change.
+    auto noRx = metric[0];
+    result &= !ReporterFilter::UpdateExampleDescription(noRx, false);
+    return result;
+}
+
+bool matchesAnyOfSeveralValues()
+{
+    bool result = true;
+
+    // Any of them, or none of them for a "not".
+    result &= matches({Field::CALLSIGN, Op::STARTS_WITH, "M 2 G"}, true);
+    result &= matches({Field::CALLSIGN, Op::STARTS_WITH, "M 2"}, false);
+    result &= matches({Field::CALLSIGN, Op::IS, "K1ABC g4mkt"}, true);
+    result &= matches({Field::CALLSIGN, Op::DOES_NOT_START_WITH, "M 2 G"}, false);
+    result &= matches({Field::CALLSIGN, Op::DOES_NOT_START_WITH, "M 2"}, true);
+    result &= matches({Field::CALLSIGN, Op::IS_NOT, "K1ABC G4MKT"}, false);
+    result &= matches({Field::TX_MODE, Op::IS, "700D RADEV1"}, true);
+    result &= matches({Field::GRID_SQUARE, Op::STARTS_WITH, "JO IO"}, true);
+
+    // A '/' is part of a callsign.
+    auto portable = station();
+    portable.text[(int)Field::CALLSIGN] = "M0/G4MKT";
+    result &= matches({Field::CALLSIGN, Op::CONTAINS, "/P /M"}, false, portable);
+    result &= matches({Field::CALLSIGN, Op::STARTS_WITH, "M0/ 2"}, true, portable);
+
+    // Not where values can have spaces in them.
+    result &= matches({Field::STATUS, Op::IS, "RX Only"}, true);
+    result &= matches({Field::MESSAGE, Op::CONTAINS, "next in"}, true);
+
+    // However they're typed, they're kept one space apart.
+    wxString value;
+    result &= ReporterFilter::FromDisplayValue(Field::CALLSIGN, " G,M  2 ,", true, true, value) && value == "G M 2";
+    result &= ReporterFilter::FromDisplayValue(Field::STATUS, "RX Only", true, true, value) && value == "RX Only";
+    return result;
+}
+
+bool findsConflictsWithSeveralValues()
+{
+    bool result = true;
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G M 2"}, {Field::CALLSIGN, Op::STARTS_WITH, "M0"}}, true);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G M"}, {Field::CALLSIGN, Op::STARTS_WITH, "2"}}, false);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G M"}, {Field::CALLSIGN, Op::DOES_NOT_START_WITH, "G M"}},
+                       false);
+    result &= canMatch({{Field::CALLSIGN, Op::STARTS_WITH, "G M"}, {Field::CALLSIGN, Op::DOES_NOT_START_WITH, "G"}},
+                       true);
+    result &= canMatch({{Field::TX_MODE, Op::IS, "700D RADEV1"}, {Field::TX_MODE, Op::IS_NOT, "RADEV1"}}, true);
+    result &= canMatch({{Field::TX_MODE, Op::IS, "700D RADEV1"}, {Field::TX_MODE, Op::IS_NOT, "RADEV1 700D"}}, false);
+    return result;
+}
+
+bool combinesFilters()
+{
+    using Conditions = ReporterFilter::Conditions;
+    bool result = true;
+    auto combined = [](Conditions const& first, Conditions const& second, Conditions const& expected) {
+        return ReporterFilter::Combine(first, second) == expected;
+    };
+    Condition isRx {Field::STATUS, Op::IS, "RX"};
+    Condition nearby {Field::DISTANCE, Op::LESS_THAN, "1000"};
+    Condition nearer {Field::DISTANCE, Op::LESS_THAN, "500"};
+    Condition distant {Field::DISTANCE, Op::MORE_THAN, "200"};
+
+    // Nothing with something, the same thing twice, and things that differ.
+    result &= combined({}, {isRx}, {isRx});
+    result &= combined({isRx}, {}, {isRx});
+    result &= combined({isRx}, {isRx}, {isRx});
+    result &= combined({isRx}, {nearby, distant}, {isRx, nearby, distant});
+
+    // The tighter of two limits, whichever comes first.
+    result &= combined({nearby}, {nearer}, {nearer});
+    result &= combined({nearer}, {nearby}, {nearer});
+    result &= combined({{Field::SNR, Op::AT_LEAST, "3"}}, {{Field::SNR, Op::AT_LEAST, "-2"}},
+                       {{Field::SNR, Op::AT_LEAST, "3"}});
+    result &= combined({{Field::LAST_TX, Op::WITHIN_MINUTES, "30"}}, {{Field::LAST_TX, Op::WITHIN_MINUTES, "5"}},
+                       {{Field::LAST_TX, Op::WITHIN_MINUTES, "5"}});
+    result &= combined({{Field::IDLE, Op::MORE_THAN, "30"}}, {{Field::IDLE, Op::MORE_THAN, "60"}},
+                       {{Field::IDLE, Op::MORE_THAN, "60"}});
+
+    // None of several values; but any of them twice over can't be put as one.
+    result &= combined({{Field::CALLSIGN, Op::IS_NOT, "G4MKT"}}, {{Field::CALLSIGN, Op::IS_NOT, "K1ABC g4mkt"}},
+                       {{Field::CALLSIGN, Op::IS_NOT, "G4MKT K1ABC"}});
+    Condition g {Field::CALLSIGN, Op::STARTS_WITH, "G M"};
+    Condition g4 {Field::CALLSIGN, Op::STARTS_WITH, "G4"};
+    result &= combined({g}, {g4}, {g, g4});
+
+    // A message's value is all one, spaces included.
+    Condition notNet {Field::MESSAGE, Op::DOES_NOT_CONTAIN, "net"};
+    Condition notQrt {Field::MESSAGE, Op::DOES_NOT_CONTAIN, "qrt"};
+    result &= combined({notNet}, {notQrt}, {notNet, notQrt});
+    return result;
+}
+
+// Headings as compass points, as the Hdg column can show them.
+bool matchesCompassPoints()
+{
+    bool result = true;
+
+    // 45 degrees is NE; it's NE from 34 to 56 (whole degrees, as shown).
+    result &= matches({Field::HEADING, Op::IS, "NE"}, true);
+    result &= matches({Field::HEADING, Op::IS, "N E"}, false);
+    result &= matches({Field::HEADING, Op::IS, "NNE NE ENE"}, true);
+    result &= matches({Field::HEADING, Op::IS_NOT, "NE"}, false);
+    result &= matches({Field::HEADING, Op::IS_NOT, "N S"}, true);
+    auto at = [](double degrees) {
+        auto row = station();
+        row.number[(int)Field::HEADING] = degrees;
+        return row;
+    };
+    result &= matches({Field::HEADING, Op::IS, "NE"}, false, at(33.9));
+    result &= matches({Field::HEADING, Op::IS, "NE"}, true, at(34));
+    result &= matches({Field::HEADING, Op::IS, "NE"}, true, at(56.9));
+    result &= matches({Field::HEADING, Op::IS, "N"}, true, at(355));
+    result &= matches({Field::HEADING, Op::IS, "N"}, true, at(5));
+
+    // Points with a part of the compass in their names, or none of them.
+    result &= matches({Field::HEADING, Op::CONTAINS, "E"}, true);
+    result &= matches({Field::HEADING, Op::CONTAINS, "S W"}, false);
+    result &= matches({Field::HEADING, Op::DOES_NOT_CONTAIN, "W"}, true);
+    result &= matches({Field::HEADING, Op::DOES_NOT_CONTAIN, "N"}, false);
+    result &= matches({Field::HEADING, Op::CONTAINS, "NE"}, true, at(22.5));     // NNE
+    result &= matches({Field::HEADING, Op::CONTAINS, "NE"}, false, at(90));      // E
+    result &= matches({Field::HEADING, Op::CONTAINS, "E"}, true, at(168));       // SSE
+    result &= matches({Field::HEADING, Op::CONTAINS, "E"}, false, at(170));      // S
+    result &= canMatch({{Field::HEADING, Op::CONTAINS, "E"}, {Field::HEADING, Op::CONTAINS, "W"}}, false);
+    result &= canMatch({{Field::HEADING, Op::CONTAINS, "E"}, {Field::HEADING, Op::CONTAINS, "S"}}, true);
+    result &= canMatch({{Field::HEADING, Op::CONTAINS, "E"}, {Field::HEADING, Op::IS, "SW"}}, false);
+    result &= !ReporterFilter::IsUsable({Field::HEADING, Op::CONTAINS, "X"});
+
+    // Without a heading, it's none of them.
+    result &= matches({Field::HEADING, Op::IS, "N"}, false, at(NAN));
+    result &= matches({Field::HEADING, Op::IS_NOT, "N"}, true, at(NAN));
+
+    // Only compass points will do; any case is read, and saved as untranslated capitals.
+    result &= ReporterFilter::IsUsable({Field::HEADING, Op::IS, "ne ssw"});
+    result &= !ReporterFilter::IsUsable({Field::HEADING, Op::IS, "45"});
+    result &= !ReporterFilter::IsUsable({Field::HEADING, Op::IS, "NE up"});
+    wxString value;
+    result &= ReporterFilter::FromDisplayValue(Field::HEADING, " ne,  ssw ", true, false, value, Op::IS) &&
+              value == "NE SSW";
+    result &= !ReporterFilter::FromDisplayValue(Field::HEADING, "45", true, false, value, Op::IS);
+    result &= ReporterFilter::ToDisplayValue(Field::HEADING, "NE SSW", true, false, Op::IS) == "NE SSW";
+    result &= ReporterFilter::AllowsSeveralValues(Field::HEADING, Op::IS);
+    result &= !ReporterFilter::AllowsSeveralValues(Field::HEADING, Op::LESS_THAN);
+
+    // Degrees are as they were.
+    result &= ReporterFilter::FromDisplayValue(Field::HEADING, "45", true, false, value) && value == "45";
+
+    // Saved and read back.
+    Condition parsed;
+    result &= ReporterFilter::Parse("heading|is|NE SSW", parsed) &&
+              parsed == Condition({Field::HEADING, Op::IS, "NE SSW"});
+
+    // What can't match: compass points that leave none, or none within the degrees.
+    result &= canMatch({{Field::HEADING, Op::IS, "N NE"}, {Field::HEADING, Op::IS, "NE E"}}, true);
+    result &= canMatch({{Field::HEADING, Op::IS, "N"}, {Field::HEADING, Op::IS, "S"}}, false);
+    result &= canMatch({{Field::HEADING, Op::IS, "N"}, {Field::HEADING, Op::IS_NOT, "N"}}, false);
+    result &= canMatch({{Field::HEADING, Op::IS, "NE"}, {Field::HEADING, Op::LESS_THAN, "40"}}, true);
+    result &= canMatch({{Field::HEADING, Op::IS, "NE"}, {Field::HEADING, Op::MORE_THAN, "90"}}, false);
+    result &= canMatch({{Field::HEADING, Op::IS, "N"}, {Field::HEADING, Op::MORE_THAN, "350"}}, true);
+    result &= ReporterFilter::Conflict({{Field::HEADING, Op::IS, "S"}}, {{Field::HEADING, Op::LESS_THAN, "90"}});
+
+    // None of these, and none of those.
+    result &= ReporterFilter::Combine({{Field::HEADING, Op::IS_NOT, "N"}}, {{Field::HEADING, Op::IS_NOT, "S n"}}) ==
+              ReporterFilter::Conditions({{Field::HEADING, Op::IS_NOT, "N S"}});
     return result;
 }
 
@@ -289,10 +564,16 @@ int main()
     executeTestCase("everyConditionMustMatch", everyConditionMustMatch);
     executeTestCase("offersWhatSuitsEachColumn", offersWhatSuitsEachColumn);
     executeTestCase("convertsUnitsBothWays", convertsUnitsBothWays);
-    executeTestCase("readsFiltersFromEarlierVersions", readsFiltersFromEarlierVersions);
-    executeTestCase("savesAndReadsBack", savesAndReadsBack);
+    executeTestCase("comparesIdleTime", comparesIdleTime);
     executeTestCase("exportsAndImportsNamedSets", exportsAndImportsNamedSets);
-    executeTestCase("startsWithUsefulSets", startsWithUsefulSets);
+    executeTestCase("hasUsableExamples", hasUsableExamples);
+    executeTestCase("matchesAnyOfSeveralValues", matchesAnyOfSeveralValues);
+    executeTestCase("findsConflictsWithSeveralValues", findsConflictsWithSeveralValues);
+    executeTestCase("showsExampleDescriptionsInUnitsUsed", showsExampleDescriptionsInUnitsUsed);
+    executeTestCase("findsConditionsThatCantBothMatch", findsConditionsThatCantBothMatch);
+    executeTestCase("findsConflictsBetweenFilters", findsConflictsBetweenFilters);
+    executeTestCase("combinesFilters", combinesFilters);
+    executeTestCase("matchesCompassPoints", matchesCompassPoints);
 
     return testResult();
 }
