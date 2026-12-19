@@ -1,3 +1,4 @@
+#include <cmath>
 #include <iostream>
 #include <string>
 
@@ -471,6 +472,67 @@ bool combinesFilters()
     return result;
 }
 
+// Headings as compass points, as the Hdg column can show them.
+bool matchesCompassPoints()
+{
+    bool result = true;
+
+    // 45 degrees is NE; it's NE from 34 to 56 (whole degrees, as shown).
+    result &= matches({Field::HEADING, Op::IS, "NE"}, true);
+    result &= matches({Field::HEADING, Op::IS, "N E"}, false);
+    result &= matches({Field::HEADING, Op::IS, "NNE NE ENE"}, true);
+    result &= matches({Field::HEADING, Op::IS_NOT, "NE"}, false);
+    result &= matches({Field::HEADING, Op::IS_NOT, "N S"}, true);
+    auto at = [](double degrees) {
+        auto row = station();
+        row.number[(int)Field::HEADING] = degrees;
+        return row;
+    };
+    result &= matches({Field::HEADING, Op::IS, "NE"}, false, at(33.9));
+    result &= matches({Field::HEADING, Op::IS, "NE"}, true, at(34));
+    result &= matches({Field::HEADING, Op::IS, "NE"}, true, at(56.9));
+    result &= matches({Field::HEADING, Op::IS, "N"}, true, at(355));
+    result &= matches({Field::HEADING, Op::IS, "N"}, true, at(5));
+
+    // Without a heading, it's none of them.
+    result &= matches({Field::HEADING, Op::IS, "N"}, false, at(NAN));
+    result &= matches({Field::HEADING, Op::IS_NOT, "N"}, true, at(NAN));
+
+    // Only compass points will do; any case is read, and saved as untranslated capitals.
+    result &= ReporterFilter::IsUsable({Field::HEADING, Op::IS, "ne ssw"});
+    result &= !ReporterFilter::IsUsable({Field::HEADING, Op::IS, "45"});
+    result &= !ReporterFilter::IsUsable({Field::HEADING, Op::IS, "NE up"});
+    wxString value;
+    result &= ReporterFilter::FromDisplayValue(Field::HEADING, " ne,  ssw ", true, false, value, Op::IS) &&
+              value == "NE SSW";
+    result &= !ReporterFilter::FromDisplayValue(Field::HEADING, "45", true, false, value, Op::IS);
+    result &= ReporterFilter::ToDisplayValue(Field::HEADING, "NE SSW", true, false, Op::IS) == "NE SSW";
+    result &= ReporterFilter::AllowsSeveralValues(Field::HEADING, Op::IS);
+    result &= !ReporterFilter::AllowsSeveralValues(Field::HEADING, Op::LESS_THAN);
+
+    // Degrees are as they were.
+    result &= ReporterFilter::FromDisplayValue(Field::HEADING, "45", true, false, value) && value == "45";
+
+    // Saved and read back.
+    Condition parsed;
+    result &= ReporterFilter::Parse("heading|is|NE SSW", parsed) &&
+              parsed == Condition({Field::HEADING, Op::IS, "NE SSW"});
+
+    // What can't match: compass points that leave none, or none within the degrees.
+    result &= canMatch({{Field::HEADING, Op::IS, "N NE"}, {Field::HEADING, Op::IS, "NE E"}}, true);
+    result &= canMatch({{Field::HEADING, Op::IS, "N"}, {Field::HEADING, Op::IS, "S"}}, false);
+    result &= canMatch({{Field::HEADING, Op::IS, "N"}, {Field::HEADING, Op::IS_NOT, "N"}}, false);
+    result &= canMatch({{Field::HEADING, Op::IS, "NE"}, {Field::HEADING, Op::LESS_THAN, "40"}}, true);
+    result &= canMatch({{Field::HEADING, Op::IS, "NE"}, {Field::HEADING, Op::MORE_THAN, "90"}}, false);
+    result &= canMatch({{Field::HEADING, Op::IS, "N"}, {Field::HEADING, Op::MORE_THAN, "350"}}, true);
+    result &= ReporterFilter::Conflict({{Field::HEADING, Op::IS, "S"}}, {{Field::HEADING, Op::LESS_THAN, "90"}});
+
+    // None of these, and none of those.
+    result &= ReporterFilter::Combine({{Field::HEADING, Op::IS_NOT, "N"}}, {{Field::HEADING, Op::IS_NOT, "S n"}}) ==
+              ReporterFilter::Conditions({{Field::HEADING, Op::IS_NOT, "N S"}});
+    return result;
+}
+
 } // namespace
 
 int main()
@@ -497,6 +559,7 @@ int main()
     executeTestCase("findsConditionsThatCantBothMatch", findsConditionsThatCantBothMatch);
     executeTestCase("findsConflictsBetweenFilters", findsConflictsBetweenFilters);
     executeTestCase("combinesFilters", combinesFilters);
+    executeTestCase("matchesCompassPoints", matchesCompassPoints);
 
     return testResult();
 }

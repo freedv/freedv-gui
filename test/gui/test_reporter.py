@@ -3328,6 +3328,68 @@ def test_filter_upgrade():
             shutil.rmtree(config_dir, ignore_errors=True)
 
 
+def test_compass_filters():
+    """Filtering the Hdg column by compass points while it shows them, rather
+    than by degrees."""
+    with ReporterServer() as server:
+        server.station("K1ABC", "FN42").set_frequency(14236000)
+        server.station("VK5DGR", "PF95").set_frequency(7177000)
+        server.station("W6XYZ", "DM13").set_frequency(28330000)
+        everyone = ["VK5DGR", "K1ABC", "W6XYZ"]
+
+        def labels(app):
+            return [item["label"] for item in app.column_context_menu(LIST, HEADING)]
+
+        def set_filter(app, operator, value):
+            app.column_context_menu(LIST, HEADING, choose=operator)
+            app.wait_for_window("@Quick Filter")
+            app.set_value("quickFilter.value", value)
+            app.click("@Quick Filter/OK")
+            app.wait_for_window_closed("@Quick Filter")
+            app.activate("reporter")
+
+        # In degrees, the column offers only comparisons of numbers.
+        with freedvtest.start(settings=reporter_settings(server.hostname)) as app:
+            open_reporter(app)
+            wait_for_callsigns(app, everyone)
+            check("<  (Less than)" in labels(app) and "Is" not in labels(app), "Menu in degrees: %r" % labels(app))
+            quit_and_check_log(app)
+
+        settings = reporter_settings(server.hostname, **{"/Reporting/DirectionAsCardinal": True})
+        with freedvtest.start(settings=settings) as app:
+            open_reporter(app)
+            wait_for_callsigns(app, everyone)
+            check(["Is", "Is not"] == [label for label in labels(app) if label.startswith("Is")] and
+                  "<  (Less than)" not in labels(app), "Menu in compass points: %r" % labels(app))
+            shown = {row[CALLSIGN]: row[HEADING] for row in app.rows(LIST)}
+            check(len(set(shown.values())) == 3, "Headings: %r" % shown)
+
+            # Each station by its compass point, in any case, then all but it.
+            for callsign, point in shown.items():
+                set_filter(app, "Is", point.lower())
+                wait_for_callsigns(app, [callsign])
+                app.column_context_menu(LIST, HEADING, choose="Is")  # unticked
+                wait_for_callsigns(app, everyone)
+                set_filter(app, "Is not", point)
+                wait_for_callsigns(app, [other for other in everyone if other != callsign])
+                app.column_context_menu(LIST, HEADING, choose=REMOVE_COLUMN)
+                wait_for_callsigns(app, everyone)
+
+            # Several at once.
+            set_filter(app, "Is", shown["K1ABC"] + " " + shown["W6XYZ"])
+            wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
+            app.column_context_menu(LIST, HEADING, choose=REMOVE_COLUMN)
+            wait_for_callsigns(app, everyone)
+
+            # Degrees aren't compass points.
+            set_filter(app, "Is", "45")
+            messages = [box["message"] for box in app.message_boxes(clear=True)]
+            check(len(messages) == 1 and "compass points" in messages[0], "Messages displayed: %r" % messages)
+            time.sleep(1)
+            check_equal(callsigns(app), everyone, "Callsigns listed after degrees")
+            quit_and_check_log(app)
+
+
 def test_numeric_filters():
     """Filtering by the columns that hold numbers, with each comparison."""
     with ReporterServer() as server:
@@ -4448,6 +4510,7 @@ SCENARIOS = {
     "sort_every_column": test_sort_every_column,
     "tied_and_missing_times": test_tied_and_missing_times,
     "numeric_filters": test_numeric_filters,
+    "compass_filters": test_compass_filters,
     "dark_appearance": test_dark_appearance,
     "status_message_flags": test_status_message_flags,
     "text_filters": test_text_filters,

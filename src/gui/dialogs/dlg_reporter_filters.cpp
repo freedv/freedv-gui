@@ -229,7 +229,7 @@ ReporterFilterEditor::ReporterFilterEditor(wxWindow* parent, ReporterFilter::Nam
     {
         rows_.push_back({condition.field, condition.op,
                          ReporterFilter::ToDisplayValue(condition.field, condition.value, metricDistances_,
-                                                        frequencyInKhz_), wxEmptyString});
+                                                        frequencyInKhz_, condition.op), wxEmptyString});
     }
     if (rows_.empty())
     {
@@ -372,7 +372,16 @@ void ReporterFilterEditor::rebuildRows_()
             selectRow_(index);
             auto ops = opsFor_(rows_[index]);
             int selection = rowControls_[index].op->GetSelection();
-            if (selection >= 0 && selection < (int)ops.size()) rows_[index].op = ops[selection];
+            if (selection >= 0 && selection < (int)ops.size())
+            {
+                // Degrees and compass points mean different things.
+                auto& row = rows_[index];
+                if (ReporterFilter::IsCompass(row.field, ops[selection]) != ReporterFilter::IsCompass(row.field, row.op))
+                {
+                    row.shown.Clear();
+                }
+                row.op = ops[selection];
+            }
             refreshRow_(index);
             updateState_();
         });
@@ -391,7 +400,7 @@ void ReporterFilterEditor::rebuildRows_()
             // added to them rather than replacing them. (The text may or may
             // not have been changed to it already.)
             auto& row = rows_[index];
-            if (!ReporterFilter::AllowsSeveralValues(row.field)) return;
+            if (!ReporterFilter::AllowsSeveralValues(row.field, row.op)) return;
             wxString chosen = rowControls_[index].value->GetStringSelection();
             wxString before = row.shown == chosen ? row.before : row.shown;
             ReporterFilter::Condition existing {row.field, row.op, before};
@@ -524,12 +533,19 @@ void ReporterFilterEditor::refreshRow_(int index)
             controls.value->Append(value);
         }
     }
+    else if (ReporterFilter::IsCompass(row.field, row.op))
+    {
+        for (auto& point : ReporterFilter::CompassPoints())
+        {
+            controls.value->Append(point);
+        }
+    }
     controls.value->ChangeValue(shown);
 
     // (Clearing the list may have reported the text as changed, to nothing.)
     rows_[index].shown = shown;
     controls.value->Enable(ReporterFilter::NeedsValue(row.op));
-    controls.unit->SetLabel(ReporterFilter::UnitLabel(row.field, metricDistances_, frequencyInKhz_));
+    controls.unit->SetLabel(ReporterFilter::UnitLabel(row.field, metricDistances_, frequencyInKhz_, row.op));
 }
 
 bool ReporterFilterEditor::isIncomplete_(RowState const& row)
@@ -549,7 +565,7 @@ bool ReporterFilterEditor::rowCondition_(RowState const& row, ReporterFilter::Co
     }
     return !isIncomplete_(row) &&
            ReporterFilter::FromDisplayValue(row.field, row.shown, metricDistances_, frequencyInKhz_,
-                                            condition.value) &&
+                                            condition.value, row.op) &&
            ReporterFilter::IsUsable(condition);
 }
 
@@ -571,9 +587,12 @@ void ReporterFilterEditor::updateState_()
         wxString tip;
         if (rowInvalid)
         {
-            tip = _("This needs to be a number (0 or more for minutes).");
+            tip = ReporterFilter::IsCompass(rows_[index].field, rows_[index].op) ?
+                _("This needs compass points, e.g. N, NE or SSW.") :
+                _("This needs to be a number (0 or more for minutes).");
         }
-        else if (ReporterFilter::AllowsSeveralValues(rows_[index].field) && ReporterFilter::NeedsValue(rows_[index].op))
+        else if (ReporterFilter::AllowsSeveralValues(rows_[index].field, rows_[index].op) &&
+                 ReporterFilter::NeedsValue(rows_[index].op))
         {
             tip = _("Separate several values with spaces.");
         }

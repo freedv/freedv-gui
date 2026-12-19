@@ -22,6 +22,7 @@
 //=========================================================================
 
 #include "ReporterFilter.h"
+#include "GridSquare.h"
 
 #include <algorithm>
 #include <cmath>
@@ -158,6 +159,7 @@ bool isTimeOp(ReporterFilter::Op op)
 // Whether an op can be used on a field at all.
 bool opFitsField(ReporterFilter::Op op, ReporterFilter::Field field)
 {
+    if (ReporterFilter::IsCompass(field, op)) return true;
     if (field == ReporterFilter::Field::IDLE)
     {
         return op == ReporterFilter::Op::LESS_THAN || op == ReporterFilter::Op::MORE_THAN;
@@ -236,6 +238,34 @@ bool startsWithNumber(const wxString& text)
 
 const char* const EXPORT_HEADER = "FreeDV Reporter Saved Filter 1";
 
+// A compass point's number (see GridSquare), from its name, translated or
+// not, in any case; -1 if it isn't one.
+int compassPointIndex(const wxString& name)
+{
+    for (int index = 0; index < GridSquare::NUM_COMPASS_POINTS; index++)
+    {
+        const char* key = GridSquare::CompassPointKey(index);
+        if (name.CmpNoCase(key) == 0 || name.CmpNoCase(wxGetTranslation(key)) == 0) return index;
+    }
+    return -1;
+}
+
+// The compass points a station's heading could be shown as, given compass
+// conditions and those in degrees: one bit each.
+using CompassMask = unsigned int;
+constexpr CompassMask ALL_COMPASS_POINTS = (1u << GridSquare::NUM_COMPASS_POINTS) - 1;
+
+CompassMask compassPointsOf(const ReporterFilter::Condition& condition)
+{
+    CompassMask points = 0;
+    for (auto& value : ReporterFilter::ValuesOf(condition))
+    {
+        int index = compassPointIndex(value);
+        if (index >= 0) points |= 1u << index;
+    }
+    return points;
+}
+
 } // namespace
 
 ReporterFilter::Kind ReporterFilter::KindOf(Field field)
@@ -247,6 +277,11 @@ ReporterFilter::Kind ReporterFilter::KindOf(Field field)
 std::vector<ReporterFilter::Op> ReporterFilter::OpsFor(Field field)
 {
     if (field == Field::IDLE) return {Op::LESS_THAN, Op::MORE_THAN};
+    if (field == Field::HEADING)
+    {
+        // In degrees, then in compass points.
+        return {Op::AT_LEAST, Op::MORE_THAN, Op::EQUAL, Op::NOT_EQUAL, Op::LESS_THAN, Op::AT_MOST, Op::IS, Op::IS_NOT};
+    }
     switch (KindOf(field))
     {
         case Kind::NUMBER:
@@ -262,6 +297,7 @@ std::vector<ReporterFilter::Op> ReporterFilter::OpsFor(Field field)
 
 std::vector<ReporterFilter::Op> ReporterFilter::EditorOpsFor(Field field)
 {
+    if (field == Field::HEADING) return {Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL, Op::IS, Op::IS_NOT};
     if (field != Field::IDLE && KindOf(field) == Kind::NUMBER) return {Op::LESS_THAN, Op::MORE_THAN, Op::EQUAL};
     if (field == Field::STATUS || field == Field::TX_MODE || field == Field::VERSION) return {Op::IS, Op::IS_NOT};
     return OpsFor(field);
@@ -310,6 +346,14 @@ bool ReporterFilter::IsUsable(const Condition& condition)
     if (!opFitsField(condition.op, condition.field)) return false;
     if (!NeedsValue(condition.op)) return true;
 
+    if (IsCompass(condition.field, condition.op))
+    {
+        // Every value a compass point.
+        auto values = ValuesOf(condition);
+        return std::all_of(values.begin(), values.end(),
+                           [](wxString const& value) { return compassPointIndex(value) >= 0; });
+    }
+
     Kind kind = KindOf(condition.field);
     if (kind == Kind::NUMBER || kind == Kind::TIME)
     {
@@ -326,6 +370,15 @@ bool ReporterFilter::Matches(const Condition& condition, const Row& row, const w
 
     int index = static_cast<int>(condition.field);
     Kind kind = KindOf(condition.field);
+
+    if (IsCompass(condition.field, condition.op))
+    {
+        // As the column shows it. (Without a heading, it's none of them.)
+        double degrees = row.number[index];
+        bool among = std::isfinite(degrees) &&
+                     (compassPointsOf(condition) & (1u << GridSquare::CardinalDirectionIndex((int)degrees))) != 0;
+        return condition.op == Op::IS ? among : !among;
+    }
 
     if (kind == Kind::TIME)
     {
@@ -388,9 +441,19 @@ bool ReporterFilter::AllowsSeveralValues(Field field)
            field == Field::TX_MODE;
 }
 
+bool ReporterFilter::AllowsSeveralValues(Field field, Op op)
+{
+    return AllowsSeveralValues(field) || IsCompass(field, op);
+}
+
+bool ReporterFilter::IsCompass(Field field, Op op)
+{
+    return field == Field::HEADING && (op == Op::IS || op == Op::IS_NOT);
+}
+
 std::vector<wxString> ReporterFilter::ValuesOf(const Condition& condition)
 {
-    if (!AllowsSeveralValues(condition.field) || !NeedsValue(condition.op)) return {condition.value};
+    if (!AllowsSeveralValues(condition.field, condition.op) || !NeedsValue(condition.op)) return {condition.value};
 
     std::vector<wxString> values;
     wxStringTokenizer tokens(condition.value, " ,\t", wxTOKEN_STRTOK);
@@ -552,6 +615,39 @@ bool textCanMatch(ReporterFilter::Field field, const ReporterFilter::Conditions&
     return true;
 }
 
+// A heading, which may have conditions both in degrees and in compass
+// points: whether any heading meets those in degrees and is shown as a
+// compass point the others allow. (Tried every tenth of a degree, as a
+// heading is shown by its whole degrees.)
+bool headingCanMatch(const ReporterFilter::Conditions& conditions)
+{
+    CompassMask allowed = ALL_COMPASS_POINTS;
+    ReporterFilter::Conditions inDegrees;
+    for (auto& condition : conditions)
+    {
+        if (!ReporterFilter::IsCompass(condition.field, condition.op))
+        {
+            inDegrees.push_back(condition);
+            continue;
+        }
+        CompassMask points = compassPointsOf(condition);
+        allowed &= condition.op == ReporterFilter::Op::IS ? points : ~points;
+    }
+    if (allowed == 0) return false;
+    if (allowed == ALL_COMPASS_POINTS) return numbersCanMatch(inDegrees);
+
+    ReporterFilter::Row row;
+    int index = static_cast<int>(ReporterFilter::Field::HEADING);
+    for (int tenths = 0; tenths < 3600; tenths++)
+    {
+        double degrees = tenths / 10.0;
+        if ((allowed & (1u << GridSquare::CardinalDirectionIndex((int)degrees))) == 0) continue;
+        row.number[index] = degrees;
+        if (ReporterFilter::MatchesAll(inDegrees, row, wxDateTime::Now())) return true;
+    }
+    return false;
+}
+
 // The most combinations of several values the conflict check tries: far
 // more than anyone would type, and quick to try.
 constexpr size_t MAX_COMBINATIONS_TRIED = 1000;
@@ -614,7 +710,8 @@ bool ReporterFilter::CanMatch(const Conditions& conditions)
         }
         if (forField.empty()) continue;
 
-        bool canMatch = KindOf(field) == Kind::TEXT ? textWithValuesCanMatch(field, forField) :
+        bool canMatch = field == Field::HEADING ? headingCanMatch(forField) :
+                        KindOf(field) == Kind::TEXT ? textWithValuesCanMatch(field, forField) :
                                                        numbersCanMatch(forField);
         if (!canMatch) return false;
     }
@@ -640,7 +737,7 @@ ReporterFilter::Conditions ReporterFilter::Combine(const Conditions& first, cons
             if (existing == added) return true;
             if (existing.field != added.field || existing.op != added.op) return false;
 
-            if (IsNegative(added.op) && AllowsSeveralValues(added.field))
+            if (IsNegative(added.op) && AllowsSeveralValues(added.field, added.op))
             {
                 // None of these, and none of those.
                 auto values = ValuesOf(existing);
@@ -672,8 +769,20 @@ ReporterFilter::Conditions ReporterFilter::Combine(const Conditions& first, cons
     return combined;
 }
 
-wxString ReporterFilter::ToDisplayValue(Field field, const wxString& value, bool metricDistances, bool frequencyInKhz)
+wxString ReporterFilter::ToDisplayValue(Field field, const wxString& value, bool metricDistances, bool frequencyInKhz,
+                                        Op op)
 {
+    if (IsCompass(field, op))
+    {
+        wxString shown;
+        for (auto& one : ValuesOf({field, op, value}))
+        {
+            int index = compassPointIndex(one);
+            if (!shown.IsEmpty()) shown += " ";
+            shown += index >= 0 ? wxGetTranslation(GridSquare::CompassPointKey(index)) : one;
+        }
+        return shown;
+    }
     if (KindOf(field) != Kind::NUMBER) return value;
 
     double number = 0;
@@ -685,8 +794,22 @@ wxString ReporterFilter::ToDisplayValue(Field field, const wxString& value, bool
 }
 
 bool ReporterFilter::FromDisplayValue(Field field, const wxString& shown, bool metricDistances, bool frequencyInKhz,
-                                      wxString& value)
+                                      wxString& value, Op op)
 {
+    if (IsCompass(field, op))
+    {
+        // Saved untranslated, one space apart.
+        value.Clear();
+        for (auto& one : ValuesOf({field, op, shown}))
+        {
+            int index = compassPointIndex(one);
+            if (index < 0) return false;
+            if (!value.IsEmpty()) value += " ";
+            value += GridSquare::CompassPointKey(index);
+        }
+        return !value.IsEmpty();
+    }
+
     Kind kind = KindOf(field);
     if (kind == Kind::TEXT)
     {
@@ -714,8 +837,9 @@ bool ReporterFilter::FromDisplayValue(Field field, const wxString& shown, bool m
     return true;
 }
 
-wxString ReporterFilter::UnitLabel(Field field, bool metricDistances, bool frequencyInKhz)
+wxString ReporterFilter::UnitLabel(Field field, bool metricDistances, bool frequencyInKhz, Op op)
 {
+    if (IsCompass(field, op)) return _("compass points");
     switch (field)
     {
         case Field::DISTANCE: return metricDistances ? _("km") : _("miles");
@@ -727,6 +851,16 @@ wxString ReporterFilter::UnitLabel(Field field, bool metricDistances, bool frequ
         case Field::IDLE: return _("minutes");
         default: return wxEmptyString;
     }
+}
+
+std::vector<wxString> ReporterFilter::CompassPoints()
+{
+    std::vector<wxString> points;
+    for (int index = 0; index < GridSquare::NUM_COMPASS_POINTS; index++)
+    {
+        points.push_back(wxGetTranslation(GridSquare::CompassPointKey(index)));
+    }
+    return points;
 }
 
 wxString ReporterFilter::Serialize(const Condition& condition)

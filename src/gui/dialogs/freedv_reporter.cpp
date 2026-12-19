@@ -2639,9 +2639,10 @@ wxString FreeDVReporterDialog::describeCondition_(ReporterFilter::Condition cons
     if (!ReporterFilter::NeedsValue(condition.op)) return text;
 
     wxString value = ReporterFilter::ToDisplayValue(condition.field, condition.value, config.useMetricDistances,
-                                                    config.reportingFrequencyAsKhz);
+                                                    config.reportingFrequencyAsKhz, condition.op);
     if (ReporterFilter::IsCallsign(condition.field)) value.MakeUpper();
     if (value.IsEmpty()) value = "\"\"";
+    if (ReporterFilter::IsCompass(condition.field, condition.op)) return text + " " + value;
 
     // Abbreviated units go straight after the number (1000km); words don't
     // (10 minutes).
@@ -2673,7 +2674,7 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
     auto removed = removedQuickValues_.find({field, op});
     if (removed != removedQuickValues_.end())
     {
-        value = ReporterFilter::ToDisplayValue(field, removed->second, metric, khz);
+        value = ReporterFilter::ToDisplayValue(field, removed->second, metric, khz, op);
     }
     else if (field == ReporterFilter::Field::IDLE)
     {
@@ -2688,18 +2689,23 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
     {
         choices = m->currentValues(field);
     }
+    else if (ReporterFilter::IsCompass(field, op))
+    {
+        choices = ReporterFilter::CompassPoints();
+    }
+    bool several = ReporterFilter::AllowsSeveralValues(field, op);
     while (true)
     {
         if (ReporterFilter::NeedsValue(op))
         {
             wxString prompt = _("Enter value for Quick Filter:");
-            wxString unit = ReporterFilter::UnitLabel(field, metric, khz);
+            wxString unit = ReporterFilter::UnitLabel(field, metric, khz, op);
             if (!unit.IsEmpty())
             {
                 // TRANSLATORS: %s is a unit, e.g. "km" or "minutes".
                 prompt = wxString::Format(_("Enter value for Quick Filter (%s):"), unit);
             }
-            if (ReporterFilter::AllowsSeveralValues(field))
+            if (several)
             {
                 prompt += "\n" + wxString(_("Separate several values with spaces."));
             }
@@ -2717,7 +2723,7 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
                                                                             std::pair<int, int>& counts) {
                 ReporterFilter::Condition typed {field, op, wxEmptyString};
                 wxString entered = ReporterFilter::IsCallsign(field) ? shown.Upper() : shown;
-                if (!ReporterFilter::FromDisplayValue(field, entered, metric, khz, typed.value) ||
+                if (!ReporterFilter::FromDisplayValue(field, entered, metric, khz, typed.value, op) ||
                     !ReporterFilter::IsUsable(typed))
                 {
                     return false;
@@ -2731,14 +2737,16 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
             };
 
             QuickFilterValueDialog dlg(this, prompt, value, ReporterFilter::IsCallsign(field), choices,
-                                       ReporterFilter::AllowsSeveralValues(field), countShown);
+                                       several, countShown);
             if (dlg.ShowModal() != wxID_OK) return;
             value = dlg.getValue();
             if (ReporterFilter::IsCallsign(field)) value.MakeUpper();
-            if (!ReporterFilter::FromDisplayValue(field, value, metric, khz, condition.value) ||
+            if (!ReporterFilter::FromDisplayValue(field, value, metric, khz, condition.value, op) ||
                 !ReporterFilter::IsUsable(condition))
             {
-                wxMessageBox(_("This column's filter needs a number (0 or more for minutes)."),
+                wxMessageBox(ReporterFilter::IsCompass(field, op) ?
+                                 _("This filter needs compass points, e.g. N, NE or SSW.") :
+                                 _("This column's filter needs a number (0 or more for minutes)."),
                              _("Quick Filter"), wxOK | wxICON_WARNING, this);
                 return;
             }
@@ -2810,8 +2818,17 @@ void FreeDVReporterDialog::OnColumnHeaderRightClick(wxDataViewEvent& event)
             else addQuickCondition_(conditionField, op);
         }, menuItem->GetId());
     };
+    bool compassShown = wxGetApp().appConfiguration.reportingConfiguration.reportingDirectionAsCardinal;
     for (auto op : ReporterFilter::OpsFor(field))
     {
+        // Headings in what the column shows: degrees or compass points (and
+        // the other kind only if one's set, so that it can be removed).
+        bool isSet = std::any_of(conditions.begin(), conditions.end(),
+                                 [&](ReporterFilter::Condition const& c) { return c.field == field && c.op == op; });
+        if (field == ReporterFilter::Field::HEADING && ReporterFilter::IsCompass(field, op) != compassShown && !isSet)
+        {
+            continue;
+        }
         addComparison(field, op, wxGetTranslation(ReporterFilter::OpLabel(op)));
     }
     if (field == ReporterFilter::ColumnOf(ReporterFilter::Field::IDLE))
@@ -3545,7 +3562,8 @@ ReporterFilter::Row FreeDVReporterDialog::FreeDVReporterDataModel::filterRow_(Re
         distanceKm /= 0.621371;
     }
     row.number[DISTANCE_COL] = distanceKm;
-    row.number[HEADING_COL] = data->headingVal;
+    // (Without a heading, it's no number at all, so no compass point either.)
+    row.number[HEADING_COL] = data->heading == parent_->UNKNOWN_STR ? NAN : data->headingVal;
     row.number[FREQUENCY_COL] = (double)data->frequency;
     row.number[SNR_COL] = data->snrVal;
     row.time[LAST_TX_DATE_COL] = data->lastTxDate;

@@ -152,6 +152,17 @@ public:
     // "is not", "does not contain" and "does not start with", if none does.
     static bool AllowsSeveralValues(Field field);
 
+    // The same for a particular op: as above, and compass points too.
+    static bool AllowsSeveralValues(Field field, Op op);
+
+    // Whether a condition is about compass points (e.g. heading "is" NE)
+    // rather than degrees. Its value is one or more compass points, saved
+    // untranslated (N, NNE ... NNW); a station matches "is" if its heading
+    // is shown as any of them, as the Hdg column shows it in compass points,
+    // and "is not" if as none of them. A station without a heading meets
+    // only "is not".
+    static bool IsCompass(Field field, Op op);
+
     // A condition's values: several, if its field allows them, else just
     // the one.
     static std::vector<wxString> ValuesOf(const Condition& condition);
@@ -199,11 +210,16 @@ public:
     // What the window shows for a value in fixed units, and back: the
     // distance in km or miles, the frequency in kHz or MHz. Anything else is
     // unchanged. FromDisplayValue() returns false if a number was needed and
-    // the text isn't one.
-    static wxString ToDisplayValue(Field field, const wxString& value, bool metricDistances, bool frequencyInKhz);
+    // the text isn't one. With a compass op (see IsCompass()), the values are
+    // compass points: shown translated, typed translated or not.
+    static wxString ToDisplayValue(Field field, const wxString& value, bool metricDistances, bool frequencyInKhz,
+                                   Op op = Op::EQUAL);
     static bool FromDisplayValue(Field field, const wxString& shown, bool metricDistances, bool frequencyInKhz,
-                                 wxString& value);
-    static wxString UnitLabel(Field field, bool metricDistances, bool frequencyInKhz);
+                                 wxString& value, Op op = Op::EQUAL);
+    static wxString UnitLabel(Field field, bool metricDistances, bool frequencyInKhz, Op op = Op::EQUAL);
+
+    // The compass points, translated, to choose from.
+    static std::vector<wxString> CompassPoints();
 
     // Saving: one condition as "field|op|value".
     static wxString Serialize(const Condition& condition);
