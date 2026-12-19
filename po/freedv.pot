@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.0.0\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-18 18:02+0000\n"
+"POT-Creation-Date: 2026-12-19 11:47+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -506,7 +506,11 @@ msgid "Saved Filters Folder:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Changing this doesn't move existing filters."
+msgid ""
+"Where FreeDV keeps the Saved Filters it lists. Changing this doesn't move "
+"existing filters.\n"
+"Import and Export, in the FreeDV Reporter window's Manage Filters menu, copy "
+"filters in and out of it to share them."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
@@ -1602,6 +1606,12 @@ msgstr ""
 msgid "(no saved filters)"
 msgstr ""
 
+#. TRANSLATORS: %s is a file's name, e.g. "Yagis.fdvfilter".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Can't use: %s"
+msgstr ""
+
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Your Quick Filter conflicts and can't be applied."
 msgstr ""
@@ -1613,11 +1623,11 @@ msgid "Saved Filter: %s"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Click: Saved Filter on/off (amber = on)"
+msgid "Right-click: choose a Saved Filter"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Right-click: choose a Saved Filter"
+msgid "Click: Saved Filter on/off (amber = on)"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1629,9 +1639,14 @@ msgid "Quick Filter: none (right-click a column heading to set one)"
 msgstr ""
 
 #. TRANSLATORS: %s is the columns it's made from, e.g. "Distance, Message".
+#. TRANSLATORS: %s is what a column's filtered by, e.g. "less than 1000km".
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
-msgid "Quick Filter: %s (right-click a heading to change)"
+msgid "Quick Filter: %s"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Right-click a column heading: change the Quick Filter"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1701,6 +1716,12 @@ msgstr ""
 msgid "Another name for this filter:"
 msgstr ""
 
+#. TRANSLATORS: the filter's name, then the Saved Filters folder.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Imported \"%s\" into your Saved Filters, in %s."
+msgstr ""
+
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Export Filter"
 msgstr ""
@@ -1713,12 +1734,6 @@ msgstr ""
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
 msgid "idle %s"
-msgstr ""
-
-#. TRANSLATORS: %s is what a column's filtered by, e.g. "less than 1000km".
-#: src/gui/dialogs/freedv_reporter.cpp
-#, c-format
-msgid "Quick Filter: %s"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
