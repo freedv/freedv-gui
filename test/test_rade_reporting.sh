@@ -18,15 +18,16 @@ FREEDV_COMPUTER_TO_SPEAKER_DEVICE="${FREEDV_COMPUTER_TO_SPEAKER_DEVICE:-FreeDV_C
 FREEDV_MICROPHONE_TO_COMPUTER_DEVICE="${FREEDV_MICROPHONE_TO_COMPUTER_DEVICE:-FreeDV_Microphone_To_Computer}"
 FREEDV_COMPUTER_TO_RADIO_DEVICE="${FREEDV_COMPUTER_TO_RADIO_DEVICE:-FreeDV_Computer_To_Radio}"
 
-if [ ! -d "$(pwd)/codec2" ]; then
+# Built if it isn't there yet, rather than if Codec2 isn't: a clone whose build
+# failed would otherwise be left without it for good. Codec2 builds ch only
+# with its HF data modes (HF_DATA, off by default since drowe67/codec2@6b15532).
+if [ ! -x "$(pwd)/codec2/build_linux/src/ch" ]; then
     echo "Building 'ch' tool from Codec2..."
-    git clone https://github.com/drowe67/codec2.git
-    cd codec2
-    mkdir build_linux
-    cd build_linux
-    cmake ..
-    make ch
-    cd ../..
+    if [ ! -d "$(pwd)/codec2" ]; then
+        git clone https://github.com/drowe67/codec2.git
+    fi
+    mkdir -p codec2/build_linux
+    (cd codec2/build_linux && cmake -DHF_DATA=ON .. && make ch)
 fi
 
 # Automated script to help find audio dropouts.
