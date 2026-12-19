@@ -62,6 +62,10 @@ jobs:
   #   added, or a push to a pull request changed only documentation.
   scope:
     runs-on: ubuntu-slim
+    # (To see what a push changed, and whether the commit before it was built.)
+    permissions:
+      contents: read
+      actions: read
     outputs:
       tier: ${{ steps.scope.outputs.tier }}
     steps:
@@ -72,6 +76,7 @@ jobs:
         BEFORE: ${{ github.event.before }}
         AFTER: ${{ github.event.after }}
         REPO: ${{ github.repository }}
+        WORKFLOW: ${{ github.workflow }}
         GH_TOKEN: ${{ github.token }}
       run: |
           # paths-ignore can't skip a pull request push that only changes
@@ -79,6 +84,11 @@ jobs:
           # request changes, not at what the push changed. So look here. When
           # that can't be told (the API fails, a force push to unrelated
           # history, 300 or more files), run as usual.
+          #
+          # Only if the commit before it was built and passed, though: pushing
+          # cancels the run for that one (see concurrency above), and a run
+          # cancelled before it finished, one that failed or one still going
+          # would leave the code with no results on the pull request.
           if [ "$ACTION" = synchronize ] && [ "$TIER" != none ]; then
               if files=$(gh api "repos/$REPO/compare/$BEFORE...$AFTER" --jq '.files[].filename') \
                   && [ -n "$files" ] && [ "$(printf '%s\n' "$files" | wc -l)" -lt 300 ]; then
@@ -86,8 +96,14 @@ jobs:
                   printf '%s\n' "$files" | sed 's/^/  /'
                   # (The same files paths-ignore skips: **.md and **/README.)
                   if ! printf '%s\n' "$files" | grep -qvE '(\.md|(^|/)README)$'; then
-                      echo "Only documentation changed, so there's nothing new to build or test."
-                      TIER=none
+                      if passed=$(gh api "repos/$REPO/actions/runs?head_sha=$BEFORE&per_page=100" \
+                              --jq '[.workflow_runs[] | select(.name == env.WORKFLOW) | .conclusion] | index("success") != null') \
+                          && [ "$passed" = true ]; then
+                          echo "Only documentation changed, and $BEFORE was built and passed, so there's nothing new to build or test."
+                          TIER=none
+                      else
+                          echo "Only documentation changed, but $BEFORE wasn't built and passed (its run was cancelled, failed or hasn't finished), so running as usual."
+                      fi
                   fi
               else
                   echo "Couldn't tell what this push changed, so running as usual."
