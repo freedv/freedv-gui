@@ -3228,6 +3228,31 @@ def test_filter_files():
                 check_equal(sorted(os.listdir(used)), ["NET 2.fdvfilter", "Near.fdvfilter", "NoRX.fdvfilter",
                                                        "TX30.fdvfilter", "uk net.fdvfilter"], "Filter files")
 
+                # Files put straight into the folder are seen when the list's
+                # opened: one's listed under its file name, one that can't be
+                # used is shown as such, and the chosen one's changes are used.
+                with open(os.path.join(used, "Dropped.fdvfilter"), "w") as f:
+                    f.write(header + "name=Something else\ncallsign|starts_with|W6\n")
+                with open(os.path.join(used, "Bad.fdvfilter"), "w") as f:
+                    f.write("Net on 3.643 MHz at 1900\n")
+                with open(os.path.join(used, "uk net.fdvfilter"), "w") as f:
+                    f.write(header + "name=uk net\ncallsign|starts_with|W6\n")
+                items = {item["label"]: item for item in app.context_menu("reporter.btnFilter")}
+                check_equal((items["Dropped"]["enabled"], items["Dropped"]["checked"]), (True, False),
+                            "Dropped listed")
+                check_equal(items["Can't use: Bad.fdvfilter"]["enabled"], False, "Bad listed, greyed")
+                check("Something else" not in items, "Listed by its name inside: %r" % list(items))
+                wait_for_callsigns(app, ["W6XYZ"])
+                check_equal(is_chosen(app, "uk net"), True, "The changed filter still chosen")
+
+                # The chosen one's file removed: none's chosen.
+                os.remove(os.path.join(used, "uk net.fdvfilter"))
+                check("uk net" not in saved_filters(app), "Removed filter listed")
+                wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
+                check_filter_button(app, "SF", on=False)
+                for name in ["Dropped.fdvfilter", "Bad.fdvfilter"]:
+                    os.remove(os.path.join(used, name))
+
                 # Another folder, chosen in Settings, is used straight away;
                 # nothing's moved to it.
                 other = os.path.join(folder, "elsewhere")

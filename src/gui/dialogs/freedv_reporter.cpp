@@ -1986,6 +1986,25 @@ void FreeDVReporterDialog::storeQuickFilter_()
 
 void FreeDVReporterDialog::showFilterMenu_()
 {
+    // The folder's read again, for files added, changed or removed outside
+    // FreeDV, e.g. a filter downloaded straight into it.
+    auto before = activeSavedFilterConditions_();
+    filterStore_->reload();
+    if (!chosenFilter_.IsEmpty() && filterStore_->find(chosenFilter_) == nullptr)
+    {
+        useFilter_(wxString(), false);
+    }
+    else if (activeSavedFilterConditions_() != before)
+    {
+        useFilter_(wxString(chosenFilter_), chosenFilterOn_);
+    }
+    else
+    {
+        // (Only a description may have changed.)
+        updateFilterMenus_();
+        updateFilterToggle_();
+    }
+
     wxMenu menu;
     bool showExamples = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterShowExampleFilters;
     for (auto& filter : filterStore_->getFilters())
@@ -2013,6 +2032,17 @@ void FreeDVReporterDialog::showFilterMenu_()
     if (menu.GetMenuItemCount() == 0)
     {
         menu.Append(wxID_ANY, _("(no saved filters)"))->Enable(false);
+    }
+
+    // Files in the folder that can't be used, so that one that's been put
+    // there doesn't just seem to be missing. (Why is in the log.)
+    auto& unusable = filterStore_->getUnusableFiles();
+    if (!unusable.empty()) menu.AppendSeparator();
+    for (auto& path : unusable)
+    {
+        // TRANSLATORS: %s is a file's name, e.g. "Yagis.fdvfilter".
+        wxString text = wxString::Format(_("Can't use: %s"), wxFileName(path).GetFullName());
+        menu.Append(wxID_ANY, wxControl::EscapeMnemonics(text))->Enable(false);
     }
 
     // Below the button, not under the pointer: there, with a right-click on

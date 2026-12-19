@@ -529,8 +529,10 @@ FreeDV remembers both, and whether each was on, for next time.
   been applied.)
 * **Sharing:** Manage Filters->Export... writes a copy of the chosen filter to a file to pass on to others, and
   Import... copies one in to your Saved Filters (see below for where they're kept), saying where it went. Both start in
-  your Documents folder, then in the folder you last used. Distances and frequencies in the file are in fixed units, so
-  it works the same whichever units each station uses.
+  your Documents folder, then in the folder you last used. You can also save a filter file straight into the Saved
+  Filters folder: it's listed under its file name the next time you open the list, or as "Can't use" if it isn't a
+  filter this version can use. Distances and frequencies in the file are in fixed units, so it works the same
+  whichever units each station uses.
 * **Examples:** FreeDV comes with a few. Manage Filters->Show example filters hides or shows them, and Restore example
   filters brings back any you've deleted.
 
