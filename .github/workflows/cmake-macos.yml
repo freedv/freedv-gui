@@ -449,9 +449,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     needs: [dist-pgo-build, scope]
     if: ${{ needs.scope.outputs.tier == 'full' }}
-    # The macOS 27 beta image fails about a third of the time for reasons of
-    # its own (it can't update TCC.db),
-    # so its results are shown without failing the run.
+    # On the macOS 27 beta image, the RADE check fails about a third of the
+    # time (on the other two, about one time in ten or twenty), with the
+    # audio damaged on its way through BlackHole, so its results are shown
+    # without failing the run.
     continue-on-error: ${{ matrix.os == 'xcode-27' }}
 
     steps:
