@@ -370,6 +370,17 @@ class OptionsDlg : public wxDialog
          std::thread m_testPttThread;
          void endTestPtt_();
 
+         // While FreeDV is running it's connected to the radio already, and
+         // a second connection to the same port can't be opened (on Windows,
+         // a serial port is only ever open once). So Test PTT then keys the
+         // radio through FreeDV's connection, which only tests what's on the
+         // Radio tab if that's what it was made with: the tab's PTT settings
+         // as last loaded or applied, to compare with (see
+         // radioPttSettings_()).
+         wxString radioPttSettings_();
+         wxString appliedRadioPttSettings_;
+         void testPttWithRunningRadio_();
+
          // What a Test PTT's handlers, and the thread that finally lets go of
          // its controller, do to this dialog goes through here, and it's
          // closed when the dialog goes away: the controller can outlive it.

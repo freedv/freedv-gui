@@ -748,6 +748,16 @@ yyjson_mut_val* TestAgent::describeWindow_(yyjson_mut_doc* doc, wxWindow* window
     AddString_(doc, obj, "class", window->GetClassInfo()->GetClassName());
     yyjson_mut_obj_add_bool(doc, obj, "enabled", window->IsEnabled());
     yyjson_mut_obj_add_bool(doc, obj, "shown", window->IsShownOnScreen());
+    // Its size as laid out, and the size it asks for: a control squeezed by
+    // its sizer (e.g. a page grown taller than its window) has less.
+    auto addSize = [&](const char* key, wxSize const& size) {
+        yyjson_mut_val* arr = yyjson_mut_arr(doc);
+        yyjson_mut_arr_add_int(doc, arr, size.GetWidth());
+        yyjson_mut_arr_add_int(doc, arr, size.GetHeight());
+        yyjson_mut_obj_add_val(doc, obj, key, arr);
+    };
+    addSize("size", window->GetSize());
+    addSize("bestSize", window->GetBestSize());
     // (What a control says about itself on hovering, e.g. why a grid square
     // box is showing what it holds won't be saved. Left out when there's none.)
     if (window->GetToolTip() != nullptr)

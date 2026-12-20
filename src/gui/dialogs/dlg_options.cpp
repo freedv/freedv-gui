@@ -145,6 +145,7 @@ extern std::atomic<int>    g_AEstatus1[4];
 extern std::atomic<int>    g_AEstatus2[4];
 extern wxDatagramSocket    *g_sock;
 extern std::atomic<bool>   g_half_duplex;
+extern std::atomic<bool>   g_tx;
 extern std::atomic<int>    g_dump_fifo_state;
 extern wxConfigBase *pConfig;
 
@@ -2242,6 +2243,7 @@ void OptionsDlg::OnApply(wxCommandEvent&)
     // Reload saved data to ensure the frequency list is properly displayed.
     m_freqList->Clear();
     ExchangeData(EXCHANGE_DATA_IN, false);
+    appliedRadioPttSettings_ = radioPttSettings_();
 }
 
 //-------------------------------------------------------------------------
@@ -2251,6 +2253,7 @@ void OptionsDlg::OnInitDialog(wxInitDialogEvent&)
 {
     changesApplied_ = false;
     ExchangeData(EXCHANGE_DATA_IN, false);
+    appliedRadioPttSettings_ = radioPttSettings_();
 }
 
 // immediately change flags rather using ExchangeData() so we can switch on and off at run time
@@ -2439,6 +2442,26 @@ void OptionsDlg::setSessionActive(bool active)
         entry.note->Show(active);
         entry.note->GetParent()->Layout();
     }
+
+    // A note makes its page taller than the window was fitted to (with the
+    // notes hidden), and the page's sizer then squeezes what's at the
+    // bottom of it to make room: on Windows, the Radio tab's Test PTT
+    // button. So the window grows to fit (and keeps that size afterwards,
+    // which leaves room to spare rather than too little).
+    m_notebook->InvalidateBestSize();
+    for (size_t page = 0; page < m_notebook->GetPageCount(); page++)
+    {
+        m_notebook->GetPage(page)->InvalidateBestSize();
+    }
+    InvalidateBestSize();
+    wxSize fit = GetSizer()->ComputeFittingWindowSize(this);
+    wxSize current = GetSize();
+    wxSize wanted(std::max(current.GetWidth(), fit.GetWidth()), std::max(current.GetHeight(), fit.GetHeight()));
+    if (wanted != current)
+    {
+        SetSize(wanted);
+    }
+    Layout();
 }
 
 // Wrapped to the page it's on, so that it stays on one line wherever it fits,
@@ -2921,8 +2944,101 @@ void OptionsDlg::OnHamlibPttMethodChanged(wxCommandEvent&)
     updateRadioControlState();
 }
 
+// The Radio tab's settings that say how the radio is keyed, as one string.
+wxString OptionsDlg::radioPttSettings_()
+{
+    wxString settings;
+    auto add = [&settings](wxString const& value) { settings += value + wxT("\n"); };
+    auto addFlag = [&add](bool value) { add(value ? wxT("1") : wxT("0")); };
+
+    addFlag(m_ckUseHamlibPTT->GetValue());
+    add(wxString::Format(wxT("%d"), m_cbRigName->GetSelection()));
+    add(m_cbSerialPort->GetValue());
+    add(m_cbSerialRate->GetValue());
+    add(m_tcIcomCIVHex->GetValue());
+    add(wxString::Format(wxT("%d"), m_cbSerialHandshake->GetSelection()));
+    add(wxString::Format(wxT("%d"), m_cbPttMethod->GetSelection()));
+    add(m_cbPttSerialPort->GetValue());
+    addFlag(m_ckForceRTSOn->GetValue());
+    addFlag(m_ckForceDTROn->GetValue());
+
+    addFlag(m_ckUseSerialPTT->GetValue());
+    add(m_cbCtlDevicePath->GetValue());
+    addFlag(m_rbUseRTS->GetValue());
+    addFlag(m_ckRTSPos->GetValue());
+    addFlag(m_rbUseDTR->GetValue());
+    addFlag(m_ckDTRPos->GetValue());
+
+#if defined(WIN32)
+    addFlag(m_ckUseOmniRig->GetValue());
+    add(wxString::Format(wxT("%d"), m_cbOmniRigRigId->GetCurrentSelection()));
+#endif // defined(WIN32)
+    return settings;
+}
+
+void OptionsDlg::testPttWithRunningRadio_()
+{
+    if (radioPttSettings_() != appliedRadioPttSettings_)
+    {
+        wxMessageBox(
+            _("FreeDV is running, so Test PTT uses its connection to the radio. Apply the changes on this page first; the radio is then reconnected with them, and Test PTT tests them."),
+            _("Test PTT"), wxOK | wxICON_INFORMATION, this);
+        return;
+    }
+    if (g_tx.load(std::memory_order_acquire))
+    {
+        wxMessageBox(_("FreeDV is transmitting. Test PTT once it's back to receiving."),
+            _("Test PTT"), wxOK | wxICON_INFORMATION, this);
+        return;
+    }
+
+    auto controller = snapshotRigPttController();
+    if (controller == nullptr || !controller->isConnected())
+    {
+        wxMessageBox(_("FreeDV is running but isn't connected to the radio for PTT. Check the connection, or stop FreeDV and test again."),
+            _("Error"), wxOK | wxICON_ERROR, this);
+        return;
+    }
+
+    if (m_testPttThread.joinable()) m_testPttThread.join();
+
+    // As OnTestPTT() does, so that closing the dialog ends the wait and sees
+    // the thread out.
+    m_testPttMtx = std::make_shared<std::mutex>();
+    m_testPttCv = std::make_shared<std::condition_variable>();
+    m_testPttFinished = std::make_shared<bool>(false);
+    auto mtx = m_testPttMtx;
+    auto cv = m_testPttCv;
+    auto finished = m_testPttFinished;
+    auto gate = m_testPttGate;
+
+    isTesting_ = true;
+    updateRadioControlState();
+
+    // Keyed for a second, as with a connection of its own. FreeDV itself
+    // only acts on its radio going back to receive while it's waiting for
+    // that after a transmission (see MainFrame::onRigPttChange_()).
+    m_testPttThread = std::thread([this, controller, mtx, cv, finished, gate]() {
+        controller->ptt(true);
+        {
+            std::unique_lock<std::mutex> lk(*mtx);
+            cv->wait_for(lk, 1s, [finished]() { return *finished; });
+        }
+        controller->ptt(false);
+        gate->run([this]() {
+            CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
+        });
+    });
+}
+
 void OptionsDlg::OnTestPTT(wxCommandEvent&)
 {
+    if (sessionActive_)
+    {
+        testPttWithRunningRadio_();
+        return;
+    }
+
     // The previous test's thread has run out by the time the button can be
     // pressed again (its controller is gone, too: see releaseController
     // below), but it still has to be collected before a new one starts.
