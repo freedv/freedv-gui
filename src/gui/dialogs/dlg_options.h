@@ -358,6 +358,7 @@ class OptionsDlg : public wxDialog
          std::vector<RunningNote> runningNotes_;
          wxStaticText* addRunningNote_(wxWindow* page, wxString const& text, const char* name);
          void wrapRunningNote_(RunningNote& entry);
+         void fitNotebookToPages_();
          bool isTesting_;
          std::thread* m_audioPlotThread;
 

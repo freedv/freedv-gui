@@ -22,6 +22,7 @@
 #include <wx/gbsizer.h>
 #include <wx/listctrl.h>
 #include <wx/statline.h>
+#include <wx/scrolwin.h>
 #include <wx/numformatter.h>
 #include "dlg_options.h"
 
@@ -173,15 +174,23 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
 
     // Create notebook and tabs.
     m_notebook = new wxNotebook(panel, wxID_ANY);
-    m_radioTab = new wxPanel(m_notebook, wxID_ANY);
-    m_reportingTab = new wxPanel(m_notebook, wxID_ANY);
-    m_rigControlTab = new wxPanel(m_notebook, wxID_ANY);
-    m_displayTab = new wxPanel(m_notebook, wxID_ANY);
-    m_rxAudioTab = new wxPanel(m_notebook, wxID_ANY);
-    m_txAudioTab = new wxPanel(m_notebook, wxID_ANY);
-    m_voiceKeyerTab = new wxPanel(m_notebook, wxID_ANY);
-    m_modemTab = new wxPanel(m_notebook, wxID_ANY);
-    m_debugTab = new wxPanel(m_notebook, wxID_ANY);
+    // Each page scrolls, rather than squeezing what's on it, where the
+    // window can't be made tall enough for it (a screen 768 pixels high,
+    // say, with the notes shown while running).
+    auto newPage_ = [this]() {
+        auto page = new wxScrolledWindow(m_notebook, wxID_ANY);
+        page->SetScrollRate(5, 5);
+        return page;
+    };
+    m_radioTab = newPage_();
+    m_reportingTab = newPage_();
+    m_rigControlTab = newPage_();
+    m_displayTab = newPage_();
+    m_rxAudioTab = newPage_();
+    m_txAudioTab = newPage_();
+    m_voiceKeyerTab = newPage_();
+    m_modemTab = newPage_();
+    m_debugTab = newPage_();
 
     m_notebook->AddPage(m_rxAudioTab, _("RX Audio"));
     m_notebook->AddPage(m_txAudioTab, _("TX Audio"));
@@ -1154,6 +1163,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     bSizer30->Add(bSizer31, 0, static_cast<int>(wxALL) | wxALIGN_CENTER, 5);
 
     panel->SetSizer(bSizer30);
+    fitNotebookToPages_();
     
     wxBoxSizer* winSizer = new wxBoxSizer(wxVERTICAL);
     winSizer->Add(panel, 1, static_cast<int>(wxEXPAND));
@@ -2441,18 +2451,19 @@ void OptionsDlg::setSessionActive(bool active)
         }
         entry.note->Show(active);
         entry.note->GetParent()->Layout();
+        // (And how far it scrolls.)
+        if (auto page = wxDynamicCast(entry.note->GetParent(), wxScrolledWindow))
+        {
+            page->FitInside();
+        }
     }
 
     // A note makes its page taller than the window was fitted to (with the
-    // notes hidden), and the page's sizer then squeezes what's at the
-    // bottom of it to make room: on Windows, the Radio tab's Test PTT
-    // button. So the window grows to fit (and keeps that size afterwards,
-    // which leaves room to spare rather than too little).
-    m_notebook->InvalidateBestSize();
-    for (size_t page = 0; page < m_notebook->GetPageCount(); page++)
-    {
-        m_notebook->GetPage(page)->InvalidateBestSize();
-    }
+    // notes hidden), which would leave the Radio tab's Test PTT button, at
+    // the bottom of it, out of sight. So the window grows to fit, where the
+    // screen has room (and keeps that size afterwards, which leaves room to
+    // spare rather than too little); where it hasn't, the page scrolls.
+    fitNotebookToPages_();
     InvalidateBestSize();
     wxSize fit = GetSizer()->ComputeFittingWindowSize(this);
     wxSize current = GetSize();
@@ -2478,6 +2489,25 @@ void OptionsDlg::wrapRunningNote_(RunningNote& entry)
     entry.wrappedWidth = width;
     entry.note->SetLabel(entry.text);
     entry.note->Wrap(width);
+}
+
+// The pages scroll, so they don't ask for room for what's on them: the
+// notebook's made big enough for the biggest of them instead, which the
+// window's then fitted to as it would be without scrolling.
+void OptionsDlg::fitNotebookToPages_()
+{
+    wxSize biggest;
+    for (size_t index = 0; index < m_notebook->GetPageCount(); index++)
+    {
+        auto page = m_notebook->GetPage(index);
+        if (page->GetSizer() != nullptr)
+        {
+            biggest.IncTo(page->GetSizer()->GetMinSize());
+        }
+    }
+    m_notebook->SetMinSize(wxDefaultSize);
+    m_notebook->SetMinSize(m_notebook->CalcSizeFromPage(biggest));
+    m_notebook->InvalidateBestSize();
 }
 
 wxStaticText* OptionsDlg::addRunningNote_(wxWindow* page, wxString const& text, const char* name)
