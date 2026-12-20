@@ -1,14 +1,13 @@
-# SOME DESCRIPTIVE TITLE.
-# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
+# FreeDV language translation template
+# Copyright (C) 2026 FreeDV Project
 # This file is distributed under the same license as the FreeDV package.
-# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 #, fuzzy
 msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.0.0\n"
-"Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-07 20:36+0000\n"
+"Report-Msgid-Bugs-To: mooneer@gmail.com\n"
+"POT-Creation-Date: 2026-12-19 19:07-0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -98,7 +97,8 @@ msgstr ""
 msgid "Enable"
 msgstr ""
 
-#: src/gui/dialogs/dlg_filter.cpp
+#: src/gui/dialogs/dlg_filter.cpp src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Default"
 msgstr ""
 
@@ -288,15 +288,29 @@ msgid "Serial Rate:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Serial Handshake:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid ""
+"Flow control on the Hamlib serial port; choose None for radios whose USB "
+"interface has no RTS/CTS lines"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "None"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Hardware"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "PTT uses:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "PTT Serial Device:"
-msgstr ""
-
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "None"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
@@ -899,13 +913,30 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid ""
-"Testing of tone based PTT not supported; try PTT after pressing Start on "
-"main window"
+"FreeDV is running, so Test PTT uses its connection to the radio. Apply the "
+"changes on this page first; the radio is then reconnected with them, and "
+"Test PTT tests them."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "FreeDV is transmitting. Test PTT once it's back to receiving."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"FreeDV is running but isn't connected to the radio for PTT. Check the "
+"connection, or stop FreeDV and test again."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp src/main.cpp
 #: src/ongui.cpp src/util.cpp
 msgid "Error"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"Testing of tone based PTT not supported; try PTT after pressing Start on "
+"main window"
 msgstr ""
 
 #. TRANSLATORS: %s is the error message returned by Hamlib.
