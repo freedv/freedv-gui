@@ -92,9 +92,10 @@ static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int
 
 // Whether the Frequency column shows centre frequencies (Settings, Rig
 // Control, "Show frequencies as: Center") rather than dial frequencies.
+// (Not in analog mode, as everywhere else: the radio's SSB dial is shown.)
 static bool showingCentreFrequency_()
 {
-    return wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre;
+    return wxGetApp().showingCentreFrequency();
 }
 
 // A station's dial frequency as the Frequency column shows it: the dial, or
@@ -2041,6 +2042,17 @@ void FreeDVReporterDialog::OnListLeftDown(wxMouseEvent& event)
     m_listSpots->HitTest(pt - m_listSpots->GetScreenPosition(), item, col);
     bool onFrequency = item.IsOk() && col != nullptr && col->GetModelColumn() == FREQUENCY_COL;
 
+    // The click the tip took already counted (see OnLeftClickTooltip()),
+    // should wxWidgets pass that same one on here too: counted again, a
+    // single click would be taken for a double-click and move the radio.
+    // (Told apart by the system's timestamp, which a click passed on
+    // keeps: a time window would also swallow the second click of a quick
+    // double-click whose first closed the tip.)
+    if (tipClickTimestamp_ != 0 && event.GetTimestamp() == tipClickTimestamp_)
+    {
+        return;
+    }
+
     if (onFrequency && isSecondFrequencyClick_(item))
     {
         qsyToStation_(item);
@@ -2233,6 +2245,8 @@ void FreeDVReporterDialog::selectRowUnderPointerLater_()
 
 void FreeDVReporterDialog::OnLeftClickTooltip(wxMouseEvent& event)
 {
+    tipClickTimestamp_ = event.GetTimestamp();
+
     // A click while the pointer's over a station's Frequency cell, which
     // the tip has taken: the first of a double-click, perhaps, or the
     // second if the tip came back in between.

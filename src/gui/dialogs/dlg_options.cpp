@@ -3024,7 +3024,12 @@ void OptionsDlg::testPttWithRunningRadio_()
             std::unique_lock<std::mutex> lk(*mtx);
             cv->wait_for(lk, 1s, [finished]() { return *finished; });
         }
-        controller->ptt(false);
+        // Unless FreeDV's started transmitting meanwhile (e.g. from the
+        // space bar in the main window): the radio's its to let go of then.
+        if (!g_tx.load(std::memory_order_acquire))
+        {
+            controller->ptt(false);
+        }
         gate->run([this]() {
             CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
         });

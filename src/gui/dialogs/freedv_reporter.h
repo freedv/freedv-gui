@@ -303,6 +303,10 @@ class FreeDVReporterDialog : public wxFrame
         // the one that closed it (see OnListLeftDown()).
         wxLongLong tipClosedTime_ = 0;
 
+        // The system's timestamp of the last click the tip itself took, to
+        // tell that click from another should it reach the list as well.
+        long tipClickTimestamp_ = 0;
+
         // The cell the tip window's over, in screen coordinates, and which
         // tip that is (counting them).
         wxRect tipBounds_;

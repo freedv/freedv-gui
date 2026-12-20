@@ -3345,6 +3345,41 @@ def test_sideband_manual():
             radio.__exit__(None, None, None)
 
 
+def test_centre_frequency_analog():
+    """With centre frequencies chosen, the Frequency column shows dial
+    frequencies while FreeDV is in analog, as everything else then does (the
+    radio's SSB dial is what's tuned): the column changes over on switching
+    to analog, and back on switching to digital."""
+    def frequency_title(app):
+        return [column for column in app.columns(LIST) if column["id"] == FREQUENCY][0]["title"].strip()
+
+    with ReporterServer() as server:
+        server.station("K1ABC", "FN42").set_frequency(14236000, sideband="USB")
+        settings = reporter_settings(server.hostname, **{"/Reporting/FrequencyAsCentre": True})
+        settings.update(audio_settings())
+        with audio_devices(), freedvtest.start(settings=settings) as app:
+            open_reporter(app)
+            wait_for_callsigns(app, ["K1ABC"])
+            start_modem(app)
+            check_equal(frequency_title(app), "Ctr MHz", "Frequency column title in digital")
+            wait_for_cell(app, "K1ABC", FREQUENCY, "14.2375")
+
+            app.click("main.btnAnalog")
+            app.wait_until(lambda: app.state()["analog"], timeout=10, description="analog mode")
+            app.wait_until(lambda: frequency_title(app) == "MHz", timeout=5,
+                           description="the Frequency column to be titled MHz in analog")
+            wait_for_cell(app, "K1ABC", FREQUENCY, lambda text: text.startswith("14.2360"))
+
+            app.click("main.btnAnalog")
+            app.wait_until(lambda: not app.state()["analog"], timeout=10, description="digital mode")
+            app.wait_until(lambda: frequency_title(app) == "Ctr MHz", timeout=5,
+                           description="the Frequency column to be titled Ctr MHz back in digital")
+            wait_for_cell(app, "K1ABC", FREQUENCY, "14.2375")
+
+            stop_modem(app)
+            quit_and_check_log(app)
+
+
 def test_sideband_analog():
     """Switching to analog, and back, on a band where that means changing
     sideband, with a radio FreeDV can retune: FreeDV isn't listed while it's in
@@ -3442,6 +3477,7 @@ SCENARIOS = {
     "sideband_follow": test_sideband_follow,
     "sideband_manual": test_sideband_manual,
     "sideband_analog": test_sideband_analog,
+    "centre_frequency_analog": test_centre_frequency_analog,
 }
 
 

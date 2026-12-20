@@ -2060,6 +2060,10 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
     {
         updateReportingFreqList_();
         updatePlotFrequencyLabels_();
+        if (m_reporterDialog != nullptr)
+        {
+            m_reporterDialog->refreshLayout();
+        }
     }
 
     g_State.store(0, std::memory_order_release);
