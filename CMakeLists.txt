@@ -1036,7 +1036,7 @@ endforeach(scenario)
 
 # These need a C compiler when run, for what stands in for a serial port's
 # control lines (see test/gui/freedvtest/serial.py).
-foreach(scenario rts polarity ptt_input errors settings_ptt_test)
+foreach(scenario rts polarity ptt_input errors settings_ptt_test settings_ptt_test_while_running)
     add_test(NAME gui_serial_ptt_${scenario}
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_serial_ptt.py ${scenario})
     set_tests_properties(gui_serial_ptt_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
