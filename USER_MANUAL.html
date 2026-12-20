@@ -417,6 +417,38 @@ for the band. To ensure that the same portion of spectrum is used by
 both digital and analog modes FreeDV will adjust the radio frequency by
 +3kHz on the legacy LSB bands. i.e. 40, 80 and 160 meters. (For example,
 7177 kHz becomes 7180 kHz when the Analog button is pushed.)</p>
+<h3 data-number="2.7.1" id="dial-or-center-frequency"><span
+class="header-section-number">2.7.1</span> Dial or Center Frequency</h3>
+<p>By default FreeDV shows frequencies as your radio’s USB dial reading.
+As RADEV2 is always on USB, its signal is centered 1.5kHz above the
+dial, and some operators prefer to see that center frequency instead. To
+do this, select “Center” for “Show frequencies as” in Settings-&gt;Edit
+Settings-&gt;Rig Control. With “Center” selected:</p>
+<ul>
+<li>The frequency box in the main window is labeled “Center Freq.” and
+shows and accepts center frequencies (e.g. 14.2375 for a dial of
+14.2360). Hovering over it shows the matching dial frequency and the
+radio’s mode, e.g. “14.2360MHz USB dial” (or “LSB” if the radio is on
+the wrong sideband). Hovering over a frequency in its drop-down list
+shows that frequency’s USB dial in the same way.</li>
+<li>The Predefined Frequencies list in Settings-&gt;Edit
+Settings-&gt;Rig Control shows and accepts center frequencies.</li>
+<li>The waterfall and spectrum plots are labeled relative to the center
+of the signal (0 at the center, 1.5kHz above the dial).</li>
+<li>The frequency column in the Tools-&gt;FreeDV Reporter window is
+titled “Ctr MHz” (or “Ctr kHz”) and shows each station’s center
+frequency. Column filters on it take center frequencies.</li>
+</ul>
+<p>Hovering over a station’s frequency in the FreeDV Reporter window
+shows the sideband it reports (e.g. “USB”), and with “Center” selected
+its dial frequency too (e.g. “14.2360MHz USB dial”). On Linux this is
+shown even when the FreeDV Reporter window isn’t the active one.</p>
+<p>Only the display changes. The frequency sent to the radio, reported
+to FreeDV Reporter and PSK Reporter, written to the log and saved in the
+configuration is still the dial frequency, so stations using either
+setting see each other on the same frequencies, and the FreeDV Reporter
+website continues to show dial frequencies. In Analog mode FreeDV always
+shows the dial frequency.</p>
 <h2 data-number="2.8" id="transceiver-filters"><span
 class="header-section-number">2.8</span> Transceiver Filters</h2>
 <p>For most FreeDV use, your radio’s receive and transmit filters should
@@ -578,15 +610,15 @@ also cause this frequency to change to match the other user.</p>
 <p>With Hamlib or OmniRig enabled (and “Manual Frequency Reporting”
 turned off), FreeDV also reports which sideband (USB or LSB) the radio
 is on. Other stations’ sidebands, where their versions of FreeDV report
-them, are shown after their frequencies in the Tools-&gt;FreeDV Reporter
-window (e.g. “14.2360 USB”) and on the FreeDV Reporter website.
-Double-clicking a station that reports its sideband, or accepting its
-QSY request, also puts the radio on that sideband (in the radio’s data
-mode, e.g. LSB-D, unless “Use USB instead of DIGU” is checked in
-Settings) for as long as FreeDV stays on that frequency, even if that
-isn’t the sideband usually used on that band (e.g. LSB on 20 meters). A
-QSY request you send tells the other station which sideband you’re
-on.</p>
+them, are shown when hovering over their frequencies in the
+Tools-&gt;FreeDV Reporter window (e.g. “USB”) and on the FreeDV Reporter
+website. Double-clicking a station that reports its sideband, or
+accepting its QSY request, also puts the radio on that sideband (in the
+radio’s data mode, e.g. LSB-D, unless “Use USB instead of DIGU” is
+checked in Settings) for as long as FreeDV stays on that frequency, even
+if that isn’t the sideband usually used on that band (e.g. LSB on 20
+meters). A QSY request you send tells the other station which sideband
+you’re on.</p>
 <p>By default, pushing Start sets the radio to the frequency FreeDV last
 used, and pushing Stop returns the radio to the frequency and mode it
 had before Start. To leave the radio’s frequency alone instead (FreeDV
@@ -700,7 +732,7 @@ SSB and Skype as anchors for a rough guide to audio quality:</p>
 <td style="text-align: center;">5/10</td>
 </tr>
 <tr>
-<td>RADE</td>
+<td>RADEV2</td>
 <td style="text-align: center;">-5</td>
 <td style="text-align: center;">8/10</td>
 <td style="text-align: center;">low</td>
@@ -722,8 +754,8 @@ repeating yourself. The numbers above are on channels without fading
 (AWGN channels like VHF radio). For fading channels the minimum SNR is a
 few dB higher. The Fading column shows how robust the mode is to HF
 Fading channels, higher is more robust.</p>
-<h2 data-number="10.1" id="freedv-rade"><span
-class="header-section-number">10.1</span> FreeDV RADE</h2>
+<h2 data-number="10.1" id="freedv-radev2"><span
+class="header-section-number">10.1</span> FreeDV RADEV2</h2>
 <p>RADE is a new mode with state-of-the-art performance, it is a
 contraction of Radio AutoencoDEr so-named because the modulation
 encoding uses a Machine-Learning method where the modulation and
@@ -733,7 +765,7 @@ disturbances in phase and amplitude as found in HF radio. The speech is
 synthesised using the FARGAN neural vocoder (Frame-wise Auto-Regressive
 GAN) where GAN is a Generative Adversarial Network).</p>
 <p>Unlike the previous FreeDV modes which all use QPSK modulation, the
-RADE modulation produces an analog phase-amplitude output without
+RADEV2 modulation produces an analog phase-amplitude output without
 defined constellation points. It has been chosen as it offers a
 combination of high speech quality together with reduced RF bandwidth
 and good resistance to fading and multipath HF radio channels.</p>
@@ -974,10 +1006,9 @@ causing problems, please file a bug report!)</p>
 class="header-section-number">15</span> Tips</h1>
 <ol type="1">
 <li>The space bar can be used to toggle PTT.</li>
-<li>For modes other than RADE, you can left click on the main window to
-adjust tuning. The vertical red line on the frequency scale will show
-the current center frequency and FreeDV will automatically track any
-drift once it syncs.</li>
+<li>You can left click on the main window to adjust tuning. The vertical
+red line on the frequency scale will show the current center frequency
+and FreeDV will automatically track any drift once it syncs.</li>
 </ol>
 <h1 data-number="16" id="common-problems"><span
 class="header-section-number">16</span> Common Problems</h1>
@@ -1260,8 +1291,18 @@ settings take effect the next time FreeDV starts. (PR #1631)</li>
 reconnecting to the radio and reporting services as needed, once back on
 receive. (PR #1632, #1649, #1690) - thanks <span class="citation"
 data-cites="barjac">@barjac</span>!</li>
-<li>FreeDV Reporter: report which sideband (USB or LSB) the radio is on,
-and show other stations’ after their frequencies. (PR #1644)</li>
+<li>Settings: optionally show frequencies as the center of the signal
+(dial + 1.5kHz) instead of the radio’s dial frequency. (PR #1675) -
+thanks <span class="citation" data-cites="barjac">@barjac</span>!</li>
+<li>FreeDV Reporter: report which sideband (USB or LSB) the radio is on.
+(PR #1644, #1685) - thanks <span class="citation"
+data-cites="barjac">@barjac</span>!</li>
+<li>Spectrum and Waterfall: show “&gt;&gt;&gt;” or “&lt;&lt;&lt;” beside
+the tuning line when a received RADE signal is too far off the frequency
+FreeDV is tuned to. (PR #1664)</li>
+<li>Reporting: take callsigns of up to 32 characters, including prefixes
+and suffixes, which RADEV2 carries. (Longer callsigns take longer to
+appear to other stations.) (PR #1664)</li>
 <li>Move every Predefined Frequency below 10 MHz down by 3 kHz, except
 for 60 meters (one time only). (PR #1663)</li>
 <li>Hamlib: Add serial flow control option. (PR #1699)</li>
@@ -1272,6 +1313,9 @@ for 60 meters (one time only). (PR #1663)</li>
 transmission, and holes in the signal at its start. (PR #1562)</li>
 <li>Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV’s
 frequency after being tuned elsewhere just after Start. (PR #1632)</li>
+<li>FreeDV Reporter: show the tip over a station’s frequency on macOS,
+and keep the tip over a long message from closing as soon as the mouse
+moves on Linux. (PR #1685)</li>
 <li>Settings: recognise a frequency that’s already in the Predefined
 Frequencies list however it’s typed (e.g. 10.136 for 10.1360), so that
 it isn’t added a second time and can be removed. (PR #1646)</li>
@@ -1335,11 +1379,13 @@ voice keyer message, and Settings’ Test PTT. (PR #1625)</li>
 <li>Add tests covering more of FreeDV Reporter, Settings, the Setup
 Wizard, the main window and the configuration code, and remove unused
 plot and main window code. (PR #1646)</li>
+<li>Remove RADEV1 in favour of RADEV2, including its sample file (now a
+RADEV2 one). (PR #1664)</li>
 </ul></li>
 </ol>
 <p><em>Note: Legacy FreeDV modes (700D/700E/1600) have been removed due
-to low use. FreeDV 2.4.x is still available if one wishes to operate
-these modes.</em></p>
+to low use, as has RADEV1 in favour of RADEV2. FreeDV 2.4.x is still
+available if one wishes to operate these modes.</em></p>
 <h2 data-number="19.2" id="v2.4.2-tbd-2026"><span
 class="header-section-number">19.2</span> V2.4.2 TBD 2026</h2>
 <ol type="1">
