@@ -7,15 +7,15 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv-3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-11-27 23:12-0800\n"
+"POT-Creation-Date: 2026-10-31 14:25-0700\n"
 "PO-Revision-Date: 2026-11-03 18:10+0100\n"
 "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
 "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
 "Language: sv\n"
+"X-Bugs: Report translation errors to the Language-Team address.\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"X-Bugs: Report translation errors to the Language-Team address.\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #: src/gui/controls/MsgListPopup.cpp
@@ -252,10 +252,6 @@ msgstr "VOX PTT-inställningar"
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Left Channel Vox Tone"
 msgstr "VOX-ton i vänster kanal"
-
-#: src/gui/dialogs/dlg_options.cpp
-msgid "FreeDV is running: CAT and PTT port changes reconnect to the radio when applied."
-msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Hamlib Settings"
@@ -563,10 +559,6 @@ msgid "Frequency entry in kHz"
 msgstr "Frekvensinmatning i kHz"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "FreeDV is running: frequency/mode control changes reconnect to the radio when applied."
-msgstr ""
-
-#: src/gui/dialogs/dlg_options.cpp
 msgid "Predefined Frequencies"
 msgstr "Fördefinierade frekvenser"
 
@@ -637,10 +629,6 @@ msgstr "Genomsnittligt spektrum över"
 #: src/gui/dialogs/dlg_options.cpp
 msgid "sample(s)"
 msgstr "prov(er)"
-
-#: src/gui/dialogs/dlg_options.cpp
-msgid "FreeDV is running: changes on this page briefly restart the audio when applied."
-msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Input To Computer From Radio:"
@@ -775,10 +763,6 @@ msgid "Enable Experimental Features"
 msgstr "Aktivera experimentella funktioner"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "FreeDV is running: FIFO size and Verbose changes briefly restart the audio when applied."
-msgstr ""
-
-#: src/gui/dialogs/dlg_options.cpp
 msgid "Simulated Interference Tone"
 msgstr "Simulerad störningston"
 
@@ -793,14 +777,6 @@ msgstr "Frekvens (Hz):"
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Amplitude (pk): "
 msgstr "Amplitud (pk): "
-
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Reporting needs a callsign and a valid grid square/locator (e.g. FN31 or FN31pr). Enter them, or turn off reporting, and try again."
-msgstr ""
-
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
-msgid "Settings"
-msgstr "Inställningar"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Voice Keyer file location"
@@ -895,6 +871,10 @@ msgstr "Välj en ljudingångsenhet först."
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Recording"
 msgstr "Inspelning"
+
+#: src/gui/dialogs/dlg_options.h
+msgid "Settings"
+msgstr "Inställningar"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "FreeDV Setup Wizard"
@@ -1065,11 +1045,6 @@ msgid "grid square"
 msgstr "lokatorruta"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
-#, c-format
-msgid "grid square (%s is not a valid grid square/locator)"
-msgstr ""
-
-#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "reporting enabled"
 msgstr "rapportering aktiverad"
 
@@ -1095,11 +1070,6 @@ msgstr "Ej importerad: %s."
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Review each page before clicking Finish."
 msgstr "Granska varje sida innan du klickar på Slutför."
-
-#: src/gui/dialogs/dlg_setup_wizard.cpp
-#, fuzzy
-msgid "Setup Wizard"
-msgstr "Konfigurera &guide..."
 
 #: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
 msgid "Callsign"
@@ -1498,10 +1468,6 @@ msgstr "Frekvens (MHz):"
 msgid "Frequency and DX Call must be filled in in order to log the contact."
 msgstr "Frekvens och DX-samtal måste fyllas i för att logga kontakten."
 
-#: src/gui/dialogs/log_entry.cpp
-msgid "The frequency isn't a valid frequency."
-msgstr ""
-
 #: src/gui/dialogs/log_entry.h
 msgid "Confirm Log Entry"
 msgstr "Bekräfta logginmatning"
@@ -1596,10 +1562,6 @@ msgstr "W"
 #: src/gui/util/GridSquare.cpp
 msgid "WNW"
 msgstr "VNV"
-
-#: src/gui/util/GridSquareEntry.h
-msgid "Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."
-msgstr ""
 
 #: src/main.cpp
 msgid "Use different configuration file instead of the default."
@@ -1775,20 +1737,20 @@ msgid "Adjust Monitor Volume..."
 msgstr "Justera monitorvolymen..."
 
 #: src/main.cpp
+msgid "Reporting requires a valid callsign and grid square in Tools->Settings. Reporting will be disabled."
+msgstr "Rapportering kräver en giltig anropssignal och lokatorruta i Verktyg->Inställningar. Rapportering kommer att inaktiveras."
+
+#: src/main.cpp
 msgid "Microphone permissions must be granted to FreeDV for it to function properly."
 msgstr "Mikrofonbehörigheter måste ges till FreeDV för att det ska fungera korrekt."
 
 #: src/main.cpp
-msgid "Reporting requires a valid callsign and grid square in Tools->Settings. Reporting will be disabled."
-msgstr "Rapportering kräver en giltig anropssignal och lokatorruta i Verktyg->Inställningar. Rapportering kommer att inaktiveras."
+msgid "&Stop Modem"
+msgstr "&Stoppa modemet"
 
 #: src/main.cpp src/topFrame.cpp
 msgid "&Start Modem"
 msgstr "&Starta modemet"
-
-#: src/main.cpp
-msgid "&Stop Modem"
-msgstr "&Stoppa modemet"
 
 #: src/main.cpp
 msgid "No Sound Cards configured, use Tools->Settings to configure"
@@ -1854,23 +1816,11 @@ msgstr ""
 msgid "Low Sample Rate"
 msgstr "Låg samplingsfrekvens"
 
-#. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
-#: src/main.cpp
-#, fuzzy, c-format
-msgid "%s has requested that you QSY to %s kHz %s."
-msgstr "%s har begärt att du QSY till %s kHz."
-
 #. TRANSLATORS: First %s is a callsign, second %s is a frequency.
 #: src/main.cpp
 #, c-format
 msgid "%s has requested that you QSY to %s kHz."
 msgstr "%s har begärt att du QSY till %s kHz."
-
-#. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
-#: src/main.cpp
-#, fuzzy, c-format
-msgid "%s has requested that you QSY to %s MHz %s."
-msgstr "%s har begärt att du QSY till %s MHz."
 
 #. TRANSLATORS: First %s is a callsign, second %s is a frequency.
 #: src/main.cpp
@@ -2022,13 +1972,13 @@ msgid "Switch to A&nalog"
 msgstr "Växla till A&nalog"
 
 #: src/ongui.cpp
-msgid "&Add frequency to list"
-msgstr "&Lägg till frekvens i listan"
-
-#: src/ongui.cpp
 #, c-format
 msgid "&Add %s%s to list"
 msgstr "&Lägg till %s%s i listan"
+
+#: src/ongui.cpp
+msgid "&Add frequency to list"
+msgstr "&Lägg till frekvens i listan"
 
 #: src/ongui.cpp
 msgid "&Cut"
