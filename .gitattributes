@@ -1,3 +1,7 @@
 # Left out of source archives: the tarballs and zips GitHub makes for each
-# release (and anything else made with git archive).
+# release (and anything else made with git archive). These are for working
+# on FreeDV, not for building it: CI's workflows and actions, clang-tidy's
+# settings, and the Python version for a development environment.
 /.github export-ignore
+/.clang-tidy export-ignore
+/.wenv.json export-ignore
