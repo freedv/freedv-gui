@@ -1252,8 +1252,8 @@ speech codec bits</td>
 </table>
 <h1 data-number="19" id="release-notes"><span
 class="header-section-number">19</span> Release Notes</h1>
-<h2 data-number="19.1" id="v3.0.0-tbd-2026"><span
-class="header-section-number">19.1</span> V3.0.0 TBD 2026</h2>
+<h2 data-number="19.1" id="v3.0.0-december-2026"><span
+class="header-section-number">19.1</span> V3.0.0 December 2026</h2>
 <ol type="1">
 <li>Enhancements:
 <ul>
@@ -1339,58 +1339,6 @@ transmissions off FreeDV Reporter. (PR #1704)</li>
 <li>FreeDV Reporter: fix a crash when the list is sorted by Msg and two
 or more stations have no message. (PR #1706)</li>
 <li>Fix race condition involving frequency unit changes. (PR #1707)</li>
-</ul></li>
-<li>Build system:
-<ul>
-<li>Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)</li>
-<li>CI: only build with PGO, run the tests and report coverage on
-merges; other pushes get unsigned packages to try out. (PR #1563,
-#1585)</li>
-<li>Various packaging improvements. (PR #1695, #1696, #1697)</li>
-</ul></li>
-<li>Other:
-<ul>
-<li>Remove legacy FreeDV modes (700D/700E/1600). (PR #1407, #1411,
-#1415)</li>
-<li>Add automated tests of the user interface: Setup Wizard, FreeDV
-Reporter, Settings, main, Log QSO, Start Recording and Filter windows,
-plots, audio device errors, serial port PTT and rig control. (PR #1544,
-#1546, #1548, #1550, #1551, #1553, #1554, #1556, #1588, #1595)</li>
-<li>Run the automated user interface tests, and report test coverage, as
-part of CI. (PR #1556)</li>
-<li>Run the automated user interface tests on macOS. (PR #1563)</li>
-<li>Run the automated user interface tests on Windows. (PR #1566,
-#1607)</li>
-<li>Remove unused plot, main window and FreeDV Reporter code. (PR
-#1556)</li>
-<li>Settings: play back audio input tests through the speaker/headphones
-instead of the radio. (PR #1548)</li>
-<li>Add tests of whole transmissions through the TX/RX threads without
-sound cards, and diagnostics for rade_loss test failures. (PR
-#1562)</li>
-<li>Add translations for Swedish, Brazilian Portuguese and Latvian. (PR
-#1615)</li>
-<li>Additional data race cleanup. (PR #1616)</li>
-<li>Settings: remove the txRxThreadPriority, txRxDumpTiming and
-APiVerbose debugging options, which had no effect. (PR #1632)</li>
-<li>Add tests of audio device and engine thread safety, re-recording a
-voice keyer message, and Settings’ Test PTT. (PR #1625)</li>
-<li>Add new FreeDV application icon. (PR #1641)</li>
-<li>Add tests covering more of FreeDV Reporter, Settings, the Setup
-Wizard, the main window and the configuration code, and remove unused
-plot and main window code. (PR #1646)</li>
-<li>Remove RADEV1 in favour of RADEV2, including its sample file (now a
-RADEV2 one). (PR #1664)</li>
-</ul></li>
-</ol>
-<p><em>Note: Legacy FreeDV modes (700D/700E/1600) have been removed due
-to low use, as has RADEV1 in favour of RADEV2. FreeDV 2.4.x is still
-available if one wishes to operate these modes.</em></p>
-<h2 data-number="19.2" id="v2.4.2-tbd-2026"><span
-class="header-section-number">19.2</span> V2.4.2 TBD 2026</h2>
-<ol type="1">
-<li>Bugfixes:
-<ul>
 <li>FreeDV Reporter: don’t select the station under the mouse when the
 list gains focus without a click. (PR #1611)</li>
 <li>Fix waterfall going black when the received audio level is very low.
@@ -1462,6 +1410,17 @@ data-cites="sq9fk">@sq9fk</span>!</li>
 fill a whole sound card buffer. (PR #1686) - thanks <span
 class="citation" data-cites="sq9fk">@sq9fk</span>!</li>
 </ul></li>
+<li>Build system:
+<ul>
+<li>Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)</li>
+<li>CI: only build with PGO, run the tests and report coverage on
+merges; other pushes get unsigned packages to try out. (PR #1563,
+#1585)</li>
+<li>Various packaging improvements. (PR #1695, #1696, #1697)</li>
+<li>Build the macOS DMG as ULFO. (PR #1639)</li>
+<li>Match log message formats to their arguments, so that FreeDV builds
+when freedv-backend checks them. (PR #1682)</li>
+</ul></li>
 <li>Documentation:
 <ul>
 <li>User manual: Update reference to Experimental Features section. (PR
@@ -1470,15 +1429,46 @@ class="citation" data-cites="sq9fk">@sq9fk</span>!</li>
 Linux, and the audio problems caused by several USB audio devices
 sharing a hub. (PR #1652)</li>
 </ul></li>
-<li>Build system:
+<li>Other:
 <ul>
-<li>Build the macOS DMG as ULFO. (PR #1639)</li>
-<li>Match log message formats to their arguments, so that FreeDV builds
-when freedv-backend checks them. (PR #1682)</li>
+<li>Remove legacy FreeDV modes (700D/700E/1600). (PR #1407, #1411,
+#1415)</li>
+<li>Add automated tests of the user interface: Setup Wizard, FreeDV
+Reporter, Settings, main, Log QSO, Start Recording and Filter windows,
+plots, audio device errors, serial port PTT and rig control. (PR #1544,
+#1546, #1548, #1550, #1551, #1553, #1554, #1556, #1588, #1595)</li>
+<li>Run the automated user interface tests, and report test coverage, as
+part of CI. (PR #1556)</li>
+<li>Run the automated user interface tests on macOS. (PR #1563)</li>
+<li>Run the automated user interface tests on Windows. (PR #1566,
+#1607)</li>
+<li>Remove unused plot, main window and FreeDV Reporter code. (PR
+#1556)</li>
+<li>Settings: play back audio input tests through the speaker/headphones
+instead of the radio. (PR #1548)</li>
+<li>Add tests of whole transmissions through the TX/RX threads without
+sound cards, and diagnostics for rade_loss test failures. (PR
+#1562)</li>
+<li>Add translations for Swedish, Brazilian Portuguese and Latvian. (PR
+#1615)</li>
+<li>Additional data race cleanup. (PR #1616)</li>
+<li>Settings: remove the txRxThreadPriority, txRxDumpTiming and
+APiVerbose debugging options, which had no effect. (PR #1632)</li>
+<li>Add tests of audio device and engine thread safety, re-recording a
+voice keyer message, and Settings’ Test PTT. (PR #1625)</li>
+<li>Add new FreeDV application icon. (PR #1641)</li>
+<li>Add tests covering more of FreeDV Reporter, Settings, the Setup
+Wizard, the main window and the configuration code, and remove unused
+plot and main window code. (PR #1646)</li>
+<li>Remove RADEV1 in favour of RADEV2, including its sample file (now a
+RADEV2 one). (PR #1664)</li>
 </ul></li>
 </ol>
-<h2 data-number="19.3" id="v2.4.1-october-2026"><span
-class="header-section-number">19.3</span> V2.4.1 October 2026</h2>
+<p><em>Note: Legacy FreeDV modes (700D/700E/1600) have been removed due
+to low use, as has RADEV1 in favour of RADEV2. FreeDV 2.4.x is still
+available if one wishes to operate these modes.</em></p>
+<h2 data-number="19.2" id="v2.4.1-october-2026"><span
+class="header-section-number">19.2</span> V2.4.1 October 2026</h2>
 <ol type="1">
 <li>Bugfixes:
 <ul>
@@ -1711,8 +1701,8 @@ device. (PR #1591)</li>
 <li>Various packaging improvements. (PR #1693)</li>
 </ul></li>
 </ol>
-<h2 data-number="19.4" id="v2.4.0-august-2026"><span
-class="header-section-number">19.4</span> V2.4.0 August 2026</h2>
+<h2 data-number="19.3" id="v2.4.0-august-2026"><span
+class="header-section-number">19.3</span> V2.4.0 August 2026</h2>
 <ol type="1">
 <li>Bugfixes:
 <ul>
@@ -1825,8 +1815,8 @@ data-cites="barjac">@barjac</span>!</li>
 #1435)</li>
 </ul></li>
 </ol>
-<h2 data-number="19.5" id="earlier-than-v2.3.0"><span
-class="header-section-number">19.5</span> Earlier than V2.3.0</h2>
+<h2 data-number="19.4" id="earlier-than-v2.3.0"><span
+class="header-section-number">19.4</span> Earlier than V2.3.0</h2>
 <p>See <a
 href="https://github.com/freedv/freedv-gui/blob/master/CHANGELOG_OLD.md">this</a>
 for more information about changes in versions prior to 2.3.0.</p>
