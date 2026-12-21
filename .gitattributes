@@ -1,0 +1,3 @@
+# Left out of source archives: the tarballs and zips GitHub makes for each
+# release (and anything else made with git archive).
+/.github export-ignore
