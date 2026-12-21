@@ -944,7 +944,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 
 # Release Notes
 
-## V3.0.0 TBD 2026
+## V3.0.0 December 2026
 
 1. Enhancements:
     * RADEV2: Standardize mode as USB. (PR #1397, #1454, #1654) - thanks @barjac!
@@ -981,32 +981,6 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * FreeDV Reporter: "Force RX Only reporting" no longer stops FreeDV from transmitting (including with the PTT key); it only keeps transmissions off FreeDV Reporter. (PR #1704)
     * FreeDV Reporter: fix a crash when the list is sorted by Msg and two or more stations have no message. (PR #1706)
     * Fix race condition involving frequency unit changes. (PR #1707)
-3. Build system:
-    * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
-    * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)
-    * Various packaging improvements. (PR #1695, #1696, #1697)
-4. Other:
-    * Remove legacy FreeDV modes (700D/700E/1600). (PR #1407, #1411, #1415)
-    * Add automated tests of the user interface: Setup Wizard, FreeDV Reporter, Settings, main, Log QSO, Start Recording and Filter windows, plots, audio device errors, serial port PTT and rig control. (PR #1544, #1546, #1548, #1550, #1551, #1553, #1554, #1556, #1588, #1595)
-    * Run the automated user interface tests, and report test coverage, as part of CI. (PR #1556)
-    * Run the automated user interface tests on macOS. (PR #1563)
-    * Run the automated user interface tests on Windows. (PR #1566, #1607)
-    * Remove unused plot, main window and FreeDV Reporter code. (PR #1556)
-    * Settings: play back audio input tests through the speaker/headphones instead of the radio. (PR #1548)
-    * Add tests of whole transmissions through the TX/RX threads without sound cards, and diagnostics for rade_loss test failures. (PR #1562)
-    * Add translations for Swedish, Brazilian Portuguese and Latvian. (PR #1615)
-    * Additional data race cleanup. (PR #1616)
-    * Settings: remove the txRxThreadPriority, txRxDumpTiming and APiVerbose debugging options, which had no effect. (PR #1632)
-    * Add tests of audio device and engine thread safety, re-recording a voice keyer message, and Settings' Test PTT. (PR #1625)
-    * Add new FreeDV application icon. (PR #1641)
-    * Add tests covering more of FreeDV Reporter, Settings, the Setup Wizard, the main window and the configuration code, and remove unused plot and main window code. (PR #1646)
-    * Remove RADEV1 in favour of RADEV2, including its sample file (now a RADEV2 one). (PR #1664)
-
-*Note: Legacy FreeDV modes (700D/700E/1600) have been removed due to low use, as has RADEV1 in favour of RADEV2. FreeDV 2.4.x is still available if one wishes to operate these modes.*
-
-## V2.4.2 TBD 2026
-
-1. Bugfixes:
     * FreeDV Reporter: don't select the station under the mouse when the list gains focus without a click. (PR #1611)
     * Fix waterfall going black when the received audio level is very low. (PR #1618)
     * Windows: stop busy-waiting in the audio threads, which increased CPU usage in 2.4.1. (PR #1617)
@@ -1036,12 +1010,33 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Reporting: refuse a callsign that FreeDV Reporter won't accept, and when its server refuses the one FreeDV has, say so and show the other stations instead of an empty list. Received callsigns are only reported when the whole text is one. (PR #1670)
     * OmniRig: don't sometimes ignore the radio's first frequency report after connecting. (PR #1683) - thanks @sq9fk!
     * Play the end of the EOO instead of discarding it when it doesn't fill a whole sound card buffer. (PR #1686) - thanks @sq9fk!
-2. Documentation:
-    * User manual: Update reference to Experimental Features section. (PR #1613)
-    * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
 3. Build system:
+    * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
+    * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)
+    * Various packaging improvements. (PR #1695, #1696, #1697)
     * Build the macOS DMG as ULFO. (PR #1639)
     * Match log message formats to their arguments, so that FreeDV builds when freedv-backend checks them. (PR #1682)
+4. Documentation:
+    * User manual: Update reference to Experimental Features section. (PR #1613)
+    * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
+5. Other:
+    * Remove legacy FreeDV modes (700D/700E/1600). (PR #1407, #1411, #1415)
+    * Add automated tests of the user interface: Setup Wizard, FreeDV Reporter, Settings, main, Log QSO, Start Recording and Filter windows, plots, audio device errors, serial port PTT and rig control. (PR #1544, #1546, #1548, #1550, #1551, #1553, #1554, #1556, #1588, #1595)
+    * Run the automated user interface tests, and report test coverage, as part of CI. (PR #1556)
+    * Run the automated user interface tests on macOS. (PR #1563)
+    * Run the automated user interface tests on Windows. (PR #1566, #1607)
+    * Remove unused plot, main window and FreeDV Reporter code. (PR #1556)
+    * Settings: play back audio input tests through the speaker/headphones instead of the radio. (PR #1548)
+    * Add tests of whole transmissions through the TX/RX threads without sound cards, and diagnostics for rade_loss test failures. (PR #1562)
+    * Add translations for Swedish, Brazilian Portuguese and Latvian. (PR #1615)
+    * Additional data race cleanup. (PR #1616)
+    * Settings: remove the txRxThreadPriority, txRxDumpTiming and APiVerbose debugging options, which had no effect. (PR #1632)
+    * Add tests of audio device and engine thread safety, re-recording a voice keyer message, and Settings' Test PTT. (PR #1625)
+    * Add new FreeDV application icon. (PR #1641)
+    * Add tests covering more of FreeDV Reporter, Settings, the Setup Wizard, the main window and the configuration code, and remove unused plot and main window code. (PR #1646)
+    * Remove RADEV1 in favour of RADEV2, including its sample file (now a RADEV2 one). (PR #1664)
+
+*Note: Legacy FreeDV modes (700D/700E/1600) have been removed due to low use, as has RADEV1 in favour of RADEV2. FreeDV 2.4.x is still available if one wishes to operate these modes.*
 
 ## V2.4.1 October 2026
 
