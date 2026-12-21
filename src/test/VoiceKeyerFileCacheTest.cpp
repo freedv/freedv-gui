@@ -157,8 +157,9 @@ struct CachedFile
     }
 
     // Files are loaded in the background, so it takes a moment before
-    // they're available.
-    bool waitForOpen(VoiceKeyerFileCache& cache, std::string const& path)
+    // they're available. Each attempt that finds the file isn't there yet
+    // has it loaded again, so large files need longer between attempts.
+    bool waitForOpen(VoiceKeyerFileCache& cache, std::string const& path, std::chrono::milliseconds timeBetweenAttempts = 10ms)
     {
         auto deadline = std::chrono::steady_clock::now() + TIMEOUT;
         while (!open(cache, path))
@@ -168,7 +169,7 @@ struct CachedFile
                 std::cout << "[file was never cached] ";
                 return false;
             }
-            std::this_thread::sleep_for(10ms);
+            std::this_thread::sleep_for(timeBetweenAttempts);
         }
         return true;
     }
@@ -507,7 +508,7 @@ bool veryLargeFileIsNotCached()
     file.resize(MAX_CACHED_SIZE);
     file.setModificationTime(-30);
     CachedFile cached;
-    return cached.waitForOpen(cache, file.path()) && samplesAre(cached.read(), samples);
+    return cached.waitForOpen(cache, file.path(), 1s) && samplesAre(cached.read(), samples);
 }
 
 bool unreadableFileIsNotCached()
@@ -663,6 +664,34 @@ bool cacheCanBeDestroyedWhileLoading()
     return true;
 }
 
+bool removedFileIsNeverServedFromTheCache()
+{
+    auto samples = ramp(2000, 1);
+    TestFile file(samples);
+    VoiceKeyerFileCache cache;
+    cache.preload(file.path());
+
+    CachedFile cached;
+    if (!cached.waitForOpen(cache, file.path())) return false;
+    cached.close();
+
+    std::filesystem::remove(file.path());
+
+    // The cached copy knows the path it was loaded from; a file that is
+    // gone must stay gone, not quietly served from memory.
+    CachedFile reopened;
+    for (int attempt = 0; attempt < 2; attempt++)
+    {
+        if (reopened.open(cache, file.path()))
+        {
+            std::cout << "[removed file opened from cache] ";
+            return false;
+        }
+        std::this_thread::sleep_for(50ms);
+    }
+    return reopened.reader == nullptr;
+}
+
 }
 
 int main()
@@ -704,5 +733,6 @@ int main()
     executeTestCase("emptyMemoryFileIsHandled", emptyMemoryFileIsHandled);
     executeTestCase("openFileOutlivesCache", openFileOutlivesCache);
     executeTestCase("cacheCanBeDestroyedWhileLoading", cacheCanBeDestroyedWhileLoading);
+    executeTestCase("removedFileIsNeverServedFromTheCache", removedFileIsNeverServedFromTheCache);
     return testResult();
 }

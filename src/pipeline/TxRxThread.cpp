@@ -32,16 +32,14 @@
 //
 //=========================================================================
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <sstream>
 using namespace std::chrono_literals;
 
 #include "freedv_sanitizers.h"
-
-// WebRTC uses FS, which is defined in defines.h. Thus, it needs to be included
-// first.
-#include "AgcStep.h"
 
 // This forces us to use freedv-gui's version rather than another one.
 // TBD -- may not be needed once we fully switch over to the audio pipeline.
@@ -51,27 +49,27 @@ using namespace std::chrono_literals;
 #include "paCallbackData.h"
 
 #include "PlaybackStep.h"
+#include "FifoWriteStep.h"
 #include "EitherOrStep.h"
 #include "RNNoiseStep.h"
 #include "EqualizerStep.h"
+#include "AgcStep.h"
 #include "ResamplePlotStep.h"
 #include "ResampleStep.h"
 #include "TapStep.h"
 #include "LevelAdjustStep.h"
-#include "FreeDVTransmitStep.h"
 #include "RecordStep.h"
 #include "ToneInterfererStep.h"
 #include "ComputeRfSpectrumStep.h"
-#include "FreeDVReceiveStep.h"
 #include "MuteStep.h"
 #include "LinkStep.h"
 #include "BeepStep.h"
 #include "MixStep.h"
+#include "ResetAfterGapStep.h"
 
+#include "util/DiagnosticCsvLogger.h"
 #include "util/logging/ulog.h"
 #include "os/os_interface.h"
-
-#include "codec2_alloc.h"
 
 // Experimental options for potential future release:
 //
@@ -79,13 +77,17 @@ using namespace std::chrono_literals;
 //   usage required to generate various plots in the user interface. (Tech note: When
 //   enabled, r8brain uses a wider transition band for the plot resampling.)
 // * ENABLE_PROCESSING_STATS: This causes execution statistics to be collected for RX and TX
-//   processing and output in the log after the user pushes Stop. (Define in .h file.)
+//   processing and output in the log after the user pushes Stop. It costs time on
+//   every block in the TX and RX threads, so it's off unless FreeDV is configured
+//   with -DENABLE_PROCESSING_STATS=ON.
 
 #define ENABLE_FASTER_PLOTS
 
 // External globals
 // TBD -- work on fully removing the need for these.
 extern paCallBackData* g_rxUserdata;
+extern std::atomic<int> g_infifo1_empty;
+extern std::atomic<int> g_infifo2_empty;
 extern std::atomic<int> g_analog;
 extern std::atomic<int> g_nSoundCards;
 extern std::atomic<bool> g_half_duplex;
@@ -93,42 +95,45 @@ extern std::atomic<bool> g_tx;
 extern std::atomic<int> g_dump_fifo_state;
 extern std::atomic<bool> endingTx;
 extern std::atomic<bool> g_playFileToMicIn;
+extern GenericFIFO<short> g_levelMeterTxVkFifo;
 extern std::atomic<int> g_sfTxFs;
 extern std::atomic<bool> g_loopPlayFileToMicIn;
+extern std::atomic<bool> g_loopPlayFileFromRadio;
 extern std::atomic<float> g_TxFreqOffsetHz;
-extern GenericFIFO<short> g_plotSpeechInFifo;
+extern GenericFIFO<short> g_plotSpeechInFifoAfterAGC;
 extern GenericFIFO<short> g_plotDemodInFifo;
 extern GenericFIFO<short> g_plotSpeechOutFifo;
-extern int g_mode;
 extern int g_txLevel;
 extern std::atomic<float> g_txLevelScale;
-extern std::atomic<int> g_dump_timing;
-extern std::atomic<bool> g_queueResync;
 extern std::atomic<int> g_resyncs;
 extern std::atomic<bool> g_recFileFromRadio;
 extern std::atomic<unsigned int> g_recFromRadioSamples;
+extern std::atomic<SNDFILE*> g_sfRecFile;
+extern std::atomic<SNDFILE*> g_sfRecMicFile;
+extern std::atomic<SNDFILE*> g_sfRecDecoderFile;
+extern std::atomic<SNDFILE*> g_sfPlayFileFromRadio;
+extern std::atomic<bool> g_recFileFromDecoder;
+extern std::atomic<bool> g_recFileFromMic;
+extern std::atomic<bool> g_recVoiceKeyerFile;
+
 extern std::atomic<bool> g_playFileFromRadio;
 extern std::atomic<int> g_sfFs;
 extern std::atomic<bool>     g_totBeepActive;
-extern std::atomic<bool> g_loopPlayFileFromRadio;
-extern std::atomic<int> g_SquelchActive;
-extern std::atomic<float> g_SquelchLevel;
-extern std::atomic<float> g_tone_phase;
 extern GenericFIFO<float> g_avmag;
 extern std::atomic<int> g_State;
-extern std::atomic<int> g_channel_noise;
 extern std::atomic<float> g_RxFreqOffsetHz;
 extern float g_sig_pwr_av;
 extern std::atomic<bool> g_voice_keyer_tx;
 extern std::atomic<bool> g_eoo_enqueued;
 extern std::atomic<bool> g_agcEnabled;
+extern std::atomic<float> g_agcAppliedGainDb;
+extern std::atomic<float> g_tone_phase;
 extern std::atomic<int64_t> g_rxMutedUntilNs;
 extern std::atomic<bool> g_noiseReductionEnabled;
 extern std::atomic<bool> g_monitorTxAudio;
 extern std::atomic<bool> g_monitorVoiceKeyerAudio;
 extern std::atomic<float> g_monitorTxAudioVol;
 extern std::atomic<float> g_monitorVoiceKeyerAudioVol;
-extern std::atomic<int> g_noiseSNR;
 
 #include "../freedv_interface.h"
 extern FreeDVInterface freedvInterface;
@@ -138,14 +143,6 @@ extern FreeDVInterface freedvInterface;
 extern std::atomic<SNDFILE*> g_sfPlayFile;
 extern std::atomic<SNDFILE*>            g_sfRecFileFromModulator;
 extern std::atomic<bool>                g_recFileFromModulator;
-extern std::atomic<SNDFILE*> g_sfRecFile;
-extern std::atomic<SNDFILE*> g_sfRecMicFile;
-extern std::atomic<SNDFILE*> g_sfRecDecoderFile;
-extern std::atomic<SNDFILE*> g_sfPlayFileFromRadio;
-
-extern std::atomic<bool> g_recFileFromMic;
-extern std::atomic<bool> g_recVoiceKeyerFile;
-extern std::atomic<bool> g_recFileFromDecoder;
 
 #include "sox_biquad.h"
 
@@ -196,6 +193,11 @@ void TxRxThread::initializePipeline_()
             }
             );
         eitherOrPlayMicIn->appendPipelineStep(playMicIn);
+
+        // While a file plays in place of the mic (e.g. the voice keyer), the
+        // TX level meter shows the file's own level, before any processing.
+        auto levelMeterVkTap = new FifoWriteStep(inputSampleRate_, &g_levelMeterTxVkFifo);
+        eitherOrPlayMicIn->appendPipelineStep(levelMeterVkTap);
         
         auto eitherOrPlayStep = new EitherOrStep(
             +[]() FREEDV_NONBLOCKING { return g_playFileToMicIn.load(std::memory_order_acquire) && (g_sfPlayFile.load(std::memory_order_acquire) != NULL); },
@@ -216,19 +218,6 @@ void TxRxThread::initializePipeline_()
             eitherOrBypassRNNoise);
         pipeline_->appendPipelineStep(eitherOrRNNoiseStep);
 
-        // AGC step (optional)
-        auto eitherOrProcessAgc = new AudioPipeline(inputSampleRate_, inputSampleRate_);
-        auto eitherOrBypassAgc = new AudioPipeline(inputSampleRate_, inputSampleRate_);
-
-        auto agcStep = new AgcStep(inputSampleRate_);
-        eitherOrProcessAgc->appendPipelineStep(agcStep);
-
-        auto eitherOrAgcStep = new EitherOrStep(
-            +[]() FREEDV_NONBLOCKING { return g_agcEnabled.load(std::memory_order_acquire); },
-            eitherOrProcessAgc,
-            eitherOrBypassAgc);
-        pipeline_->appendPipelineStep(eitherOrAgcStep); 
-
         // Equalizer step (optional based on filter state)
         auto equalizerStep = new EqualizerStep(
             inputSampleRate_, 
@@ -239,7 +228,35 @@ void TxRxThread::initializePipeline_()
             &g_rxUserdata->sbqMicInVol,
             g_rxUserdata->micEqLock);
         pipeline_->appendPipelineStep(equalizerStep);
-        
+
+        // AGC: loudness leveler (switchable) followed by a peak limiter
+        // (always on), in one step. The AGC setting only switches the
+        // leveler; the limiter is always in circuit for peak protection.
+        // The DiagnosticCsvLogger is a no-op unless the backend is built
+        // with -DENABLE_AUDIO_DIAG_LOGGING=ON. Gain state is restored from
+        // the previous session (saved at the end of Entry()).
+        agcStep_ = new AgcStep(
+            inputSampleRate_,
+            std::make_shared<DiagnosticCsvLogger>(),
+            uiHooks_.levelerGainDb,
+            uiHooks_.levelerIntegralErrorDb,
+            uiHooks_.levelerTargetLufs,
+            +[]() FREEDV_NONBLOCKING { return g_noiseReductionEnabled.load(std::memory_order_acquire); },
+            +[]() FREEDV_NONBLOCKING { return g_agcEnabled.load(std::memory_order_acquire); });
+        pipeline_->appendPipelineStep(agcStep_);
+
+        // Resample for plot step (after AGC)
+        auto resampleForPlotStepAfterAGC = new ResampleForPlotStep(&g_plotSpeechInFifoAfterAGC);
+        auto resampleForPlotPipelineAfterAGC = new AudioPipeline(inputSampleRate_, resampleForPlotStepAfterAGC->getOutputSampleRate());
+#if defined(ENABLE_FASTER_PLOTS)
+        auto resampleForPlotResamplerAfterAGC = new ResampleStep(inputSampleRate_, resampleForPlotStepAfterAGC->getInputSampleRate(), true); // need to create manually to get access to "plot only" optimizations
+        resampleForPlotPipelineAfterAGC->appendPipelineStep(resampleForPlotResamplerAfterAGC);
+#endif // defined(ENABLE_FASTER_PLOTS)
+        resampleForPlotPipelineAfterAGC->appendPipelineStep(resampleForPlotStepAfterAGC);
+
+        auto resampleForPlotTapAfterAGC = new TapStep(inputSampleRate_, resampleForPlotPipelineAfterAGC);
+        pipeline_->appendPipelineStep(resampleForPlotTapAfterAGC);
+
         // Take TX audio post-equalizer and send it to RX for possible monitoring use.
         if (equalizedMicAudioLink_ != nullptr)
         {
@@ -249,18 +266,6 @@ void TxRxThread::initializePipeline_()
             auto micAudioTap = new TapStep(inputSampleRate_, micAudioPipeline);
             pipeline_->appendPipelineStep(micAudioTap);
         }
-                
-        // Resample for plot step
-        auto resampleForPlotStep = new ResampleForPlotStep(&g_plotSpeechInFifo);
-        auto resampleForPlotPipeline = new AudioPipeline(inputSampleRate_, resampleForPlotStep->getOutputSampleRate());
-#if defined(ENABLE_FASTER_PLOTS)
-        auto resampleForPlotResampler = new ResampleStep(inputSampleRate_, resampleForPlotStep->getInputSampleRate(), true); // need to create manually to get access to "plot only" optimizations
-        resampleForPlotPipeline->appendPipelineStep(resampleForPlotResampler);
-#endif // defined(ENABLE_FASTER_PLOTS)
-        resampleForPlotPipeline->appendPipelineStep(resampleForPlotStep);
-
-        auto resampleForPlotTap = new TapStep(inputSampleRate_, resampleForPlotPipeline);
-        pipeline_->appendPipelineStep(resampleForPlotTap);
       
         // FreeDV TX step (analog leg)
         auto doubleLevelStep = new LevelAdjustStep(inputSampleRate_, +[]() FREEDV_NONBLOCKING { return (float)2.0; });
@@ -269,9 +274,7 @@ void TxRxThread::initializePipeline_()
         
         auto digitalTxStep = freedvInterface.createTransmitPipeline(
             inputSampleRate_, 
-            outputSampleRate_, 
-            +[]() FREEDV_NONBLOCKING { return g_TxFreqOffsetHz.load(std::memory_order_relaxed); },
-            helper_);
+            outputSampleRate_);
         auto digitalTxPipeline = new AudioPipeline(inputSampleRate_, outputSampleRate_); 
         digitalTxPipeline->appendPipelineStep(digitalTxStep);
         
@@ -427,13 +430,10 @@ void TxRxThread::initializePipeline_()
         auto rfDemodulationStep = freedvInterface.createReceivePipeline(
             inputSampleRate_, outputSampleRate_,
             +[]() FREEDV_NONBLOCKING { return &g_State; },
-            +[]() FREEDV_NONBLOCKING { return g_channel_noise.load(std::memory_order_acquire); },
-            +[]() FREEDV_NONBLOCKING { return g_noiseSNR.load(std::memory_order_acquire); },
             +[]() FREEDV_NONBLOCKING { return g_RxFreqOffsetHz.load(std::memory_order_relaxed); },
-            +[]() FREEDV_NONBLOCKING { return &g_sig_pwr_av; },
-            helper_
+            +[]() FREEDV_NONBLOCKING { return &g_sig_pwr_av; }
         );
-        rfDemodulationPipeline->appendPipelineStep(rfDemodulationStep);
+        rfDemodulationPipeline->appendPipelineStep(new ResetAfterGapStep(rfDemodulationStep, &rxPipelineRuns_));
 
         // Resample for plot step (speech out)
         auto resampleForPlotOutStep = new ResampleForPlotStep(&g_plotSpeechOutFifo);
@@ -528,14 +528,14 @@ void TxRxThread::initializePipeline_()
 
         // Record from decoder step (optional)
         auto recordDecoderStep = new RecordStep(
-            outputSampleRate_, 
+            RECORD_FILE_SAMPLE_RATE, 
             []() { return g_sfRecDecoderFile.load(std::memory_order_acquire); }, 
             [](int) {
                 // Recording stops when the user explicitly tells us to,
                 // no action required here.
             }
         );
-        auto recordDecoderPipeline = new AudioPipeline(outputSampleRate_, outputSampleRate_);
+        auto recordDecoderPipeline = new AudioPipeline(outputSampleRate_, recordDecoderStep->getOutputSampleRate());
         recordDecoderPipeline->appendPipelineStep(recordDecoderStep);
         
         auto recordDecoderTap = new TapStep(outputSampleRate_, recordDecoderPipeline);
@@ -613,10 +613,6 @@ void* TxRxThread::Entry() noexcept
     // and thus constantly increment/decrement refcounts.
     IRealtimeHelper* helper = helper_.get();
 
-    // Ensure that O(1) memory allocator is used for Codec2
-    // instead of standard malloc().
-    codec2_initialize_realtime(CODEC2_REAL_TIME_MEMORY_SIZE);
-    
     initializePipeline_();
     
     // Request real-time scheduling from the operating system.
@@ -649,13 +645,24 @@ void* TxRxThread::Entry() noexcept
     waitStats_.report(m_tx, "wait");
 #endif // defined(ENABLE_PROCESSING_STATS)
 
+    // Save the leveler's gain state so the next session resumes from it
+    // rather than from 0dB. Safe without synchronization: execute() ran on
+    // this thread and has stopped. MainFrame::stopRxStream() writes the
+    // config to disk once this thread has been joined.
+    if (agcStep_ != nullptr)
+    {
+        if (uiHooks_.saveLevelerState)
+        {
+            uiHooks_.saveLevelerState(agcStep_->getCurrentGainDb(), agcStep_->getIntegralErrorDb());
+        }
+        agcStep_ = nullptr;
+    }
+
     // Force pipeline to delete itself when we're done with the thread.
     pipeline_ = nullptr;
     
     // Return to normal scheduling
     helper->clearHelperRealTime();
-    
-    codec2_disable_realtime();
     
     return NULL;
 }
@@ -763,7 +770,15 @@ void TxRxThread::TimingStats::report(bool m_tx, const char* label) const
         std::strftime(bufMin, 32, "%H:%M:%S", &minTm);
         std::strftime(bufMax, 32, "%H:%M:%S", &maxTm);
 
-        log_info("m_tx = %d, %s: min = %f ns [%s], max = %f ns [%s], mean = %f ns, stdev = %f ns (n = %d)", m_tx, label, minDuration, bufMin, maxDuration, bufMax, sumDuration / numSamples, sqrt((sumDoubleDuration - pow(sumDuration, 2)/numSamples) / (numSamples - 1)), numSamples);
+        // (The sample standard deviation needs two samples; with one, it's 0
+        // rather than 0/0. Rounding can also leave the variance just below 0.)
+        double stdev = 0;
+        if (numSamples > 1)
+        {
+            double variance = (sumDoubleDuration - pow(sumDuration, 2)/numSamples) / (numSamples - 1);
+            stdev = sqrt(std::max(variance, 0.0));
+        }
+        log_info("m_tx = %d, %s: min = %f ns [%s], max = %f ns [%s], mean = %f ns, stdev = %f ns (n = %d)", m_tx, label, minDuration, bufMin, maxDuration, bufMax, sumDuration / numSamples, stdev, numSamples);
 
         // Histogram bucketed by upper bound in ms. Distinguishes "one freak
         // outlier" (a lone hit in a high bucket) from "a real cluster of
@@ -839,6 +854,7 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
             clearFifos_();
             pendingEooCount_ = 0;
             reachedMinimumTxInput_ = false;
+            trimmedTxTail_ = false;
             coveredInputSamples_ = 0;
 
             // return out and begin processing on the next loop
@@ -876,12 +892,59 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
         int coverBelowOutputSamples = 2 * (outputSampleRate_ * FRAME_DURATION_MS) / MS_TO_SEC;
 
         // The most microphone audio covered in any one shortfall: enough
-        // for the modem to finish the frame it's building (a RADE frame, or
-        // the four codec frames of a 700D one), and no more.
+        // for the modem to finish the frame it's building, and no more.
         int maxCoveredInputSamples =
             (int)(((long)nsam_one_modem_frame * inputSampleRate_) / outputSampleRate_) + nsam_in_48;
 
         int             nout;
+
+        // Once transmit is ending, only the last MAX_TX_TAIL_MS of queued mic
+        // audio is still sent: everything queued is encoded before the EOO
+        // (see below), at the radio's real-time rate, so a large backlog
+        // would otherwise hold PTT for as long again. What's dropped is the
+        // oldest, already late by more than that. (This thread is infifo2's
+        // only reader, so it's the one to drop it.)
+        if (endingTx.load(std::memory_order_acquire))
+        {
+            if (!trimmedTxTail_)
+            {
+                trimmedTxTail_ = true;
+                int maxTailSamples = (MAX_TX_TAIL_MS * inputSampleRate_) / MS_TO_SEC;
+                int excess = cbData->infifo2->numUsed() - maxTailSamples;
+                int dropped = 0;
+                while (excess > 0)
+                {
+                    // (inputSamples_ holds a second of audio.)
+                    int chunk = std::min(excess, inputSampleRate_);
+                    if (cbData->infifo2->read(inputSamples_.get(), chunk) != 0) break;
+                    excess -= chunk;
+                    dropped += chunk;
+                }
+                if (dropped > 0)
+                {
+                    FREEDV_BEGIN_VERIFIED_SAFE
+                    log_warn("Ending TX with %d ms of mic audio still queued; dropped the oldest %d ms",
+                             (int)(((int64_t)(dropped + maxTailSamples) * MS_TO_SEC) / inputSampleRate_),
+                             (int)(((int64_t)dropped * MS_TO_SEC) / inputSampleRate_));
+                    FREEDV_END_VERIFIED_SAFE
+                }
+            }
+        }
+        else
+        {
+            trimmedTxTail_ = false;
+        }
+
+        // Tracks whether this wake cycle managed to read *any* real mic
+        // audio at all. Running dry after successfully draining what was
+        // buffered is the loop's normal, designed exit condition (it happens
+        // on effectively every wake cycle) -- that's not starvation. Getting
+        // zero frames of new mic data for the *entire* wake cycle, while
+        // less than a frame is waiting, is the actual anomaly worth counting.
+        // (The loop can also stop with mic audio waiting -- the radio's queue
+        // is full, or covering a late mic with silence isn't needed -- and
+        // that isn't starvation either.)
+        bool gotAnyMicData = false;
 
         while(!helper->mustStopWork() && (unsigned)cbData->outfifo1->numFree() >= nsam_one_modem_frame) {
             // OK to generate a frame of modem output samples we need
@@ -904,52 +967,53 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
             // we keep reading from the FIFO until we have less than nsam_in_48 samples available.
             auto inputPtr = inputSamples_.get();
             int nread = cbData->infifo2->read(inputPtr, nsam_in_48);
+            if (nread == 0)
+            {
+                gotAnyMicData = true;
+            }
             if (nread != 0 && endingTx.load(std::memory_order_acquire))
             {
-                if (freedvInterface.getCurrentMode() >= FREEDV_MODE_RADE)
+                if (!hasEooBeenSent_)
                 {
-                    if (!hasEooBeenSent_)
-                    {
-                        // Special case for handling RADE EOT
-                        freedvInterface.restartTxVocoder();
-                        hasEooBeenSent_ = true;
-                    }
+                    // Special case for handling RADE EOT
+                    freedvInterface.restartTxVocoder();
+                    hasEooBeenSent_ = true;
+                }
 
-                    // Only pull a fresh batch of EOO samples out of the pipeline if we don't
-                    // already have an unwritten batch left over from a previous callback --
-                    // the pipeline hands back (and discards from its own internal queue) the
-                    // entire EOO block in one shot, so if we asked again here, any samples that
-                    // failed to make it into outfifo1 last time would be lost for good.
-                    if (pendingEooCount_ == 0)
+                // Only pull a fresh batch of EOO samples out of the pipeline if we don't
+                // already have an unwritten batch left over from a previous callback --
+                // the pipeline hands back (and discards from its own internal queue) the
+                // entire EOO block in one shot, so if we asked again here, any samples that
+                // failed to make it into outfifo1 last time would be lost for good.
+                if (pendingEooCount_ == 0)
+                {
+                    auto outputSamples = pipeline_->execute(inputPtr, 0, &nout);
+                    if (nout > 0 && outputSamples != nullptr)
                     {
-                        auto outputSamples = pipeline_->execute(inputPtr, 0, &nout);
-                        if (nout > 0 && outputSamples != nullptr)
-                        {
-                            assert(nout <= outputSampleRate_);
-                            memcpy(pendingEooSamples_.get(), outputSamples, nout * sizeof(short));
-                            pendingEooCount_ = nout;
-                        }
-                        else
-                        {
-                            // Nothing left buffered upstream and nothing pending here --
-                            // the EOO has been fully handed off to outfifo1.
-                            g_eoo_enqueued.store(true, std::memory_order_release);
-                        }    
+                        assert(nout <= outputSampleRate_);
+                        memcpy(pendingEooSamples_.get(), outputSamples, nout * sizeof(short));
+                        pendingEooCount_ = nout;
                     }
-
-                    if (pendingEooCount_ > 0)
+                    else
                     {
-                        if (cbData->outfifo1->write(pendingEooSamples_.get(), pendingEooCount_) == 0)
-                        {
-                            pendingEooCount_ = 0;
-                            g_eoo_enqueued.store(true, std::memory_order_release);
-                        }
-                        else
-                        {
-                            FREEDV_BEGIN_VERIFIED_SAFE
-                            log_warn("Could not inject resampled EOO samples (space remaining in FIFO = %d), will retry", cbData->outfifo1->numFree());
-                            FREEDV_END_VERIFIED_SAFE
-                        }
+                        // Nothing left buffered upstream and nothing pending here --
+                        // the EOO has been fully handed off to outfifo1.
+                        g_eoo_enqueued.store(true, std::memory_order_release);
+                    }
+                }
+
+                if (pendingEooCount_ > 0)
+                {
+                    if (cbData->outfifo1->write(pendingEooSamples_.get(), pendingEooCount_) == 0)
+                    {
+                        pendingEooCount_ = 0;
+                        g_eoo_enqueued.store(true, std::memory_order_release);
+                    }
+                    else
+                    {
+                        FREEDV_BEGIN_VERIFIED_SAFE
+                        log_warn("Could not inject resampled EOO samples (space remaining in FIFO = %d), will retry", cbData->outfifo1->numFree());
+                        FREEDV_END_VERIFIED_SAFE
                     }
                 }
                 break;
@@ -968,8 +1032,8 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
                 // covers the wait, so the thread waits for it rather than
                 // putting silence into what's being said. But when that has
                 // nearly run out, waiting would leave a hole in the signal,
-                // and a hole costs a receiving station its sync (700D for a
-                // second or more) where a moment of silence costs nothing.
+                // and a hole can cost a receiving station its sync, where a
+                // moment of silence costs nothing.
                 // So then what there is gets sent, made up to a frame with
                 // silence -- for no more than the modem needs to finish the
                 // frame it's building. A microphone that stays dry beyond
@@ -1010,6 +1074,12 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
             }
 
             auto outputSamples = pipeline_->execute(inputPtr, nsam_in_48, &nout);
+
+            // For the AGC gain plot (polled by the GUI thread).
+            if (agcStep_ != nullptr)
+            {
+                g_agcAppliedGainDb.store(agcStep_->getLiveAppliedGainDb(), std::memory_order_relaxed);
+            }
             
             if (g_dump_fifo_state.load(std::memory_order_relaxed)) {
                 FREEDV_BEGIN_VERIFIED_SAFE
@@ -1030,6 +1100,15 @@ void TxRxThread::txProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
 #if defined(ENABLE_PROCESSING_STATS)
             processingStats_.end();
 #endif // defined(ENABLE_PROCESSING_STATS)
+        }
+
+        // A quiet mic during the deliberate end-of-transmission tail is
+        // expected, not starvation -- only count it when we were otherwise
+        // expecting a steady stream of mic audio.
+        if (!gotAnyMicData && cbData->infifo2->numUsed() < nsam_in_48 &&
+            !endingTx.load(std::memory_order_acquire))
+        {
+            g_infifo2_empty.fetch_add(1, std::memory_order_relaxed);
         }
     }
     else
@@ -1068,13 +1147,6 @@ void TxRxThread::rxProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
     //
     //  RX side processing --------------------------------------------
     //
-    
-    if (g_queueResync.load(std::memory_order_acquire))
-    {
-        g_queueResync.store(false, std::memory_order_release);
-        freedvInterface.setSync(FREEDV_SYNC_UNSYNC);
-        g_resyncs.fetch_add(1, std::memory_order_relaxed);
-    }
 
     // Make sure we reset 
     if (!g_totBeepActive.load(std::memory_order_acquire))
@@ -1092,6 +1164,17 @@ void TxRxThread::rxProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
     int nsam_one_speech_frame = (freedvInterface.getRxNumSpeechSamples() * outputSampleRate_) / freedvInterface.getRxSpeechSampleRate();
     auto outFifo = (g_nSoundCards.load(std::memory_order_acquire) == 1) ? cbData->outfifo1 : cbData->outfifo2;
 
+    // Tracks whether this wake cycle managed to read *any* new receive
+    // samples at all. Running dry after successfully draining what was
+    // buffered is the loop's normal, designed exit condition (it happens on
+    // effectively every wake cycle) -- that's not starvation. Getting zero
+    // frames of new RF-in audio for the *entire* wake cycle is the actual
+    // anomaly worth counting, since it means the demodulator went hungry
+    // long enough to potentially cost it sync -- but only if less than a
+    // frame is waiting: with the output FIFO full, the loop doesn't read at
+    // all, and that's back-pressure, not starvation.
+    bool gotAnyRxData = false;
+
     // while we have enough space in the output FIFO ...
     while (!helper->mustStopWork() && outFifo->numFree() >= nsam_one_speech_frame) {
         // ... and enough input samples are available.
@@ -1099,14 +1182,22 @@ void TxRxThread::rxProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
         {
             break;
         }
+        gotAnyRxData = true;
 
 #if defined(ENABLE_PROCESSING_STATS)
         processingStats_.start();
 #endif // defined(ENABLE_PROCESSING_STATS)
-        
-        // send latest squelch level to FreeDV API, as it handles squelch internally
-        freedvInterface.setSquelch(g_SquelchActive.load(std::memory_order_acquire), g_SquelchLevel.load(std::memory_order_acquire));
 
+        // One per run, so ResetAfterGapStep sees runs that went without the
+        // demodulator. It only sees those: received audio that never reaches
+        // this loop isn't counted. Starvation loses nothing (the samples are
+        // late, not gone), and the TX thread's FIFO resets are of its own
+        // FIFOs, but when infifo1 is full the sound card callback drops the
+        // block (g_infifo1_full), and that gap goes unnoticed here unless
+        // the modem loses sync over it. (A reset at the time we notice would
+        // come before the gap -- what's queued precedes it -- so handling it
+        // means marking where in the FIFO it falls.)
+        rxPipelineRuns_++;
         auto outputSamples = pipeline_->execute(inputSamples_.get(), nsam, &nout);
 
         if (nout > 0 && outputSamples != nullptr)
@@ -1122,5 +1213,10 @@ void TxRxThread::rxProcessing_(IRealtimeHelper* helper) FREEDV_NONBLOCKING
 #if defined(ENABLE_PROCESSING_STATS)
         processingStats_.end();
 #endif // defined(ENABLE_PROCESSING_STATS)
+    }
+
+    if (!gotAnyRxData && cbData->infifo1->numUsed() < nsam)
+    {
+        g_infifo1_empty.fetch_add(1, std::memory_order_relaxed);
     }
 }

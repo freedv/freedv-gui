@@ -48,7 +48,7 @@ ComputeRfSpectrumStep::ComputeRfSpectrumStep(
 
     // modem_stats_get_rx_spectrum() only holds a 2 * MODEM_STATS_NSPEC sample
     // window, so blocks are broken into pieces that size before the call.
-    rxFdm_ = new COMP[2 * MODEM_STATS_NSPEC];
+    rxFdm_ = new RADE_COMP[2 * MODEM_STATS_NSPEC];
     assert(rxFdm_ != nullptr);
 }
 

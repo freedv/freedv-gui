@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -22,38 +22,40 @@
 #include "RigControlConfiguration.h"
 
 RigControlConfiguration::RigControlConfiguration()
-    : hamlibUseForPTT("/Hamlib/UseForPTT", false)
-    , hamlibEnableFreqModeChanges("/Hamlib/EnableFreqModeChanges", true)
-    , hamlibEnableFreqChangesOnly("/Hamlib/EnableFreqChangesOnly", false)
+    : hamlibUseForPTT("/Hamlib/UseForPTT", false, ConfigChange::RECONNECTS_RADIO)
+    , hamlibEnableFreqModeChanges("/Hamlib/EnableFreqModeChanges", true, ConfigChange::RECONNECTS_RADIO)
+    , hamlibEnableFreqChangesOnly("/Hamlib/EnableFreqChangesOnly", false, ConfigChange::RECONNECTS_RADIO)
     , hamlibUseAnalogModes("/Hamlib/UseAnalogModes", false)
-    , hamlibIcomCIVAddress("/Hamlib/IcomCIVHex", 0)
-    , hamlibRigName("/Hamlib/RigNameStr", "")
-    , hamlibPTTType("/Hamlib/PttType", 0)
-    , hamlibSerialRate("/Hamlib/SerialRate", 0)
-    , hamlibSerialPort("/Hamlib/SerialPort", "")
-    , hamlibPttSerialPort("/Hamlib/PttSerialPort", "")
-    , hamlibForceRTSOn("/Hamlib/ForceRTSOn", false)
-    , hamlibForceDTROn("/Hamlib/ForceDTROn", false)
+    , hamlibSaveRestoreFrequency("/Hamlib/SaveRestoreFrequency", true, ConfigChange::RECONNECTS_RADIO)
+    , hamlibIcomCIVAddress("/Hamlib/IcomCIVHex", 0, ConfigChange::RECONNECTS_RADIO)
+    , hamlibRigName("/Hamlib/RigNameStr", "", ConfigChange::RECONNECTS_RADIO)
+    , hamlibPTTType("/Hamlib/PttType", 0, ConfigChange::RECONNECTS_RADIO)
+    , hamlibSerialRate("/Hamlib/SerialRate", 0, ConfigChange::RECONNECTS_RADIO)
+    , hamlibSerialPort("/Hamlib/SerialPort", "", ConfigChange::RECONNECTS_RADIO)
+    , hamlibPttSerialPort("/Hamlib/PttSerialPort", "", ConfigChange::RECONNECTS_RADIO)
+    , hamlibSerialHandshake("/Hamlib/SerialHandshake", "Default", ConfigChange::RECONNECTS_RADIO)
+    , hamlibForceRTSOn("/Hamlib/ForceRTSOn", false, ConfigChange::RECONNECTS_RADIO)
+    , hamlibForceDTROn("/Hamlib/ForceDTROn", false, ConfigChange::RECONNECTS_RADIO)
         
-    , useSerialPTT("/Rig/UseSerialPTT", false)
-    , serialPTTPort("/Rig/Port", "")
-    , serialPTTUseRTS("/Rig/UseRTS", true)
-    , serialPTTPolarityRTS("/Rig/RTSPolarity", true)
-    , serialPTTUseDTR("/Rig/UseDTR", false)
-    , serialPTTPolarityDTR("/Rig/DTRPolarity", false)
+    , useSerialPTT("/Rig/UseSerialPTT", false, ConfigChange::RECONNECTS_RADIO)
+    , serialPTTPort("/Rig/Port", "", ConfigChange::RECONNECTS_RADIO)
+    , serialPTTUseRTS("/Rig/UseRTS", true, ConfigChange::RECONNECTS_RADIO)
+    , serialPTTPolarityRTS("/Rig/RTSPolarity", true, ConfigChange::RECONNECTS_RADIO)
+    , serialPTTUseDTR("/Rig/UseDTR", false, ConfigChange::RECONNECTS_RADIO)
+    , serialPTTPolarityDTR("/Rig/DTRPolarity", false, ConfigChange::RECONNECTS_RADIO)
 
 #if defined(WIN32)
-    , useOmniRig("/Rig/UseOmniRig", false)
-    , omniRigRigId("/Rig/OmniRigRigId", 0)
+    , useOmniRig("/Rig/UseOmniRig", false, ConfigChange::RECONNECTS_RADIO)
+    , omniRigRigId("/Rig/OmniRigRigId", 0, ConfigChange::RECONNECTS_RADIO)
 #endif // defined(WIN32)
                 
-    , useSerialPTTInput("/Rig/UseSerialPTTInput", false)
-    , serialPTTInputPort("/Rig/PttInPort", "")
-    , serialPTTInputPolarityCTS("/Rig/CTSPolarity", false)
+    , useSerialPTTInput("/Rig/UseSerialPTTInput", false, ConfigChange::REOPENS_PTT_INPUT)
+    , serialPTTInputPort("/Rig/PttInPort", "", ConfigChange::REOPENS_PTT_INPUT)
+    , serialPTTInputPolarityCTS("/Rig/CTSPolarity", false, ConfigChange::REOPENS_PTT_INPUT)
         
-    , leftChannelVoxTone("/Rig/leftChannelVoxTone",  false)
-    , totTimerEnabled("/Rig/TotTimerEnabled", true)
-    , totTimerSecs("/Rig/TotTimerSecs", 180)
+    , leftChannelVoxTone("/Rig/leftChannelVoxTone",  false, ConfigChange::UPDATES_RUNNING_AUDIO)
+    , totTimerEnabled("/Rig/TotTimerEnabled", true, ConfigChange::UPDATES_RUNNING_TOT)
+    , totTimerSecs("/Rig/TotTimerSecs", 180, ConfigChange::UPDATES_RUNNING_TOT)
 {
     // Whatever's typed into Settings, or written into the config file, has
     // to stay within what these are used for: a CI-V address is a byte, the
@@ -70,6 +72,7 @@ void RigControlConfiguration::load(wxConfigBase* config)
     load_(config, hamlibEnableFreqModeChanges);
     load_(config, hamlibEnableFreqChangesOnly);
     load_(config, hamlibUseAnalogModes);
+    load_(config, hamlibSaveRestoreFrequency);
     load_(config, hamlibIcomCIVAddress);
     load_(config, hamlibRigName);
 
@@ -82,6 +85,7 @@ void RigControlConfiguration::load(wxConfigBase* config)
     auto tmp = hamlibSerialPort.getWithoutProcessing();
     hamlibPttSerialPort.setDefaultVal(tmp);
     load_(config, hamlibPttSerialPort);
+    load_(config, hamlibSerialHandshake);
     load_(config, hamlibForceRTSOn);
     load_(config, hamlibForceDTROn);
 
@@ -113,12 +117,14 @@ void RigControlConfiguration::save(wxConfigBase* config)
     save_(config, hamlibEnableFreqModeChanges);
     save_(config, hamlibEnableFreqChangesOnly);
     save_(config, hamlibUseAnalogModes);
+    save_(config, hamlibSaveRestoreFrequency);
     save_(config, hamlibIcomCIVAddress);
     save_(config, hamlibRigName);
     save_(config, hamlibPTTType);
     save_(config, hamlibSerialRate);
     save_(config, hamlibSerialPort);
     save_(config, hamlibPttSerialPort);
+    save_(config, hamlibSerialHandshake);
     save_(config, hamlibForceRTSOn);
     save_(config, hamlibForceDTROn);
 

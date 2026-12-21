@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -41,21 +41,18 @@ class PlotScalar: public PlotPanel
                float graticule_t_step,   
                float graticule_a_step,
                const char  a_fmt[],
-               int   mini,
                const char* plotName = "",
                bool halfPlot = false,
-               float defaultVal = 0,
-               bool disableFirstLastLabels = false
+               float defaultVal = 0
                );
         ~PlotScalar();
          void add_new_sample(float sample);
-         void add_new_samples(float samples[], int length);
          void add_new_short_samples(short samples[], int length, float scale_factor);
-         void setBarGraph(int bar_graph) { m_bar_graph = bar_graph; }
-         void setLogY(int logy) { m_logy = logy; }
 
-         void clearSamples();
          virtual void refreshData() override;
+
+         // Width of the trace in pixels (default 1).
+         void setLineWidth(int width) { lineWidth_ = width; }
 
     private:
         struct MinMaxPoints
@@ -75,15 +72,12 @@ class PlotScalar: public PlotPanel
          float    m_graticule_t_step;   
          float    m_graticule_a_step;
          char     m_a_fmt[15];
-         int      m_mini;
          int      m_samples;
          float   *m_mem;   
-         int      m_bar_graph;                 // non zero to plot bar graphs 
-         int      m_logy;                      // plot graph on log scale
          int      leftOffset_;
          int      bottomOffset_;
          bool halfPlot_;
-         bool disableFirstLastLabels_;
+         int lineWidth_;
 
          wxBitmap* plotArea_;
          wxBitmap* plotLines_;

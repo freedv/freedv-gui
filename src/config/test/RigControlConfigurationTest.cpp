@@ -19,12 +19,14 @@ bool defaultsMatchApplication()
     result &= check("hamlibEnableFreqModeChanges", rig.hamlibEnableFreqModeChanges.get(), true);
     result &= check("hamlibEnableFreqChangesOnly", rig.hamlibEnableFreqChangesOnly.get(), false);
     result &= check("hamlibUseAnalogModes", rig.hamlibUseAnalogModes.get(), false);
+    result &= check("hamlibSaveRestoreFrequency", rig.hamlibSaveRestoreFrequency.get(), true);
     result &= check("hamlibIcomCIVAddress", rig.hamlibIcomCIVAddress.get(), 0u);
     result &= check("hamlibRigName", rig.hamlibRigName.get(), "");
     result &= check("hamlibPTTType", rig.hamlibPTTType.get(), 0u);
     result &= check("hamlibSerialRate", rig.hamlibSerialRate.get(), 0u);
     result &= check("hamlibSerialPort", rig.hamlibSerialPort.get(), "");
     result &= check("hamlibPttSerialPort", rig.hamlibPttSerialPort.get(), "");
+    result &= check("hamlibSerialHandshake", rig.hamlibSerialHandshake.get(), "Default");
     result &= check("hamlibForceRTSOn", rig.hamlibForceRTSOn.get(), false);
     result &= check("hamlibForceDTROn", rig.hamlibForceDTROn.get(), false);
     result &= check("useSerialPTT", rig.useSerialPTT.get(), false);
@@ -53,6 +55,7 @@ bool roundTripPreservesValues()
     rig.hamlibEnableFreqModeChanges = false;
     rig.hamlibEnableFreqChangesOnly = true;
     rig.hamlibUseAnalogModes = true;
+    rig.hamlibSaveRestoreFrequency = false;
     rig.hamlibIcomCIVAddress = 0x1a;
     // Rig names are free text and may legitimately contain '$' (e.g. a path
     // the operator keeps in their home directory); loading must not rewrite it.
@@ -61,6 +64,7 @@ bool roundTripPreservesValues()
     rig.hamlibSerialRate = 9600;
     rig.hamlibSerialPort = wxString::FromUTF8("/dev/ttyUSB0");
     rig.hamlibPttSerialPort = wxString::FromUTF8("/dev/ttyUSB1");
+    rig.hamlibSerialHandshake = wxString::FromUTF8("XONXOFF");
     rig.hamlibForceRTSOn = true;
     rig.useSerialPTT = true;
     rig.serialPTTPort = wxString::FromUTF8("/dev/ttyS0");
@@ -85,12 +89,14 @@ bool roundTripPreservesValues()
     result &= check("hamlibEnableFreqModeChanges", afterRestart.hamlibEnableFreqModeChanges.get(), false);
     result &= check("hamlibEnableFreqChangesOnly", afterRestart.hamlibEnableFreqChangesOnly.get(), true);
     result &= check("hamlibUseAnalogModes", afterRestart.hamlibUseAnalogModes.get(), true);
+    result &= check("hamlibSaveRestoreFrequency", afterRestart.hamlibSaveRestoreFrequency.get(), false);
     result &= check("hamlibIcomCIVAddress", afterRestart.hamlibIcomCIVAddress.get(), 0x1au);
     result &= check("hamlibRigName", afterRestart.hamlibRigName.get(), "ICOM IC-7300 ($HOME)");
     result &= check("hamlibPTTType", afterRestart.hamlibPTTType.get(), 2u);
     result &= check("hamlibSerialRate", afterRestart.hamlibSerialRate.get(), 9600u);
     result &= check("hamlibSerialPort", afterRestart.hamlibSerialPort.get(), "/dev/ttyUSB0");
     result &= check("hamlibPttSerialPort", afterRestart.hamlibPttSerialPort.get(), "/dev/ttyUSB1");
+    result &= check("hamlibSerialHandshake", afterRestart.hamlibSerialHandshake.get(), "XONXOFF");
     result &= check("hamlibForceRTSOn", afterRestart.hamlibForceRTSOn.get(), true);
     result &= check("useSerialPTT", afterRestart.useSerialPTT.get(), true);
     result &= check("serialPTTPort", afterRestart.serialPTTPort.get(), "/dev/ttyS0");

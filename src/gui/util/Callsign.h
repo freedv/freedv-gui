@@ -5,14 +5,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public License
 //  for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -45,16 +45,11 @@ public:
     // box is empty; otherwise the value that was there before.
     static wxString AcceptedValue(wxString entered, wxString const& previous);
 
-    // The characters a callsign can contain: ASCII letters, digits and "/".
+    // The characters a callsign can contain, which is also what a callsign box
+    // lets be typed: ASCII letters, digits and "/". RADEV2's on-air text
+    // carries "/", unlike the text of the modes that mapped it to "0" and are
+    // gone.
     static const char* const ALLOWED_CHARACTERS;
-
-    // The characters a callsign box lets you type: the above without "/".
-    // The on-air text of 1600 and 700C/D/E has no code for "/" - codec2's
-    // reliable_text gives it the same six-bit value as "0" - so a portable
-    // callsign arrives at other stations as, e.g., K1ABC0P and is reported to
-    // FreeDV Reporter that way. One put in the configuration by hand still
-    // works: the server accepts it and RADE carries it.
-    static const char* const TYPABLE_CHARACTERS;
 
 private:
     Callsign() = delete;

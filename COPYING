@@ -1,5 +1,6 @@
-(Note: Radio integrations and code common to both the FreeDV application and the integrations
- are licensed under the BSD license. See src/integrations/LICENSE for more information.)
+(Note: some files, such as the audio pipeline steps also used by freedv-backend, are
+ licensed under the BSD license instead, as their notices say. Third-party code, such as
+ Kiss FFT, keeps its own license.)
 
 
                   GNU LESSER GENERAL PUBLIC LICENSE

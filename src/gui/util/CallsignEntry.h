@@ -6,14 +6,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public License
 //  for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -33,14 +33,13 @@
 class CallsignEntry
 {
 public:
-    // Lets only ASCII letters and digits be typed or pasted into the box.
+    // Lets only what a callsign can contain be typed or pasted into the box.
     // (wxFILTER_ALPHANUMERIC follows the locale, so it let in accented and
-    // non-Latin letters and digits, which no callsign has; and "/" is left out
-    // on purpose, see Callsign::TYPABLE_CHARACTERS.)
+    // non-Latin letters and digits, which no callsign has.)
     static wxTextValidator Validator()
     {
         wxTextValidator validator(wxFILTER_INCLUDE_CHAR_LIST);
-        validator.SetCharIncludes(Callsign::TYPABLE_CHARACTERS);
+        validator.SetCharIncludes(Callsign::ALLOWED_CHARACTERS);
         return validator;
     }
 

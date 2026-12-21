@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -66,9 +66,7 @@ FilterDlg::FilterDlg(wxWindow* parent, bool running, std::atomic<bool> *newMicIn
 {
     volsChanged_ = false;
 
-    // XXX - FreeDV only supports English but makes a best effort to at least use regional formatting
-    // for e.g. numbers. Thus, we only need to override layout direction.
-    SetLayoutDirection(wxLayout_LeftToRight);
+    WXWIDGETS_SET_LAYOUT_DIRECTION;
     
     if (wxGetApp().customConfigFileName != "")
     {
@@ -82,29 +80,6 @@ FilterDlg::FilterDlg(wxWindow* parent, bool running, std::atomic<bool> *newMicIn
     wxBoxSizer* bSizer30;
     bSizer30 = new wxBoxSizer(wxVERTICAL);
 
-    // LPC Post Filter --------------------------------------------------------
-    wxStaticBox* lpcPostFilterBox = new wxStaticBox(this, wxID_ANY, _("FreeDV 1600 LPC Post Filter"));
-    wxStaticBoxSizer* lpcpfs = new wxStaticBoxSizer(lpcPostFilterBox, wxHORIZONTAL);
-
-    wxBoxSizer* left = new wxBoxSizer(wxVERTICAL);
-
-    m_codec2LPCPostFilterEnable = new wxCheckBox(lpcPostFilterBox, wxID_ANY, _("Enable"), wxDefaultPosition,wxDefaultSize, wxCHK_2STATE);
-    left->Add(m_codec2LPCPostFilterEnable, 0, static_cast<int>(wxALL), 5);
-
-    m_codec2LPCPostFilterBassBoost = new wxCheckBox(lpcPostFilterBox, wxID_ANY, _("0-1 kHz 3dB Boost"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    left->Add(m_codec2LPCPostFilterBassBoost, 0, static_cast<int>(wxALL), 5);
-    lpcpfs->Add(left, 0, static_cast<int>(wxALL) | wxALIGN_CENTRE_HORIZONTAL | wxALIGN_CENTRE_VERTICAL, 5);
-
-    wxBoxSizer* sizerBetaGamma = new wxBoxSizer(wxVERTICAL);
-    newLPCPFControl(&m_codec2LPCPostFilterBeta, &m_staticTextBeta, lpcPostFilterBox, sizerBetaGamma, "Beta");
-    newLPCPFControl(&m_codec2LPCPostFilterGamma, &m_staticTextGamma, lpcPostFilterBox, sizerBetaGamma, "Gamma");
-    lpcpfs->Add(sizerBetaGamma, 1, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
-    
-    m_LPCPostFilterDefault = new wxButton(lpcPostFilterBox, wxID_ANY, wxT("Default"));
-    lpcpfs->Add(m_LPCPostFilterDefault, 0, static_cast<int>(wxALL) | wxALIGN_CENTRE_HORIZONTAL | wxALIGN_CENTRE_VERTICAL, 5);
-
-    bSizer30->Add(lpcpfs, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
-
     // RNNoise pre-processor --------------------------------------------------
 
     wxStaticBoxSizer* sbSizer_rnnoise;
@@ -117,12 +92,8 @@ FilterDlg::FilterDlg(wxWindow* parent, bool running, std::atomic<bool> *newMicIn
     
     m_ckboxAgcEnabled = new wxCheckBox(sb_rnnoise, wxID_ANY, _("AGC"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
     sbSizer_rnnoise->Add(m_ckboxAgcEnabled, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
-    m_ckboxAgcEnabled->SetToolTip(_("Automatic gain control for microphone"));
+    m_ckboxAgcEnabled->SetToolTip(_("Automatic level control for microphone. Peak limiting stays on when this is off."));
     
-    m_ckbox700C_EQ = new wxCheckBox(sb_rnnoise, wxID_ANY, _("700D/700E Auto EQ"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    sbSizer_rnnoise->Add(m_ckbox700C_EQ, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
-    m_ckbox700C_EQ->SetToolTip(_("Automatic equalisation for FreeDV 700D/700E Codec input audio"));
-
     bSizer30->Add(sbSizer_rnnoise, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);   
 
     // Speaker audio post-processing
@@ -155,20 +126,20 @@ FilterDlg::FilterDlg(wxWindow* parent, bool running, std::atomic<bool> *newMicIn
     
     m_MicInEnable = new wxCheckBox(panelMicInEqualizer, wxID_ANY, _("Enable"), wxDefaultPosition,wxDefaultSize, wxCHK_2STATE);
     eqMicInSizerEnable->Add(m_MicInEnable,0,wxALIGN_CENTRE_VERTICAL|static_cast<int>(wxALL),5);
-    m_MicInDefault = new wxButton(panelMicInEqualizer, wxID_ANY, wxT("Default"));
+    m_MicInDefault = new wxButton(panelMicInEqualizer, wxID_ANY, _("Default"));
     eqMicInSizerEnable->Add(m_MicInDefault,0,static_cast<int>(wxALL) | wxALIGN_CENTRE_VERTICAL,5);
     eqMicInSizer->Add(eqMicInSizerEnable,0,static_cast<int>(wxEXPAND));
     
-    m_MicInVol    = newEQ(panelMicInEqualizer, eqMicInSizerVol, "Vol", MAX_FREQ_TREBLE, disableQ, disableFreq, SLIDER_MAX_FREQ);
+    m_MicInVol    = newEQ(panelMicInEqualizer, eqMicInSizerVol, _("Vol"), MAX_FREQ_TREBLE, disableQ, disableFreq, SLIDER_MAX_FREQ);
     eqMicInSizerSliders->Add(eqMicInSizerVol, 1, static_cast<int>(wxALL), 7);
     
-    m_MicInBass   = newEQ(panelMicInEqualizer, eqMicInSizerBass, "Bass", MAX_FREQ_BASS, disableQ, enableFreq, SLIDER_MAX_FREQ_BASS);
+    m_MicInBass   = newEQ(panelMicInEqualizer, eqMicInSizerBass, _("Bass"), MAX_FREQ_BASS, disableQ, enableFreq, SLIDER_MAX_FREQ_BASS);
     eqMicInSizerSliders->Add(eqMicInSizerBass, 1, static_cast<int>(wxALL), 7);
     
-    m_MicInMid    = newEQ(panelMicInEqualizer, eqMicInSizerMid, "Mid", MAX_FREQ_DEF, enableQ, enableFreq, SLIDER_MAX_FREQ);
+    m_MicInMid    = newEQ(panelMicInEqualizer, eqMicInSizerMid, _("Mid"), MAX_FREQ_DEF, enableQ, enableFreq, SLIDER_MAX_FREQ);
     eqMicInSizerSliders->Add(eqMicInSizerMid, 1, static_cast<int>(wxALL), 7);
         
-    m_MicInTreble = newEQ(panelMicInEqualizer, eqMicInSizerTreble, "Treble", MAX_FREQ_TREBLE, disableQ, enableFreq, SLIDER_MAX_FREQ);
+    m_MicInTreble = newEQ(panelMicInEqualizer, eqMicInSizerTreble, _("Treble"), MAX_FREQ_TREBLE, disableQ, enableFreq, SLIDER_MAX_FREQ);
     eqMicInSizerSliders->Add(eqMicInSizerTreble, 1, static_cast<int>(wxALL), 7);
 
     eqMicInSizer->Add(eqMicInSizerSliders, 0, static_cast<int>(wxEXPAND), 0);
@@ -183,20 +154,20 @@ FilterDlg::FilterDlg(wxWindow* parent, bool running, std::atomic<bool> *newMicIn
 
     m_SpkOutEnable = new wxCheckBox(panelSpkOutEqualizer, wxID_ANY, _("Enable"), wxDefaultPosition,wxDefaultSize, wxCHK_2STATE);
     eqSpkOutSizerEnable->Add(m_SpkOutEnable,0,wxALIGN_CENTRE_VERTICAL|static_cast<int>(wxALL),5);
-    m_SpkOutDefault = new wxButton(panelSpkOutEqualizer, wxID_ANY, wxT("Default"));
+    m_SpkOutDefault = new wxButton(panelSpkOutEqualizer, wxID_ANY, _("Default"));
     eqSpkOutSizerEnable->Add(m_SpkOutDefault,0,static_cast<int>(wxALL) | wxALIGN_CENTRE_VERTICAL,5);
     eqSpkOutSizer->Add(eqSpkOutSizerEnable,0,static_cast<int>(wxEXPAND));
     
-    m_SpkOutVol    = newEQ(panelSpkOutEqualizer, eqSpkOutSizerVol, "Vol", MAX_FREQ_TREBLE, disableQ, disableFreq, SLIDER_MAX_FREQ);
+    m_SpkOutVol    = newEQ(panelSpkOutEqualizer, eqSpkOutSizerVol, _("Vol"), MAX_FREQ_TREBLE, disableQ, disableFreq, SLIDER_MAX_FREQ);
     eqSpkOutSizerSliders->Add(eqSpkOutSizerVol, 1, static_cast<int>(wxALL), 7);
     
-    m_SpkOutBass   = newEQ(panelSpkOutEqualizer, eqSpkOutSizerBass, "Bass"  , MAX_FREQ_BASS, disableQ, enableFreq, SLIDER_MAX_FREQ_BASS);
+    m_SpkOutBass   = newEQ(panelSpkOutEqualizer, eqSpkOutSizerBass, _("Bass")  , MAX_FREQ_BASS, disableQ, enableFreq, SLIDER_MAX_FREQ_BASS);
     eqSpkOutSizerSliders->Add(eqSpkOutSizerBass, 1, static_cast<int>(wxALL), 7);
     
-    m_SpkOutMid    = newEQ(panelSpkOutEqualizer, eqSpkOutSizerMid, "Mid"   , MAX_FREQ_DEF, enableQ, enableFreq, SLIDER_MAX_FREQ);
+    m_SpkOutMid    = newEQ(panelSpkOutEqualizer, eqSpkOutSizerMid, _("Mid")   , MAX_FREQ_DEF, enableQ, enableFreq, SLIDER_MAX_FREQ);
     eqSpkOutSizerSliders->Add(eqSpkOutSizerMid, 1, static_cast<int>(wxALL), 7);
         
-    m_SpkOutTreble = newEQ(panelSpkOutEqualizer, eqSpkOutSizerTreble, "Treble", MAX_FREQ_TREBLE, disableQ, enableFreq, SLIDER_MAX_FREQ);
+    m_SpkOutTreble = newEQ(panelSpkOutEqualizer, eqSpkOutSizerTreble, _("Treble"), MAX_FREQ_TREBLE, disableQ, enableFreq, SLIDER_MAX_FREQ);
     eqSpkOutSizerSliders->Add(eqSpkOutSizerTreble, 1, static_cast<int>(wxALL), 7);
 
     eqSpkOutSizer->Add(eqSpkOutSizerSliders, 0, static_cast<int>(wxEXPAND), 0);
@@ -242,6 +213,41 @@ FilterDlg::FilterDlg(wxWindow* parent, bool running, std::atomic<bool> *newMicIn
 
     this->Centre(wxBOTH);
 
+    // Names for automated GUI testing.
+    SetName("filter");
+    m_ckboxNoiseReduction->SetName("filter.ckboxNoiseReduction");
+    m_ckboxAgcEnabled->SetName("filter.ckboxAgc");
+    m_ckboxBwExpandEnabled->SetName("filter.ckboxBwExpand");
+    m_auiNotebook->SetName("filter.notebook");
+    m_MicInEnable->SetName("filter.micIn.ckboxEnable");
+    m_MicInDefault->SetName("filter.micIn.btnDefault");
+    m_SpkOutEnable->SetName("filter.spkOut.ckboxEnable");
+    m_SpkOutDefault->SetName("filter.spkOut.btnDefault");
+    m_sdbSizer5OK->SetName("filter.btnClose");
+
+    auto nameEQ = [](EQ& eq, wxString const& prefix) {
+        if (eq.sliderFreq != nullptr)
+        {
+            eq.sliderFreq->SetName(prefix + "Freq");
+            eq.valueFreq->SetName(prefix + "FreqValue");
+        }
+        eq.sliderGain->SetName(prefix + "Gain");
+        eq.valueGain->SetName(prefix + "GainValue");
+        if (eq.sliderQ != nullptr)
+        {
+            eq.sliderQ->SetName(prefix + "Q");
+            eq.valueQ->SetName(prefix + "QValue");
+        }
+    };
+    nameEQ(m_MicInVol, "filter.micIn.vol");
+    nameEQ(m_MicInBass, "filter.micIn.bass");
+    nameEQ(m_MicInMid, "filter.micIn.mid");
+    nameEQ(m_MicInTreble, "filter.micIn.treble");
+    nameEQ(m_SpkOutVol, "filter.spkOut.vol");
+    nameEQ(m_SpkOutBass, "filter.spkOut.bass");
+    nameEQ(m_SpkOutMid, "filter.spkOut.mid");
+    nameEQ(m_SpkOutTreble, "filter.spkOut.treble");
+
     // Workaround to prevent Default button from jumping around
     // when selecting different tabs.
     wxSize curSize = this->GetSize();
@@ -264,14 +270,9 @@ FilterDlg::FilterDlg(wxWindow* parent, bool running, std::atomic<bool> *newMicIn
 
     this->Connect(wxEVT_INIT_DIALOG, wxInitDialogEventHandler(FilterDlg::OnInitDialog));
 
-    m_codec2LPCPostFilterEnable->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(FilterDlg::OnEnable), NULL, this);
-    m_codec2LPCPostFilterBassBoost->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(FilterDlg::OnBassBoost), NULL, this);
-    m_LPCPostFilterDefault->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(FilterDlg::OnLPCPostFilterDefault), NULL, this);
-
     m_ckboxNoiseReduction->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(FilterDlg::OnNoiseReductionEnable), NULL, this);
     m_ckboxAgcEnabled->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(FilterDlg::OnAgcEnable), NULL, this);
     m_ckboxBwExpandEnabled->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(FilterDlg::OnBwExpandEnable), NULL, this);
-    m_ckbox700C_EQ->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(FilterDlg::On700C_EQ), NULL, this);
 
     int events[] = {
         wxEVT_SCROLL_TOP, wxEVT_SCROLL_BOTTOM, wxEVT_SCROLL_LINEUP, wxEVT_SCROLL_LINEDOWN, wxEVT_SCROLL_PAGEUP, 
@@ -296,10 +297,7 @@ FilterDlg::FilterDlg(wxWindow* parent, bool running, std::atomic<bool> *newMicIn
         m_SpkOutMid.sliderFreq->Connect(event, wxScrollEventHandler(FilterDlg::OnSpkOutMidFreqScroll), NULL, this);
         m_SpkOutMid.sliderGain->Connect(event, wxScrollEventHandler(FilterDlg::OnSpkOutMidGainScroll), NULL, this);
         m_SpkOutMid.sliderQ->Connect(event, wxScrollEventHandler(FilterDlg::OnSpkOutMidQScroll), NULL, this);
-        m_SpkOutVol.sliderGain->Connect(event, wxScrollEventHandler(FilterDlg::OnSpkOutVolGainScroll), NULL, this);
-        
-        m_codec2LPCPostFilterBeta->Connect(event, wxScrollEventHandler(FilterDlg::OnBetaScroll), NULL, this);
-        m_codec2LPCPostFilterGamma->Connect(event, wxScrollEventHandler(FilterDlg::OnGammaScroll), NULL, this);
+        m_SpkOutVol.sliderGain->Connect(event, wxScrollEventHandler(FilterDlg::OnSpkOutVolGainScroll), NULL, this);        
     }
     
     m_MicInEnable->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(FilterDlg::OnMicInEnable), NULL, this);
@@ -324,10 +322,6 @@ FilterDlg::~FilterDlg()
     // Disconnect Events
     this->Disconnect(wxEVT_CLOSE_WINDOW, wxCloseEventHandler(FilterDlg::OnClose), NULL, this);
     this->Disconnect(wxEVT_INIT_DIALOG, wxInitDialogEventHandler(FilterDlg::OnInitDialog));
-
-    m_codec2LPCPostFilterEnable->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(FilterDlg::OnEnable), NULL, this);
-    m_codec2LPCPostFilterBassBoost->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(FilterDlg::OnBassBoost), NULL, this);
-    m_LPCPostFilterDefault->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(FilterDlg::OnLPCPostFilterDefault), NULL, this);
 
     m_ckboxNoiseReduction->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(FilterDlg::OnNoiseReductionEnable), NULL, this);
     m_ckboxAgcEnabled->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(FilterDlg::OnAgcEnable), NULL, this);
@@ -356,10 +350,7 @@ FilterDlg::~FilterDlg()
         m_SpkOutMid.sliderFreq->Disconnect(event, wxScrollEventHandler(FilterDlg::OnSpkOutMidFreqScroll), NULL, this);
         m_SpkOutMid.sliderGain->Disconnect(event, wxScrollEventHandler(FilterDlg::OnSpkOutMidGainScroll), NULL, this);
         m_SpkOutMid.sliderQ->Disconnect(event, wxScrollEventHandler(FilterDlg::OnSpkOutMidQScroll), NULL, this);
-        m_SpkOutVol.sliderGain->Disconnect(event, wxScrollEventHandler(FilterDlg::OnSpkOutVolGainScroll), NULL, this);
-        
-        m_codec2LPCPostFilterBeta->Disconnect(event, wxScrollEventHandler(FilterDlg::OnBetaScroll), NULL, this);
-        m_codec2LPCPostFilterGamma->Disconnect(event, wxScrollEventHandler(FilterDlg::OnGammaScroll), NULL, this);
+        m_SpkOutVol.sliderGain->Disconnect(event, wxScrollEventHandler(FilterDlg::OnSpkOutVolGainScroll), NULL, this);        
     }
     
     m_MicInEnable->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(FilterDlg::OnMicInEnable), NULL, this);
@@ -369,31 +360,6 @@ FilterDlg::~FilterDlg()
     m_SpkOutDefault->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(FilterDlg::OnSpkOutDefault), NULL, this);
 
     m_sdbSizer5OK->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(FilterDlg::OnOK), NULL, this);
-}
-
-void FilterDlg::newLPCPFControl(wxSlider **slider, wxStaticText **stValue, wxWindow* parent, wxSizer *s, wxString const& controlName)
-{
-    wxBoxSizer *bs = new wxBoxSizer(wxHORIZONTAL);
-
-    wxStaticText* st = new wxStaticText(parent, wxID_ANY, controlName, wxDefaultPosition, wxSize(70,-1), wxALIGN_RIGHT);
-    bs->Add(st, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL)|static_cast<int>(wxALL), 2);
-
-    *slider = new wxSlider(parent, wxID_ANY, 0, 0, SLIDER_MAX_BETA_GAMMA, wxDefaultPosition); 
-    (*slider)->SetMinSize(wxSize(SLIDER_LENGTH,wxDefaultCoord));
-
-    bs->Add(*slider, 1, static_cast<int>(wxALL)|static_cast<int>(wxEXPAND), 2);
-
-    *stValue = new wxStaticText(parent, wxID_ANY, wxT("0.0"), wxDefaultPosition, wxDefaultSize, wxALIGN_LEFT);
-    bs->Add(*stValue, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL)|wxALIGN_LEFT|static_cast<int>(wxALL), 2);
-
-    s->Add(bs, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 0);
-
-#if wxUSE_ACCESSIBILITY
-    auto lpcAccessible = new LabelOverrideAccessible([stValue]() {
-        return (*stValue)->GetLabel();
-    });
-    (*slider)->SetAccessible(lpcAccessible);
-#endif // wxUSE_ACCESSIBILITY
 }
 
 void FilterDlg::newEQControl(wxWindow* parent, wxSlider** slider, wxStaticText** value, wxSizer *sizer, wxString const& controlName, int max)
@@ -418,7 +384,7 @@ EQ FilterDlg::newEQ(wxWindow* parent, wxSizer *bs, wxString const& eqName, float
     if (enableFreq)
     {
         wxSizer* sizerFreq = new wxBoxSizer(wxVERTICAL);
-        newEQControl(eq.eqBox, &eq.sliderFreq, &eq.valueFreq, sizerFreq, "Freq", maxSliderFreq);
+        newEQControl(eq.eqBox, &eq.sliderFreq, &eq.valueFreq, sizerFreq, _("Freq"), maxSliderFreq);
         bsEQ->Add(sizerFreq, 1, static_cast<int>(wxEXPAND));
         eq.maxFreqHz = maxFreqHz;
         eq.sliderFreqId = eq.sliderFreq->GetId();
@@ -436,7 +402,7 @@ EQ FilterDlg::newEQ(wxWindow* parent, wxSizer *bs, wxString const& eqName, float
     }
     
     wxSizer* sizerGain = new wxBoxSizer(wxVERTICAL);
-    newEQControl(eq.eqBox, &eq.sliderGain, &eq.valueGain, sizerGain, "Gain", SLIDER_MAX_GAIN);
+    newEQControl(eq.eqBox, &eq.sliderGain, &eq.valueGain, sizerGain, _("Gain"), SLIDER_MAX_GAIN);
     bsEQ->Add(sizerGain, 1, static_cast<int>(wxEXPAND));
     
 #if wxUSE_ACCESSIBILITY
@@ -449,7 +415,7 @@ EQ FilterDlg::newEQ(wxWindow* parent, wxSizer *bs, wxString const& eqName, float
     if (enableQ)
     {
         wxSizer* sizerQ = new wxBoxSizer(wxVERTICAL);
-        newEQControl(eq.eqBox, &eq.sliderQ, &eq.valueQ, sizerQ, "Q", SLIDER_MAX_Q);
+        newEQControl(eq.eqBox, &eq.sliderQ, &eq.valueQ, sizerQ, _("Q"), SLIDER_MAX_Q);
         bsEQ->Add(sizerQ, 1, static_cast<int>(wxEXPAND));
 
 #if wxUSE_ACCESSIBILITY
@@ -485,13 +451,6 @@ void FilterDlg::ExchangeData(int inout)
 {
     if(inout == EXCHANGE_DATA_IN)
     {
-        // LPC Post filter
-
-        m_codec2LPCPostFilterEnable->SetValue(wxGetApp().appConfiguration.filterConfiguration.codec2LPCPostFilterEnable);
-        m_codec2LPCPostFilterBassBoost->SetValue(wxGetApp().appConfiguration.filterConfiguration.codec2LPCPostFilterBassBoost);
-        m_beta = wxGetApp().appConfiguration.filterConfiguration.codec2LPCPostFilterBeta; setBeta();
-        m_gamma = wxGetApp().appConfiguration.filterConfiguration.codec2LPCPostFilterGamma; setGamma();
-
         // RNNoise Pre-Processor
 
         m_ckboxNoiseReduction->SetValue(wxGetApp().appConfiguration.filterConfiguration.noiseReductionEnable);
@@ -501,9 +460,6 @@ void FilterDlg::ExchangeData(int inout)
         
         // BW Expand
         m_ckboxBwExpandEnabled->SetValue(wxGetApp().appConfiguration.filterConfiguration.bwExpandEnabled);
-
-        // Codec 2 700C EQ
-        m_ckbox700C_EQ->SetValue(wxGetApp().appConfiguration.filterConfiguration.enable700CEqualizer);
 
         // Mic In Equaliser
 
@@ -577,13 +533,6 @@ void FilterDlg::ExchangeData(int inout)
     }
     if(inout == EXCHANGE_DATA_OUT)
     {
-        // LPC Post filter
-
-        wxGetApp().appConfiguration.filterConfiguration.codec2LPCPostFilterEnable     = m_codec2LPCPostFilterEnable->GetValue();
-        wxGetApp().appConfiguration.filterConfiguration.codec2LPCPostFilterBassBoost  = m_codec2LPCPostFilterBassBoost->GetValue();
-        wxGetApp().appConfiguration.filterConfiguration.codec2LPCPostFilterBeta       = m_beta;
-        wxGetApp().appConfiguration.filterConfiguration.codec2LPCPostFilterGamma      = m_gamma;
-
         // RNNoise Pre-Processor
         wxGetApp().appConfiguration.filterConfiguration.noiseReductionEnable = m_ckboxNoiseReduction->GetValue();
         
@@ -592,9 +541,6 @@ void FilterDlg::ExchangeData(int inout)
         
         // BW Expand
         wxGetApp().appConfiguration.filterConfiguration.bwExpandEnabled = m_ckboxBwExpandEnabled->GetValue();
-
-        // Codec 2 700C EQ
-        wxGetApp().appConfiguration.filterConfiguration.enable700CEqualizer = m_ckbox700C_EQ->GetValue();
 
         // Mic In Equaliser
 
@@ -627,6 +573,14 @@ void FilterDlg::ExchangeData(int inout)
         wxGetApp().appConfiguration.save(pConfig);
 
         volsChanged_ = true;
+
+        // The main window has a speaker volume control of its own, which
+        // only looks here for changes while FreeDV is running.
+        auto mainFrame = (MainFrame*)wxGetApp().GetTopWindow();
+        if (mainFrame != nullptr)
+        {
+            mainFrame->syncSpeakerLevelWithConfiguration();
+        }
     }
 }
 
@@ -639,16 +593,6 @@ float FilterDlg::limit(float value, float min, float max) {
 //-------------------------------------------------------------------------
 // OnDefault()
 //-------------------------------------------------------------------------
-
-void FilterDlg::OnLPCPostFilterDefault(wxCommandEvent&)
-{
-    m_beta = CODEC2_LPC_PF_BETA; setBeta();
-    m_gamma = CODEC2_LPC_PF_GAMMA; setGamma();
-    m_codec2LPCPostFilterEnable->SetValue(true);
-    m_codec2LPCPostFilterBassBoost->SetValue(true);
-    ExchangeData(EXCHANGE_DATA_OUT);
-}
-
 void FilterDlg::OnMicInDefault(wxCommandEvent&)
 {
     m_MicInBass.freqHz = 100.0;
@@ -720,52 +664,6 @@ void FilterDlg::OnInitDialog(wxInitDialogEvent&)
     ExchangeData(EXCHANGE_DATA_IN);
 }
 
-void FilterDlg::setBeta(void) {
-    wxString buf = wxNumberFormatter::ToString(m_beta, 2);
-    m_staticTextBeta->SetLabel(buf);
-    int slider = (int)(m_beta*SLIDER_MAX_BETA_GAMMA + 0.5);
-    m_codec2LPCPostFilterBeta->SetValue(slider);
-}
-
-void FilterDlg::setCodec2(void) {
-    if (m_running) {
-        freedvInterface.setLpcPostFilter(
-                                       m_codec2LPCPostFilterEnable->GetValue(),
-                                       m_codec2LPCPostFilterBassBoost->GetValue(),
-                                       m_beta, m_gamma);
-    }
-    ExchangeData(EXCHANGE_DATA_OUT);
-}
-
-void FilterDlg::setGamma(void) {
-    wxString buf = wxNumberFormatter::ToString(m_gamma, 2);
-    m_staticTextGamma->SetLabel(buf);
-    int slider = (int)(m_gamma*SLIDER_MAX_BETA_GAMMA + 0.5);
-    m_codec2LPCPostFilterGamma->SetValue(slider);
-}
-
-void FilterDlg::OnEnable(wxScrollEvent&) {
-    setCodec2();
-    updateControlState();
-}
-
-void FilterDlg::OnBassBoost(wxScrollEvent&) {
-    setCodec2();
-    updateControlState();
-}
-
-void FilterDlg::OnBetaScroll(wxScrollEvent&) {
-    m_beta = (float)m_codec2LPCPostFilterBeta->GetValue()/SLIDER_MAX_BETA_GAMMA;
-    setBeta();
-    setCodec2();
-}
-
-void FilterDlg::OnGammaScroll(wxScrollEvent&) {
-    m_gamma = (float)m_codec2LPCPostFilterGamma->GetValue()/SLIDER_MAX_BETA_GAMMA;
-    setGamma();
-    setCodec2();
-}
-
 void FilterDlg::OnNoiseReductionEnable(wxScrollEvent&) {
     wxGetApp().appConfiguration.filterConfiguration.noiseReductionEnable = m_ckboxNoiseReduction->GetValue();
     g_noiseReductionEnabled.store(wxGetApp().appConfiguration.filterConfiguration.noiseReductionEnable, std::memory_order_release); // forces immediate change at pipeline level
@@ -776,20 +674,24 @@ void FilterDlg::OnNoiseReductionEnable(wxScrollEvent&) {
 void FilterDlg::OnAgcEnable(wxScrollEvent&) {
     wxGetApp().appConfiguration.filterConfiguration.agcEnabled = m_ckboxAgcEnabled->GetValue();
     g_agcEnabled.store(wxGetApp().appConfiguration.filterConfiguration.agcEnabled, std::memory_order_release); // forces immediate change at pipeline level
+    if (wxGetApp().appConfiguration.filterConfiguration.agcEnabled)
+    {
+        // Mic level should be reset to 0 if AGC is enabled.
+        wxGetApp().appConfiguration.filterConfiguration.micInChannel.volInDB = 0;
+        m_MicInVol.gaindB = wxGetApp().appConfiguration.filterConfiguration.micInChannel.volInDB;
+        setGain(&m_MicInVol);
+
+        plotMicInFilterSpectrum();
+        adjRunTimeMicInFilter();
+    }
+
     ExchangeData(EXCHANGE_DATA_OUT);
+    updateControlState();
 }
 
 void FilterDlg::OnBwExpandEnable(wxScrollEvent&) {
     wxGetApp().appConfiguration.filterConfiguration.bwExpandEnabled = m_ckboxBwExpandEnabled->GetValue();
     g_bwExpandEnabled.store(wxGetApp().appConfiguration.filterConfiguration.bwExpandEnabled, std::memory_order_release); // forces immediate change at pipeline level
-    ExchangeData(EXCHANGE_DATA_OUT);
-}
-
-void FilterDlg::On700C_EQ(wxScrollEvent&) {
-    wxGetApp().appConfiguration.filterConfiguration.enable700CEqualizer = m_ckbox700C_EQ->GetValue();
-    if (m_running) {
-        freedvInterface.setEq(wxGetApp().appConfiguration.filterConfiguration.enable700CEqualizer);
-    }
     ExchangeData(EXCHANGE_DATA_OUT);
 }
 
@@ -807,7 +709,7 @@ void FilterDlg::updateControlState()
     m_MicInTreble.sliderFreq->Enable(wxGetApp().appConfiguration.filterConfiguration.micInChannel.eqEnable);
     m_MicInTreble.sliderGain->Enable(wxGetApp().appConfiguration.filterConfiguration.micInChannel.eqEnable);
     
-    m_MicInVol.sliderGain->Enable(true);
+    m_MicInVol.sliderGain->Enable(!wxGetApp().appConfiguration.filterConfiguration.agcEnabled);
     
     m_MicInDefault->Enable(wxGetApp().appConfiguration.filterConfiguration.micInChannel.eqEnable);
     
@@ -824,11 +726,6 @@ void FilterDlg::updateControlState()
     m_SpkOutVol.sliderGain->Enable(true);
     
     m_SpkOutDefault->Enable(wxGetApp().appConfiguration.filterConfiguration.spkOutChannel.eqEnable);
-    
-    m_codec2LPCPostFilterBeta->Enable(m_codec2LPCPostFilterEnable->GetValue());
-    m_codec2LPCPostFilterBassBoost->Enable(m_codec2LPCPostFilterEnable->GetValue());
-    m_codec2LPCPostFilterGamma->Enable(m_codec2LPCPostFilterEnable->GetValue());
-    m_LPCPostFilterDefault->Enable(m_codec2LPCPostFilterEnable->GetValue());
 }
 
 void FilterDlg::OnMicInEnable(wxScrollEvent&) {

@@ -1,5 +1,6 @@
 #include <cmath>
 
+#include <wx/translation.h>
 #include <wx/regex.h>
 
 #include "GridSquare.h"
@@ -156,6 +157,11 @@ double GridSquare::BearingInDegrees(wxString const& gridSquare1, wxString const&
 wxString GridSquare::CardinalDirection(int degrees)
 {
     int cardinalDirectionNumber( static_cast<int>( ( ( degrees / 360.0 ) * 16 ) + 0.5 )  % 16 );
-    const char* const cardinalDirectionTexts[] = { "N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW" };
-    return cardinalDirectionTexts[cardinalDirectionNumber];
+    // TRANSLATORS: Compass directions (N = north, NNE = north-northeast, etc.).
+    const char* const cardinalDirectionTexts[] = {
+        wxTRANSLATE("N"), wxTRANSLATE("NNE"), wxTRANSLATE("NE"), wxTRANSLATE("ENE"),
+        wxTRANSLATE("E"), wxTRANSLATE("ESE"), wxTRANSLATE("SE"), wxTRANSLATE("SSE"),
+        wxTRANSLATE("S"), wxTRANSLATE("SSW"), wxTRANSLATE("SW"), wxTRANSLATE("WSW"),
+        wxTRANSLATE("W"), wxTRANSLATE("WNW"), wxTRANSLATE("NW"), wxTRANSLATE("NNW") };
+    return wxGetTranslation(cardinalDirectionTexts[cardinalDirectionNumber]);
 }

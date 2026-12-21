@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -34,6 +34,7 @@
 #include "../controls/MsgListPopup.h"
 #include "../util/ActionQueue.h"
 #include "../util/FrequencyOps.h"
+#include "../util/AppIcon.h"
 #include "../util/GridSquare.h"
 #include "../util/WindowPlacement.h"
 #include "../util/WindowPositionRestore.h"
@@ -41,6 +42,9 @@
 #if wxCHECK_VERSION(3,2,0)
 #include <wx/uilocale.h>
 #endif // wxCHECK_VERSION(3,2,0)
+
+#include <wx/settings.h>
+#include <wx/time.h>
 
 #if defined(WIN32)
 #include <wx/headerctrl.h>
@@ -64,9 +68,8 @@ extern std::atomic<int> g_analog;
 #define USER_MESSAGE_COL (8)
 #define LAST_TX_DATE_COL (9)
 #define LAST_RX_CALLSIGN_COL (10)
-#define LAST_RX_MODE_COL (11)
-#define SNR_COL (12)
-#define LAST_UPDATE_DATE_COL (13)
+#define SNR_COL (11)
+#define LAST_UPDATE_DATE_COL (12)
 #define RIGHTMOST_COL (LAST_UPDATE_DATE_COL + 1)
 
 #define UNKNOWN_SNR_VAL (-99)
@@ -87,6 +90,59 @@ static bool isSortingColumn_(const wxDataViewColumn* sortingColumn, unsigned int
     return sortingColumn != nullptr && sortingColumn->GetModelColumn() == modelCol;
 }
 
+// Whether the Frequency column shows centre frequencies (Settings, Rig
+// Control, "Show frequencies as: Center") rather than dial frequencies.
+// (Not in analog mode, as everywhere else: the radio's SSB dial is shown.)
+static bool showingCentreFrequency_()
+{
+    return wxGetApp().showingCentreFrequency();
+}
+
+// A station's dial frequency as the Frequency column shows it: the dial, or
+// with Center chosen, the RADE V2 centre (V2 is USB only, so always above the
+// dial).
+static uint64_t displayedFrequencyHz_(uint64_t dialHz)
+{
+    if (dialHz != 0 && showingCentreFrequency_())
+    {
+        return dialHz + MainApp::RADE_V2_CENTRE_OFFSET_HZ;
+    }
+    return dialHz;
+}
+
+// The Frequency column's title: its units, marked "Ctr" for centre
+// frequencies.
+static wxString frequencyColumnTitle_()
+{
+    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    if (showingCentreFrequency_())
+    {
+        // TRANSLATORS: Abbreviation of "Center" (centre frequency).
+        return asKhz ? _("Ctr kHz") : _("Ctr MHz");
+    }
+    return asKhz ? wxT("kHz") : wxT("MHz");
+}
+
+// A station's frequency as the Frequency column shows it, in the units chosen
+// in Settings. The sideband it reports isn't shown here but in the cell's
+// tooltip (see getDialFrequencyTip()), so that USB, the sideband RADE uses,
+// isn't presented as one choice of two. (The column's sorted and filtered by
+// the frequency itself, not this.)
+static wxString frequencyDisplayString_(uint64_t dialHz)
+{
+    uint64_t frequencyHz = displayedFrequencyHz_(dialHz);
+    wxString frequencyString;
+    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+    {
+        frequencyString = wxNumberFormatter::ToString(frequencyHz / 1000.0, 1);
+    }
+    else
+    {
+        frequencyString = wxNumberFormatter::ToString(frequencyHz / 1000.0 / 1000.0, 4);
+    }
+    return frequencyString;
+}
+
 void FreeDVReporterDialog::createColumn_(int col, bool visible)
 {
     wxDataViewColumn* colObj = nullptr;
@@ -98,38 +154,39 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
     switch (col)
     {
         case CALLSIGN_COL:
-            colName = wxT("Callsign");
+            colName = _("Callsign");
             minWidth = 70;
             break;
         case GRID_SQUARE_COL:
-            colName = wxT("Locator");
+            colName = _("Locator");
             minWidth = 65;
             break;
         case DISTANCE_COL:
-            colName = wxT("km");
+            colName = _("km");
             minWidth = 60;
             alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
             break;
         case HEADING_COL:
-            colName = wxT("Hdg");
+            // TRANSLATORS: Abbreviation of "Heading".
+            colName = _("Hdg");
             minWidth = 60;
             alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
             break;
         case VERSION_COL:
-            colName = wxT("Version");
+            colName = _("Version");
             minWidth = 70;
             break;
         case FREQUENCY_COL:
-            colName = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? wxT("kHz") : wxT("MHz");
+            colName = frequencyColumnTitle_();
             minWidth = 60;
             alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
             break;
         case TX_MODE_COL:
-            colName = wxT("Mode");
+            colName = _("Mode");
             minWidth = 65;
             break;
         case STATUS_COL:
-            colName = wxT("Status");
+            colName = _("Status");
             minWidth = 60;
             break;
         case USER_MESSAGE_COL:
@@ -137,17 +194,17 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
             // here rather than farther down.
 #if defined(WIN32)
             // Use ReportMessageRenderer only on Windows so that we can render emojis in color.
-            colObj = new wxDataViewColumn(wxT("Msg"), new ReportMessageRenderer(), col, wxCOL_WIDTH_DEFAULT, wxALIGN_CENTER, wxDATAVIEW_COL_RESIZABLE | wxDATAVIEW_COL_SORTABLE | wxDATAVIEW_COL_REORDERABLE);
+            colObj = new wxDataViewColumn(_("Msg"), new ReportMessageRenderer(), col, wxCOL_WIDTH_DEFAULT, wxALIGN_CENTER, wxDATAVIEW_COL_RESIZABLE | wxDATAVIEW_COL_SORTABLE | wxDATAVIEW_COL_REORDERABLE);
             m_listSpots->AppendColumn(colObj);
 #else
-            colObj = m_listSpots->AppendTextColumn(wxT("Msg"), col, wxDATAVIEW_CELL_INERT, wxCOL_WIDTH_DEFAULT, wxALIGN_CENTER, wxDATAVIEW_COL_RESIZABLE | wxDATAVIEW_COL_SORTABLE | wxDATAVIEW_COL_REORDERABLE);
+            colObj = m_listSpots->AppendTextColumn(_("Msg"), col, wxDATAVIEW_CELL_INERT, wxCOL_WIDTH_DEFAULT, wxALIGN_CENTER, wxDATAVIEW_COL_RESIZABLE | wxDATAVIEW_COL_SORTABLE | wxDATAVIEW_COL_REORDERABLE);
 #endif // defined(WIN32)
             colObj->SetWidth(wxGetApp().appConfiguration.reportingUserMsgColWidth);
             minWidth = 130;
             ellipsize = true;
             break;
         case LAST_TX_DATE_COL:
-            colName = wxT("Last TX");
+            colName = _("Last TX");
             // Same minWidth as Last Update -- both show the same date/time
             // format, but Last TX is frequently still empty for every row
             // when the dialog first opens (many spotted stations haven't
@@ -156,20 +213,16 @@ void FreeDVReporterDialog::createColumn_(int col, bool visible)
             minWidth = 100;
             break;
         case LAST_RX_CALLSIGN_COL:
-            colName = wxT("RX Call");
+            colName = _("RX Call");
             minWidth = 65;
             break;
-        case LAST_RX_MODE_COL:
-            colName = wxT("Mode");
-            minWidth = 60;
-            break;
         case SNR_COL:
-            colName = wxT("SNR");
+            colName = _("SNR");
             minWidth = 60;
             alignment = wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL;
             break;
         case LAST_UPDATE_DATE_COL:
-            colName = wxT("Last Update");
+            colName = _("Last Update");
             minWidth = 100;
             break;
         default:
@@ -216,9 +269,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     , EMPTY_STR("")
     , TIME_FORMAT_STR("%x %X")
 {
-    // XXX - FreeDV only supports English but makes a best effort to at least use regional formatting
-    // for e.g. numbers. Thus, we only need to override layout direction.
-    SetLayoutDirection(wxLayout_LeftToRight);
+    WXWIDGETS_SET_LAYOUT_DIRECTION;
     
     if (wxGetApp().customConfigFileName != "")
     {
@@ -249,41 +300,50 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
         // size() == NUM_COLS looks fine, but the content is still wrong, so
         // that column can never be created and any lookup for it later
         // asserts/crashes.
-        auto& order = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnOrder;
-        std::set<int> presentIndices;
-        auto iter = order->begin();
-        while (iter != order->end())
-        {
-            // Strip anything out of range for this build's NUM_COLS, and any
-            // duplicate of an index already kept.
-            if (*iter >= RIGHTMOST_COL || !presentIndices.insert(*iter).second)
+        // The stored vector is shared with other threads: fix it up in one
+        // locked step.
+        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnOrder.update([&](std::vector<int>& order) {
+            std::set<int> presentIndices;
+            auto iter = order.begin();
+            while (iter != order.end())
             {
-                iter = order->erase(iter);
-            }
-            else
-            {
-                iter++;
-            }
-        }
-
-        if ((int)order->size() != NUM_COLS)
-        {
-            log_info("Generating missing column ordering");
-            for (auto index = 0; index < NUM_COLS; index++)
-            {
-                if (presentIndices.find(index) == presentIndices.end())
+                // Strip anything out of range for this build's NUM_COLS, and any
+                // duplicate of an index already kept.
+                if (*iter >= RIGHTMOST_COL || !presentIndices.insert(*iter).second)
                 {
-                    order->push_back(index);
+                    iter = order.erase(iter);
+                }
+                else
+                {
+                    iter++;
                 }
             }
-        }
+
+            if ((int)order.size() != NUM_COLS)
+            {
+                log_info("Generating missing column ordering");
+                for (auto index = 0; index < NUM_COLS; index++)
+                {
+                    if (presentIndices.find(index) == presentIndices.end())
+                    {
+                        order.push_back(index);
+                    }
+                }
+            }
+        });
     }
 
-    while (wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnVisibility->size() < NUM_COLS)
-    {
-        // Generate default column visibility
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnVisibility->push_back(true);
-    }
+    // Pad the stored visibility with defaults, keeping a copy for creating
+    // the columns and the Show menu below.
+    std::vector<bool> visibility;
+    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnVisibility.update([&](std::vector<bool>& stored) {
+        while ((int)stored.size() < NUM_COLS)
+        {
+            // Generate default column visibility
+            stored.push_back(true);
+        }
+        visibility = stored;
+    });
 
     // Windows seems to have the model column ID equal to the actual column ID regardless of the 
     // actual ordering, so we just use wxHeaderCtrl to save/restore the column ordering.
@@ -296,13 +356,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
         if (col < NUM_COLS)
         {
             log_info("Creating col %d", col);
-            auto visible = (bool)wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnVisibility->at(col);
-
-            // Hide RX Mode column if legacy modes aren't enabled
-            if (col == LAST_RX_MODE_COL)
-            {
-                visible &= wxGetApp().appConfiguration.enableLegacyModes;
-            }
+            auto visible = (bool)visibility.at(col);
             createColumn_(col, visible);
         }
     }
@@ -402,7 +456,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     auto statusMessageLabel = new wxStaticText(this, wxID_ANY, _("Message:"), wxDefaultPosition, wxDefaultSize);
     statusMessageSizer->Add(statusMessageLabel, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
 
-    m_statusMessage = new wxComboCtrl(this, wxID_ANY, _(""), wxDefaultPosition, wxSize(180, -1), wxTE_PROCESS_ENTER);
+    m_statusMessage = new wxComboCtrl(this, wxID_ANY, wxT(""), wxDefaultPosition, wxSize(180, -1), wxTE_PROCESS_ENTER);
     m_statusMessage->SetPopupControl(new MsgListPopup([this](int idx){ ShowMsgItemContextMenu(idx); }));
     statusMessageSizer->Add(m_statusMessage, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
 
@@ -418,6 +472,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     sectionSizer->Add(reportingSettingsSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND) | wxFIXED_MINSIZE, 2);
     
     this->SetMinSize(GetBestSize());
+    SetFreeDVIcons(this);
 
     // Menu bar
     menuBar_ = new wxMenuBar();
@@ -438,7 +493,6 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
         {USER_MESSAGE_COL, _("User Message")},
         {LAST_TX_DATE_COL, _("Last TX Date")},
         {LAST_RX_CALLSIGN_COL, _("Last RX Callsign")},
-        {LAST_RX_MODE_COL, _("Last RX Mode")},
         {SNR_COL, _("SNR")},
         {LAST_UPDATE_DATE_COL, _("Last Update")},
     };
@@ -446,13 +500,8 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     for (auto& item : menus)
     {
         auto menuItem = showMenu_->Append(wxID_HIGHEST + 100 + item.first, item.second, wxEmptyString, wxITEM_CHECK);
-        menuItem->Check(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnVisibility->at(item.first));
+        menuItem->Check(visibility.at(item.first));
         this->Connect(wxID_HIGHEST + 100 + item.first, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(FreeDVReporterDialog::OnShowColumn));
-
-        if (item.first == LAST_RX_MODE_COL && !wxGetApp().appConfiguration.enableLegacyModes)
-        {
-            menuItem->Enable(false);
-        }
     }
 
     std::vector<int> idleLongerThanMinutes { 30, 60, 90, 120 };
@@ -461,7 +510,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     menuBar_->Append(filterMenu_, _("Filter"));
     filterMenu_->Append(wxID_ANY, _("Idle more than (minutes)..."), idleLongerThanMenu_);
 
-    auto menuItem = idleLongerThanMenu_->Append(wxID_ANY, "Disabled", wxEmptyString, wxITEM_CHECK);
+    auto menuItem = idleLongerThanMenu_->Append(wxID_ANY, _("Disabled"), wxEmptyString, wxITEM_CHECK);
     menuItem->Check(!wxGetApp().appConfiguration.reportingConfiguration.freedvReporterEnableMaxIdleFilter);
     bool foundChecked = menuItem->IsChecked();
     this->Connect(menuItem->GetId(), wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(FreeDVReporterDialog::OnIdleFilter));
@@ -474,7 +523,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
         this->Connect(wxID_HIGHEST + 200 + item, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(FreeDVReporterDialog::OnIdleFilter));
     }
 
-    menuItem = idleLongerThanMenu_->Append(wxID_HIGHEST + 200, "Custom...", wxEmptyString, wxITEM_CHECK);
+    menuItem = idleLongerThanMenu_->Append(wxID_HIGHEST + 200, _("Custom..."), wxEmptyString, wxITEM_CHECK);
     menuItem->Check(!foundChecked);
     this->Connect(wxID_HIGHEST + 200, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(FreeDVReporterDialog::OnIdleFilter));
 
@@ -624,7 +673,11 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     
     m_listSpots->Connect(wxEVT_DATAVIEW_SELECTION_CHANGED, wxDataViewEventHandler(FreeDVReporterDialog::OnItemSelectionChanged), NULL, this);
     m_listSpots->Connect(wxEVT_DATAVIEW_ITEM_ACTIVATED, wxDataViewEventHandler(FreeDVReporterDialog::OnItemDoubleClick), NULL, this);
-    m_listSpots->Connect(wxEVT_MOTION, wxMouseEventHandler(FreeDVReporterDialog::AdjustToolTip), NULL, this);
+    // (On the rows' window: where the list is wxWidgets' generic one, as on
+    // Windows, the rows are a child window that gets the pointer's motion,
+    // which isn't passed on to the list itself.)
+    listRowsWindow_()->Connect(wxEVT_MOTION, wxMouseEventHandler(FreeDVReporterDialog::AdjustToolTip), NULL, this);
+    listRowsWindow_()->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnListLeftDown), NULL, this);
     m_listSpots->Connect(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, wxDataViewEventHandler(FreeDVReporterDialog::OnItemRightClick), NULL, this);
     m_listSpots->Connect(wxEVT_DATAVIEW_COLUMN_HEADER_CLICK, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnClick), NULL, this);
     m_listSpots->Connect(wxEVT_DATAVIEW_COLUMN_HEADER_RIGHT_CLICK, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnHeaderRightClick), NULL, this);
@@ -656,6 +709,22 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     m_trackFreqBand->Connect(wxEVT_RADIOBUTTON, wxCommandEventHandler(FreeDVReporterDialog::OnFilterTrackingEnable), NULL, this);
     m_trackExactFreq->Connect(wxEVT_RADIOBUTTON, wxCommandEventHandler(FreeDVReporterDialog::OnFilterTrackingEnable), NULL, this);
     
+    // Window names, used by GUI test scripts to find controls (see test/gui).
+    SetName("reporter");
+    m_listSpots->SetName("reporter.listSpots");
+    m_buttonOK->SetName("reporter.btnClose");
+    m_buttonSendQSY->SetName("reporter.btnSendQSY");
+    m_buttonDisplayWebpage->SetName("reporter.btnWebsite");
+    m_bandFilter->SetName("reporter.cbBandFilter");
+    m_trackFrequency->SetName("reporter.ckTrackFrequency");
+    m_trackFreqBand->SetName("reporter.rbTrackFreqBand");
+    m_trackExactFreq->SetName("reporter.rbTrackExactFreq");
+    m_filterStatus->SetName("reporter.stFilterStatus");
+    m_statusMessage->SetName("reporter.cbStatusMessage");
+    getMsgPopup()->SetName("reporter.lbSavedMessages");
+    m_buttonSend->SetName("reporter.btnSend");
+    m_buttonClear->SetName("reporter.btnClear");
+
     // Update status message and MRU list
     m_statusMessage->SetValue(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterStatusText);
     for (auto& msg : wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts.get())
@@ -708,7 +777,8 @@ FreeDVReporterDialog::~FreeDVReporterDialog()
     
     m_listSpots->Disconnect(wxEVT_DATAVIEW_SELECTION_CHANGED, wxDataViewEventHandler(FreeDVReporterDialog::OnItemSelectionChanged), NULL, this);
     m_listSpots->Disconnect(wxEVT_DATAVIEW_ITEM_ACTIVATED, wxDataViewEventHandler(FreeDVReporterDialog::OnItemDoubleClick), NULL, this);
-    m_listSpots->Disconnect(wxEVT_MOTION, wxMouseEventHandler(FreeDVReporterDialog::AdjustToolTip), NULL, this);
+    listRowsWindow_()->Disconnect(wxEVT_MOTION, wxMouseEventHandler(FreeDVReporterDialog::AdjustToolTip), NULL, this);
+    listRowsWindow_()->Disconnect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnListLeftDown), NULL, this);
     m_listSpots->Disconnect(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, wxDataViewEventHandler(FreeDVReporterDialog::OnItemRightClick), NULL, this);
     m_listSpots->Disconnect(wxEVT_DATAVIEW_COLUMN_HEADER_CLICK, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnClick), NULL, this);
     m_listSpots->Disconnect(wxEVT_DATAVIEW_COLUMN_HEADER_RIGHT_CLICK, wxDataViewEventHandler(FreeDVReporterDialog::OnColumnHeaderRightClick), NULL, this);
@@ -766,45 +836,33 @@ void FreeDVReporterDialog::refreshLayout()
 
     if (wxGetApp().appConfiguration.reportingConfiguration.useMetricDistances)
     {
-        item->SetTitle("km ");
+        item->SetTitle(_("km"));
     }
     else
     {
-        item->SetTitle("Miles");
+        item->SetTitle(_("Miles"));
     }
     
     // Refresh frequency units as appropriate.
     item = getColumnForModelColId_(FREQUENCY_COL);
-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-    {
-        item->SetTitle("kHz");
-    }
-    else
-    {
-        item->SetTitle("MHz");
-    }
+    item->SetTitle(frequencyColumnTitle_());
 
     // Change direction/heading column label based on preferences
     item = getColumnForModelColId_(HEADING_COL);
     auto renderer = item->GetRenderer();
     if (wxGetApp().appConfiguration.reportingConfiguration.reportingDirectionAsCardinal)
     {
-        item->SetTitle("Dir");
+        // TRANSLATORS: Abbreviation of "Direction".
+        item->SetTitle(_("Dir"));
         item->SetAlignment(wxALIGN_LEFT);
         renderer->SetAlignment(wxALIGN_LEFT | wxALIGN_CENTRE_VERTICAL);
     }
     else
     {
-        item->SetTitle("Hdg");
+        item->SetTitle(_("Hdg"));
         item->SetAlignment(wxALIGN_RIGHT);
         renderer->SetAlignment(wxALIGN_RIGHT | wxALIGN_CENTRE_VERTICAL);
     }
-    
-    // Hide/show legacy columns
-    item = getColumnForModelColId_(LAST_RX_MODE_COL);
-    item->SetHidden(!wxGetApp().appConfiguration.enableLegacyModes || !wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnVisibility->at(LAST_RX_MODE_COL));
-    auto menuItem = showMenu_->FindChildItem(wxID_HIGHEST + 100 + LAST_RX_MODE_COL);
-    menuItem->Enable(wxGetApp().appConfiguration.enableLegacyModes);
 
     // Update filter status in window
     updateFilterStatus_();
@@ -828,7 +886,8 @@ void FreeDVReporterDialog::updateFilterStatus_()
 
     if (wxGetApp().appConfiguration.reportingConfiguration.freedvReporterEnableMaxIdleFilter)
     {
-        labelText = wxString::Format("Idle %d", (int)wxGetApp().appConfiguration.reportingConfiguration.freedvReporterMaxIdleMinutes);
+        // TRANSLATORS: %d is a number of minutes.
+        labelText = wxString::Format(_("Idle %d"), (int)wxGetApp().appConfiguration.reportingConfiguration.freedvReporterMaxIdleMinutes);
     }
     else
     {
@@ -873,11 +932,11 @@ void FreeDVReporterDialog::OnShowColumn(wxCommandEvent& event)
 {
     // Invert visibility value
     auto columnId = event.GetId() - wxID_HIGHEST - 100;
-    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnVisibility->at(columnId) = 
-        !wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnVisibility->at(columnId);
-
-    auto newColValue =
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnVisibility->at(columnId);
+    bool newColValue = false;
+    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterColumnVisibility.update([&](std::vector<bool>& visibility) {
+        visibility.at(columnId) = !visibility.at(columnId);
+        newColValue = visibility.at(columnId);
+    });
 
     // Note: the event's object is the menu, not the item that was chosen.
     wxMenuItem* menuItem = showMenu_->FindItem(event.GetId());
@@ -936,7 +995,7 @@ void FreeDVReporterDialog::OnIdleFilter(wxCommandEvent& event)
                 // No changes needed, other than putting the check marks back to
                 // reflect what's in effect (selecting "Custom..." changed them).
                 bool filterEnabled = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterEnableMaxIdleFilter;
-                auto currentMinutes = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterMaxIdleMinutes;
+                auto currentMinutes = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterMaxIdleMinutes.get();
                 auto menuItems = idleLongerThanMenu_->GetMenuItems();
                 bool found = false;
                 for (auto& item : menuItems)
@@ -1042,11 +1101,6 @@ void FreeDVReporterDialog::OnSystemColorChanged(wxSysColourChangedEvent& event)
     event.Skip();
 }
 
-void FreeDVReporterDialog::OnInitDialog(wxInitDialogEvent&)
-{
-    // TBD
-}
-
 void FreeDVReporterDialog::OnShow(wxShowEvent&)
 {
     wxGetApp().appConfiguration.reporterWindowVisible = true;
@@ -1127,7 +1181,7 @@ void FreeDVReporterDialog::OnSendQSY(wxCommandEvent&)
         model->requestQSY(selected, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency, ""); // Custom message TBD
         
         wxString fullMessage = wxString::Format(_("QSY request sent to %s"), model->getCallsign(selected));
-        wxMessageBox(fullMessage, wxT("FreeDV Reporter"), wxOK | wxICON_INFORMATION, this);
+        wxMessageBox(fullMessage, _("FreeDV Reporter"), wxOK | wxICON_INFORMATION, this);
 
         DeselectItem();
     }
@@ -1135,8 +1189,9 @@ void FreeDVReporterDialog::OnSendQSY(wxCommandEvent&)
 
 void FreeDVReporterDialog::OnOpenWebsite(wxCommandEvent&)
 {
-    std::string url = std::string("https://") + (const char*)wxGetApp().appConfiguration.reportingConfiguration.freedvReporterHostname->utf8_str() + "/";
-    wxLaunchDefaultBrowser(url);
+    auto hostname = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterHostname.get();
+    std::string url = std::string("https://") + (const char*)hostname.utf8_str() + "/";
+    LaunchBrowser(url);
     DeselectItem();
 }
 
@@ -1417,10 +1472,20 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::updateHighlights()
         wxDataViewItemArray itemsChanged;
         wxDataViewItemArray itemsDeleted;
         bool contentChanged = false;
+
+        // A highlight changing doesn't change any text, so it doesn't need
+        // columnsNeedAutosize_'s refit of every row (on Windows, a full
+        // autosizeColumns()). macOS still gets the column relayout of
+        // setColumnAutosize_(true) after one, which its rendering needs (see
+        // setColumnAutosize_()).
+        bool highlightChanged = false;
         for (auto& item : allReporterData_)
         {
             if (item.second->isPendingDelete)
             {
+                // GCOVR_EXCL_START: every place that sets isPendingDelete
+                // clears isVisible in the same handler, so no row is ever
+                // both; the removal below has already happened by then.
                 if (item.second->isVisible)
                 {
                     setColumnAutosize_(false);
@@ -1439,6 +1504,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::updateHighlights()
                         selectionRemoved = true;
                     }
                 }
+                // GCOVR_EXCL_STOP
                 continue;
             }
             auto reportData = item.second;
@@ -1538,13 +1604,20 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::updateHighlights()
 
                         wxDataViewItem dvi(reportData);
                         itemsChanged.Add(dvi);
+
+                        if (isHighlightUpdated)
+                        {
+                            highlightChanged = true;
+                        }
                     }
                 }
             }
         }
-            
+
         if (itemsChanged.size() > 0)
         {
+            // Autosizing off while the rows change: with it on, macOS
+            // measures every row for each one (see setColumnAutosize_()).
             setColumnAutosize_(false);
             ItemsChanged(itemsChanged);
         }
@@ -1558,7 +1631,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::updateHighlights()
             parent_->CallAfter([this]() { parent_->DeselectItem(); });
         }
         
-        if (contentChanged || columnsNeedWidthCheck_ || columnsNeedAutosize_)
+        if (contentChanged || columnsNeedWidthCheck_ || columnsNeedAutosize_ || highlightChanged)
         {
 #if defined(__APPLE__) || defined(WIN32)
             // Refitting measures every row of every column, so only do it when the
@@ -1591,6 +1664,12 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::updateHighlights()
                 setColumnAutosize_(true);
 #endif // defined(WIN32)
             }
+#if defined(__APPLE__)
+            else if (highlightChanged)
+            {
+                setColumnAutosize_(true);
+            }
+#endif // defined(__APPLE__)
         }
     };
     fnQueue_.push_back(std::move(handler));
@@ -1671,25 +1750,339 @@ void FreeDVReporterDialog::OnFilterTrackingEnable(wxCommandEvent&)
 
 void FreeDVReporterDialog::OnItemDoubleClick(wxDataViewEvent& event)
 {
-    if (event.GetItem().IsOk())
+    qsyToStation_(event.GetItem());
+}
+
+void FreeDVReporterDialog::qsyToStation_(wxDataViewItem const& item)
+{
+    if (item.IsOk())
     {
+        // Once per double-click, which may be seen both by the list and by
+        // isSecondFrequencyClick_().
+        int doubleClickMs = doubleClickMs_();
+        wxLongLong now = wxGetLocalTimeMillis();
+        if (item == qsyItem_ && (now - qsyTime_) <= doubleClickMs)
+        {
+            // (Still leaving nothing selected: on macOS the list's own
+            // double-click selects the row again before it's seen.)
+            DeselectItem();
+            return;
+        }
+        qsyItem_ = item;
+        qsyTime_ = now;
+        freqClickItem_ = wxDataViewItem();
+
         FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
-        auto frequency = model->getFrequency(event.GetItem());
-        if (wxGetApp().rigFrequencyController && 
+        wxDataViewItem stationItem = item;
+        auto frequency = model->getFrequency(stationItem);
+        auto sideband = model->getSideband(stationItem);
+        auto rigController = snapshotRigFrequencyController();
+        if (rigController && 
             (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges || 
             wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly))
         {
-            wxGetApp().rigFrequencyController->setFrequency(frequency);
+            // On their sideband too, where they've said, while there (as the
+            // main window then picks the mode: see MainFrame::getCurrentMode_()).
+            wxGetApp().followSideband(frequency, sideband);
+
+            rigController->setFrequency(frequency);
 
             if (wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges)
             {
-                bool useAnalog = 
-                    wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes || g_analog.load(std::memory_order_relaxed);
-                wxGetApp().rigFrequencyController->setMode(GetModeForFrequency(frequency, useAnalog));
+                bool useAnalog = g_analog.load(std::memory_order_relaxed);
+                rigController->setMode(
+                    GetModeForSideband(
+                        frequency, 
+                        sideband,
+                        wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes, 
+                        useAnalog));
             }
         }
         DeselectItem();
     }
+}
+
+bool FreeDVReporterDialog::showTipWindow_(wxString const& text, wxRect rect)
+{
+#if wxCHECK_VERSION(3,3,2)
+    if (!IsActive() || tipWindow_)
+#else
+    if (!IsActive() || tipWindow_ != nullptr)
+#endif  // wxCHECK_VERSION(3,3,2)
+    {
+        return false;
+    }
+
+#if defined(__WXOSX__)
+    // On macOS a tip window that's closed (a click, or the pointer leaving
+    // it) is only hidden, wxWidgets expecting it to lose the focus and be
+    // destroyed then, which it doesn't; so earlier ones go now.
+    std::vector<wxWindow*> closedTips;
+    for (auto child : m_listSpots->GetChildren())
+    {
+        if (wxDynamicCast(child, wxPopupTransientWindow) != nullptr && !child->IsShown() && !child->IsBeingDeleted())
+        {
+            closedTips.push_back(child);
+        }
+    }
+    for (auto tip : closedTips)
+    {
+        tip->Destroy();
+    }
+#endif // defined(__WXOSX__)
+
+    // Use screen coordinates to determine bounds. (The cell's are the
+    // list's, as with HitTest().)
+    rect.Offset(m_listSpots->GetScreenPosition());
+
+#if wxCHECK_VERSION(3,3,2)
+    tipWindow_ = wxTipWindow::New(m_listSpots, text, 1000, &rect);
+#else
+    tipWindow_ = new wxTipWindow(m_listSpots, text, 1000, &tipWindow_, &rect);
+#endif // wxCHECK_VERSION(3,3,2)
+    
+    tipWindow_->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
+    tipWindow_->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
+    tipWindow_->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
+    tipWindow_->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
+    tipWindow_->Bind(wxEVT_SHOW, &FreeDVReporterDialog::OnTipShow, this);
+    
+    // Make sure we actually override behavior of needed events inside the tooltip.
+    for (auto& child : tipWindow_->GetChildren())
+    {
+        child->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
+        child->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
+        child->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
+        child->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
+        child->Bind(wxEVT_MOTION, &FreeDVReporterDialog::OnTipMotion, this);
+    }
+    tipBounds_ = rect;
+    tipGeneration_++;
+    return true;
+}
+
+void FreeDVReporterDialog::OnTipMotion(wxMouseEvent&)
+{
+    // The tip goes once the pointer's off the cell. Not left to wxTipWindow
+    // (so the event isn't skipped): while it has the mouse on Linux, the
+    // motion it's given is in the list's coordinates, not its own, which it
+    // takes for the pointer having left, closing at the first movement.
+    if (!tipBounds_.Contains(wxGetMousePosition()))
+    {
+        // (Not while it's handling its own event.)
+        int generation = tipGeneration_;
+        CallAfter([this, generation]() {
+            if (generation == tipGeneration_)
+            {
+                closeTooltip();
+                freqTipItem_ = wxDataViewItem();
+            }
+        });
+    }
+}
+
+wxWindow* FreeDVReporterDialog::listRowsWindow_()
+{
+#if defined(wxHAS_GENERIC_DATAVIEWCTRL)
+    // The rows are drawn in a child window, which gets their mouse events.
+    return m_listSpots->GetMainWindow();
+#else
+    return m_listSpots;
+#endif // defined(wxHAS_GENERIC_DATAVIEWCTRL)
+}
+
+bool FreeDVReporterDialog::isFrequencyTipShown_(wxDataViewItem const& item)
+{
+#if defined(FREQUENCY_TIP_IS_TOOLTIP)
+    // (The tip window's only ever the message's.)
+    wxUnusedVar(item);
+    return false;
+#else
+    // (On macOS a closed tip window is only hidden until it's destroyed.)
+    return tipWindow_ && tipWindow_->IsShown() && freqTipItem_.IsOk() &&
+        (!item.IsOk() || item == freqTipItem_);
+#endif // defined(FREQUENCY_TIP_IS_TOOLTIP)
+}
+
+#if defined(FREQUENCY_TIP_IS_TOOLTIP)
+void FreeDVReporterDialog::setFrequencyTooltip_(wxDataViewItem const& item)
+{
+    freqTipItem_ = item;
+
+    wxString text;
+    if (item.IsOk())
+    {
+        FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
+        wxDataViewItem tipItem = item;
+        text = model->getDialFrequencyTip(tipItem);
+    }
+
+    // By the text rather than the row, so that a station changing frequency
+    // or sideband under the pointer updates it.
+    if (text == freqTipText_)
+    {
+        return;
+    }
+    freqTipText_ = text;
+
+    if (text != wxT(""))
+    {
+        m_listSpots->SetToolTip(text);
+    }
+    else
+    {
+        m_listSpots->UnsetToolTip();
+    }
+}
+#endif // defined(FREQUENCY_TIP_IS_TOOLTIP)
+
+void FreeDVReporterDialog::forgetFrequencyTip_(wxDataViewItem const& item)
+{
+#if defined(FREQUENCY_TIP_IS_TOOLTIP)
+    if (item.IsOk() && item == freqTipItem_)
+    {
+        setFrequencyTooltip_(wxDataViewItem());
+    }
+#else
+    if (isFrequencyTipShown_(item))
+    {
+        closeTooltip();
+        freqTipItem_ = wxDataViewItem();
+    }
+#endif // defined(FREQUENCY_TIP_IS_TOOLTIP)
+}
+
+void FreeDVReporterDialog::showFrequencyTip_(wxDataViewItem const& item, wxDataViewColumn* col)
+{
+    // Not back straight after a click closed one (selecting the row brings
+    // it back): the second click of a double-click would go to it.
+    if (wxGetLocalTimeMillis() - tipClosedTime_ <= doubleClickMs_())
+    {
+        return;
+    }
+
+    FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
+    wxDataViewItem tipItem = item;
+    wxString text = model->getDialFrequencyTip(tipItem);
+    if (text == wxT(""))
+    {
+        return;
+    }
+
+    wxRect rect = m_listSpots->GetItemRect(item, col);
+    if (!showTipWindow_(text, rect))
+    {
+        return;
+    }
+    freqTipItem_ = item;
+    freqTipColumn_ = col;
+    freqTipText_ = text;
+    freqTipRect_ = rect;
+    freqTipRect_.Offset(m_listSpots->GetScreenPosition());
+
+    // For the GUI tests, which can't read what a tip window draws.
+    tipWindow_->SetName(wxT("reporter.frequencyTip"));
+    tipWindow_->SetLabel(text);
+}
+
+void FreeDVReporterDialog::refreshFrequencyTip_(wxDataViewItem const& item)
+{
+#if defined(FREQUENCY_TIP_IS_TOOLTIP)
+    if (item.IsOk() && item == freqTipItem_)
+    {
+        setFrequencyTooltip_(item);
+    }
+#else
+    if (!item.IsOk() || !isFrequencyTipShown_(item))
+    {
+        return;
+    }
+
+    FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
+    wxDataViewItem tipItem = item;
+    if (model->getDialFrequencyTip(tipItem) == freqTipText_)
+    {
+        return;
+    }
+
+    // A new tip in its place (or none, if there's nothing to say now).
+    wxDataViewColumn* col = freqTipColumn_;
+    closeTooltip();
+    freqTipItem_ = wxDataViewItem();
+    showFrequencyTip_(item, col);
+#endif // defined(FREQUENCY_TIP_IS_TOOLTIP)
+}
+
+int FreeDVReporterDialog::doubleClickMs_()
+{
+    int doubleClickMs = wxSystemSettings::GetMetric(wxSYS_DCLICK_MSEC, this);
+    return (doubleClickMs > 0) ? doubleClickMs : 500;
+}
+
+bool FreeDVReporterDialog::isSecondFrequencyClick_(wxDataViewItem const& item)
+{
+    if (!item.IsOk() || item != freqClickItem_)
+    {
+        return false;
+    }
+
+    int doubleClickMs = doubleClickMs_();
+    bool isSecond = (wxGetLocalTimeMillis() - freqClickTime_) <= doubleClickMs;
+    freqClickItem_ = wxDataViewItem();
+    return isSecond;
+}
+
+void FreeDVReporterDialog::OnListLeftDown(wxMouseEvent& event)
+{
+    event.Skip();
+
+    const wxPoint pt = wxGetMousePosition();
+    wxDataViewItem item;
+    wxDataViewColumn* col = nullptr;
+    m_listSpots->HitTest(pt - m_listSpots->GetScreenPosition(), item, col);
+    bool onFrequency = item.IsOk() && col != nullptr && col->GetModelColumn() == FREQUENCY_COL;
+
+    // The click the tip took already counted (see OnLeftClickTooltip()),
+    // should wxWidgets pass that same one on here too: counted again, a
+    // single click would be taken for a double-click and move the radio.
+    // (Told apart by the system's timestamp, which a click passed on
+    // keeps: a time window would also swallow the second click of a quick
+    // double-click whose first closed the tip.)
+    if (tipClickTimestamp_ != 0 && event.GetTimestamp() == tipClickTimestamp_)
+    {
+        return;
+    }
+
+    if (onFrequency && isSecondFrequencyClick_(item))
+    {
+        qsyToStation_(item);
+        return;
+    }
+
+    // On macOS and Linux a click with a tip up goes to the tip, which
+    // closes, and wxWidgets then passes it on to the list as this event,
+    // which the list itself never sees: so the row's selected here, and
+    // if it's a Frequency cell, a second click is looked out for.
+    if (wxGetLocalTimeMillis() - tipClosedTime_ <= TIP_CLOSING_CLICK_MS)
+    {
+        selectRowUnderPointerLater_();
+        if (onFrequency)
+        {
+            freqClickItem_ = item;
+            freqClickTime_ = wxGetLocalTimeMillis();
+        }
+    }
+}
+
+void FreeDVReporterDialog::OnTipShow(wxShowEvent& event)
+{
+    // (A click, as it's the tip closing itself: when the pointer leaves the
+    // cell, it's closed with closeTooltip(), which clears this again.)
+    if (!event.IsShown())
+    {
+        tipClosedTime_ = wxGetLocalTimeMillis();
+    }
+    event.Skip();
 }
 
 void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
@@ -1700,8 +2093,26 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
     
     wxRect rect;
     wxDataViewItem item;
-    wxDataViewColumn* col;
+    wxDataViewColumn* col = nullptr;
     m_listSpots->HitTest(wxPoint(mouseX, mouseY), item, col);
+
+#if defined(FREQUENCY_TIP_IS_TOOLTIP)
+    // The Frequency cell's tip is an ordinary tooltip, so it's set even
+    // while this window isn't active: hovering over the list from the main
+    // window still shows it.
+    bool onFrequency = item.IsOk() && col != nullptr && col->GetModelColumn() == FREQUENCY_COL;
+    setFrequencyTooltip_(onFrequency ? item : wxDataViewItem());
+#else
+    // A frequency tip goes once the pointer's off its cell. (wxTipWindow
+    // only sees the pointer leave while it has the mouse, which on Windows
+    // it hasn't.)
+    if (isFrequencyTipShown_() && !freqTipRect_.Contains(pt))
+    {
+        closeTooltip();
+        freqTipItem_ = wxDataViewItem();
+    }
+#endif // defined(FREQUENCY_TIP_IS_TOOLTIP)
+
     if (item.IsOk() && IsActive())
     {
         // Linux workaround to avoid inadvertent selections.
@@ -1709,57 +2120,87 @@ void FreeDVReporterDialog::AdjustToolTip(wxMouseEvent&)
 
         // Show popup corresponding to the full message.
         FreeDVReporterDataModel* model = (FreeDVReporterDataModel*)spotsDataModel_.get();
-        tempUserMessage_ = _("");
-        tempCallsign_ = _("");
+        tempUserMessage_ = wxT("");
+        tempCallsign_ = wxT("");
     
-        if (col->GetModelColumn() == USER_MESSAGE_COL)
+        // HitTest leaves col null when the point lands in a row but not on a
+        // column (the space after the last one, say), so read the column
+        // through a sentinel rather than dereferencing it three times.
+        const int modelCol = (col != nullptr) ? col->GetModelColumn() : -1;
+        if (modelCol == USER_MESSAGE_COL)
         {
             tempUserMessage_ = model->getUserMessage(item);
             rect = m_listSpots->GetItemRect(item, col);
-#if wxCHECK_VERSION(3,3,2)
-            if (IsActive() && !tipWindow_ && tempUserMessage_ != _(""))
-#else
-            if (IsActive() && tipWindow_ == nullptr && tempUserMessage_ != _(""))
-#endif  // wxCHECK_VERSION(3,3,2)
+            if (tempUserMessage_ != wxT("") && showTipWindow_(tempUserMessage_, rect))
             {
-                // Use screen coordinates to determine bounds.
-                auto pos = rect.GetPosition();
-                rect.SetPosition(ClientToScreen(pos));
-
-#if wxCHECK_VERSION(3,3,2)
-                tipWindow_ = wxTipWindow::New(m_listSpots, tempUserMessage_, 1000, &rect);
-#else
-                tipWindow_ = new wxTipWindow(m_listSpots, tempUserMessage_, 1000, &tipWindow_, &rect);
-#endif // wxCHECK_VERSION(3,3,2)
-                
-                tipWindow_->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
-                tipWindow_->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
-                tipWindow_->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
-                tipWindow_->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
-            
-                // Make sure we actually override behavior of needed events inside the tooltip.
-                for (auto& child : tipWindow_->GetChildren())
-                {
-                    child->Connect(wxEVT_RIGHT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::SkipMouseEvent), NULL, this);
-                    child->Connect(wxEVT_CONTEXT_MENU, wxContextMenuEventHandler(FreeDVReporterDialog::OnRightClickSpotsList), NULL, this);
-                    child->Connect(wxEVT_LEFT_DOWN, wxMouseEventHandler(FreeDVReporterDialog::OnLeftClickTooltip), NULL, this);
-                    child->Connect(wxEVT_MOUSEWHEEL, wxMouseEventHandler(FreeDVReporterDialog::OnMouseWheelTooltip), NULL, this);
-                }
+#if !defined(FREQUENCY_TIP_IS_TOOLTIP)
+                freqTipItem_ = wxDataViewItem();
+#endif // !defined(FREQUENCY_TIP_IS_TOOLTIP)
             }
         }
-        else if (col->GetModelColumn() == CALLSIGN_COL)
+#if !defined(FREQUENCY_TIP_IS_TOOLTIP)
+        else if (modelCol == FREQUENCY_COL)
+        {
+            showFrequencyTip_(item, col);
+        }
+#endif // !defined(FREQUENCY_TIP_IS_TOOLTIP)
+        else if (modelCol == CALLSIGN_COL)
         {
             tempCallsign_ = model->getCallsign(item);
         }
-        else if (col->GetModelColumn() == LAST_RX_CALLSIGN_COL)
+        else if (modelCol == LAST_RX_CALLSIGN_COL)
         {
             tempCallsign_ = model->getRxCallsign(item);
         }
     }
     else
     {
-        tempUserMessage_ = _("");
-        tempCallsign_ = _("");
+        tempUserMessage_ = wxT("");
+        tempCallsign_ = wxT("");
+    }
+}
+
+wxString FreeDVReporterDialog::FreeDVReporterDataModel::getDialFrequencyTip(wxDataViewItem& item)
+{
+    if (!item.IsOk())
+    {
+        return wxT("");
+    }
+    auto data = (ReporterData*)item.GetID();
+    if (data->frequency == 0)
+    {
+        return wxT("");
+    }
+
+    // With dial frequencies, the cell already shows the dial: just the
+    // sideband, where the station reports one.
+    if (!showingCentreFrequency_())
+    {
+        switch (data->sideband)
+        {
+            case IReporter::Sideband::USB:
+                return wxT("USB");
+            case IReporter::Sideband::LSB:
+                return wxT("LSB");
+            default:
+                return wxT("");
+        }
+    }
+
+    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    wxString dialFreqString = ReportingConfiguration::HzToDisplayedFrequency(data->frequency, asKhz);
+    dialFreqString += asKhz ? _("kHz") : _("MHz");
+    switch (data->sideband)
+    {
+        case IReporter::Sideband::USB:
+            // TRANSLATORS: the first %s is a frequency with its units, e.g.
+            // 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
+            return wxString::Format(_("%s %s dial"), dialFreqString, wxT("USB"));
+        case IReporter::Sideband::LSB:
+            return wxString::Format(_("%s %s dial"), dialFreqString, wxT("LSB"));
+        default:
+            // TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
+            return wxString::Format(_("%s dial"), dialFreqString);
     }
 }
 
@@ -1785,9 +2226,8 @@ void FreeDVReporterDialog::OnMouseWheelTooltip(wxMouseEvent& event)
     event.Skip();
 }
 
-void FreeDVReporterDialog::OnLeftClickTooltip(wxMouseEvent& event)
+void FreeDVReporterDialog::selectRowUnderPointerLater_()
 {
-    // Ensure that item is selected after tooltip closes
     CallAfter([this]() {
         const wxPoint pt = wxGetMousePosition();
         int mouseX = pt.x - m_listSpots->GetScreenPosition().x;
@@ -1801,6 +2241,32 @@ void FreeDVReporterDialog::OnLeftClickTooltip(wxMouseEvent& event)
             m_listSpots->Select(item);
         }
     });
+}
+
+void FreeDVReporterDialog::OnLeftClickTooltip(wxMouseEvent& event)
+{
+    tipClickTimestamp_ = event.GetTimestamp();
+
+    // A click while the pointer's over a station's Frequency cell, which
+    // the tip has taken: the first of a double-click, perhaps, or the
+    // second if the tip came back in between.
+    if (isFrequencyTipShown_())
+    {
+        wxDataViewItem item = freqTipItem_;
+        if (isSecondFrequencyClick_(item))
+        {
+            CallAfter([this, item]() { qsyToStation_(item); });
+        }
+        else
+        {
+            freqClickItem_ = item;
+            freqClickTime_ = wxGetLocalTimeMillis();
+        }
+        freqTipItem_ = wxDataViewItem();
+    }
+
+    // Ensure that item is selected after tooltip closes
+    selectRowUnderPointerLater_();
     
     // Allow tip window to handle event
     event.Skip();
@@ -1964,17 +2430,17 @@ void FreeDVReporterDialog::OnColumnHeaderRightClick(wxDataViewEvent& event)
         ColumnFilterOperator op;
         const char* label;
     } opItems[] = {
-        {FILTER_GTE, ">= (Greater or equal to)"},
-        {FILTER_GT,  ">  (Greater than)"},
-        {FILTER_EQ,  "=  (Equal to)"},
-        {FILTER_NEQ, "!= (Not equal to)"},
-        {FILTER_LT,  "<  (Less than)"},
-        {FILTER_LTE, "<= (Less or equal to)"},
+        {FILTER_GTE, wxTRANSLATE(">= (Greater or equal to)")},
+        {FILTER_GT,  wxTRANSLATE(">  (Greater than)")},
+        {FILTER_EQ,  wxTRANSLATE("=  (Equal to)")},
+        {FILTER_NEQ, wxTRANSLATE("!= (Not equal to)")},
+        {FILTER_LT,  wxTRANSLATE("<  (Less than)")},
+        {FILTER_LTE, wxTRANSLATE("<= (Less or equal to)")},
     };
 
     for (auto& opItem : opItems)
     {
-        auto menuItem = menu.Append(wxID_ANY, wxString(opItem.label), wxEmptyString, wxITEM_CHECK);
+        auto menuItem = menu.Append(wxID_ANY, wxGetTranslation(opItem.label), wxEmptyString, wxITEM_CHECK);
         if (hasFilter && currentOp == opItem.op)
         {
             menuItem->Check(true);
@@ -2007,7 +2473,7 @@ void FreeDVReporterDialog::OnColumnHeaderRightClick(wxDataViewEvent& event)
         m->refreshAllRows();
     }, clearItem->GetId());
 
-    m_listSpots->PopupMenu(&menu);
+    ShowPopupMenu(m_listSpots, &menu);
     event.Skip();
 }
 
@@ -2054,17 +2520,17 @@ void FreeDVReporterDialog::OnItemRightClick(wxDataViewEvent&)
     int mouseX = pt.x - m_listSpots->GetScreenPosition().x;
     int mouseY = pt.y - m_listSpots->GetScreenPosition().y;
     
-    if (tempUserMessage_ != _(""))
+    if (tempUserMessage_ != wxT(""))
     {
         // 170 here has been determined via experimentation to avoid an issue 
         // on some KDE installations where the popup menu immediately closes after
         // right-clicking. This in effect causes the popup to open to the left of
         // the mouse pointer.
-        m_listSpots->PopupMenu(spotsPopupMenu_, wxPoint(mouseX - 170, mouseY));
+        ShowPopupMenu(m_listSpots, spotsPopupMenu_, wxPoint(mouseX - 170, mouseY));
     }
-    else if (tempCallsign_ != _(""))
+    else if (tempCallsign_ != wxT(""))
     {
-        m_listSpots->PopupMenu(callsignPopupMenu_, wxPoint(mouseX, mouseY));
+        ShowPopupMenu(m_listSpots, callsignPopupMenu_, wxPoint(mouseX, mouseY));
     }
 }
 
@@ -2082,25 +2548,25 @@ void FreeDVReporterDialog::OnCopyUserMessage(wxCommandEvent&)
 
 void FreeDVReporterDialog::OnQRZLookup(wxCommandEvent&)
 {
-    if (tempCallsign_ != _(""))
+    if (tempCallsign_ != wxT(""))
     {
-        wxLaunchDefaultBrowser(wxString::Format("https://www.qrz.com/db/%s", tempCallsign_));
+        LaunchBrowser(wxString::Format("https://www.qrz.com/db/%s", tempCallsign_));
     }
 }
 
 void FreeDVReporterDialog::OnHamQTHLookup(wxCommandEvent&)
 {
-    if (tempCallsign_ != _(""))
+    if (tempCallsign_ != wxT(""))
     {
-        wxLaunchDefaultBrowser(wxString::Format("https://www.hamqth.com/%s", tempCallsign_));
+        LaunchBrowser(wxString::Format("https://www.hamqth.com/%s", tempCallsign_));
     }
 }
 
 void FreeDVReporterDialog::OnHamCallLookup(wxCommandEvent&)
 {
-    if (tempCallsign_ != _(""))
+    if (tempCallsign_ != wxT(""))
     {
-        wxLaunchDefaultBrowser(wxString::Format("https://hamcall.net/call?callsign=%s", tempCallsign_));
+        LaunchBrowser(wxString::Format("https://hamcall.net/call?callsign=%s", tempCallsign_));
     }
 }
 
@@ -2246,11 +2712,7 @@ void FreeDVReporterDialog::OnStatusTextSend(wxCommandEvent&)
         popup->SetSelection(popup->FindString(statusMsg, true));
 
         // Preserve current state of the MRU list.
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->clear();
-        for (unsigned int index = 0; index < popup->GetCount(); index++)
-        {
-            wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->push_back(popup->GetString(index));
-        }
+        syncRecentStatusTexts_();
     }
 
     DeselectItem();
@@ -2266,7 +2728,7 @@ void FreeDVReporterDialog::OnStatusTextSendContextMenu(wxContextMenuEvent&)
                    && (int)popup->GetCount() < STATUS_MESSAGE_MRU_MAX_SIZE;
     setPopupMenu_->Enable(setSaveMenuItem_->GetId(), canSave);
     setPopupMenu_->Enable(saveMenuItem_->GetId(), canSave);
-    m_buttonSend->PopupMenu(setPopupMenu_);
+    ShowPopupMenu(m_buttonSend, setPopupMenu_);
 }
 
 void FreeDVReporterDialog::OnStatusTextSendAndSaveMessage(wxCommandEvent& event)
@@ -2291,11 +2753,7 @@ void FreeDVReporterDialog::OnStatusTextSaveMessage(wxCommandEvent&)
         popup->SetSelection(popup->FindString(statusMsg, true));
 
         // Preserve current state of the MRU list.
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->clear();
-        for (unsigned int index = 0; index < popup->GetCount(); index++)
-        {
-            wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->push_back(popup->GetString(index));
-        }
+        syncRecentStatusTexts_();
     }
 }
 
@@ -2312,7 +2770,7 @@ void FreeDVReporterDialog::OnStatusTextClear(wxCommandEvent&)
 
 void FreeDVReporterDialog::OnStatusTextClearContextMenu(wxContextMenuEvent&)
 {
-    m_buttonClear->PopupMenu(clearPopupMenu_);
+    ShowPopupMenu(m_buttonClear, clearPopupMenu_);
 }
 
 void FreeDVReporterDialog::OnStatusTextClearSelected(wxCommandEvent&)
@@ -2327,18 +2785,14 @@ void FreeDVReporterDialog::OnStatusTextClearSelected(wxCommandEvent&)
             popup->Delete(location);
         }
 
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->clear();
-        for (unsigned int index = 0; index < popup->GetCount(); index++)
-        {
-            wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->push_back(popup->GetString(index));
-        }
+        syncRecentStatusTexts_();
     }
 }
 
 void FreeDVReporterDialog::OnStatusTextClearAll(wxCommandEvent&)
 {
     getMsgPopup()->Clear();
-    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->clear();
+    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts.setWithoutProcessing({});
 }
 
 wxListBox* FreeDVReporterDialog::getMsgPopup() const
@@ -2347,12 +2801,27 @@ wxListBox* FreeDVReporterDialog::getMsgPopup() const
     return ctrl ? static_cast<wxListBox*>(ctrl->GetControl()) : nullptr;
 }
 
+void FreeDVReporterDialog::syncRecentStatusTexts_()
+{
+    // Copies the popup list and hands it to the config element in one swap:
+    // the element is shared with other threads, so the stored vector must
+    // never be mutated in place.
+    auto popup = getMsgPopup();
+    std::vector<wxString> recent;
+    recent.reserve(popup->GetCount());
+    for (unsigned int index = 0; index < popup->GetCount(); index++)
+    {
+        recent.push_back(popup->GetString(index));
+    }
+    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts.setWithoutProcessing(recent);
+}
+
 void FreeDVReporterDialog::ShowMsgItemContextMenu(int itemIdx)
 {
     contextMenuSelectedIndex_ = itemIdx;
     msgItemPopupMenu_->Enable(addMsgMenuItem_->GetId(),
         getMsgPopup()->GetCount() < STATUS_MESSAGE_MRU_MAX_SIZE);
-    m_statusMessage->PopupMenu(msgItemPopupMenu_);
+    ShowPopupMenu(m_statusMessage, msgItemPopupMenu_);
 }
 
 void FreeDVReporterDialog::OnStatusMessageContextMenuEdit(wxCommandEvent&)
@@ -2385,11 +2854,7 @@ void FreeDVReporterDialog::OnStatusMessageContextMenuEdit(wxCommandEvent&)
     popup->Append(newText);
     contextMenuSelectedIndex_ = wxNOT_FOUND;
 
-    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->clear();
-    for (unsigned int index = 0; index < popup->GetCount(); index++)
-    {
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->push_back(popup->GetString(index));
-    }
+    syncRecentStatusTexts_();
     wxGetApp().appConfiguration.save(pConfig);
 }
 
@@ -2405,11 +2870,7 @@ void FreeDVReporterDialog::OnStatusMessageContextMenuDelete(wxCommandEvent&)
     popup->Delete(contextMenuSelectedIndex_);
     contextMenuSelectedIndex_ = wxNOT_FOUND;
 
-    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->clear();
-    for (unsigned int index = 0; index < popup->GetCount(); index++)
-    {
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->push_back(popup->GetString(index));
-    }
+    syncRecentStatusTexts_();
     wxGetApp().appConfiguration.save(pConfig);
 }
 
@@ -2433,11 +2894,7 @@ void FreeDVReporterDialog::OnStatusMessageContextMenuAdd(wxCommandEvent&)
 
     popup->Append(newText);
 
-    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->clear();
-    for (unsigned int index = 0; index < popup->GetCount(); index++)
-    {
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRecentStatusTexts->push_back(popup->GetString(index));
-    }
+    syncRecentStatusTexts_();
     wxGetApp().appConfiguration.save(pConfig);
 }
 
@@ -2651,16 +3108,6 @@ FreeDVReporterDialog::FilterFrequency FreeDVReporterDialog::getFilterForFrequenc
     return GetFilterForFrequency(freq);
 }
 
-bool FreeDVReporterDialog::FreeDVReporterDataModel::filtersEnabled() const
-{
-    return
-        (currentBandFilter_ != FilterFrequency::BAND_ALL) ||
-        (wxGetApp().appConfiguration.reportingConfiguration.freedvReporterBandFilterTracksFrequency &&
-                wxGetApp().appConfiguration.reportingConfiguration.freedvReporterBandFilterTracksExactFreq) ||
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterEnableMaxIdleFilter ||
-        hasAnyColumnFilter();
-}
-
 void FreeDVReporterDialog::FreeDVReporterDataModel::setColumnFilter(int col, int op, const wxString& val)
 {
     if (col >= 0 && col < NUM_COLS)
@@ -2690,18 +3137,6 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::getColumnFilter(int col, int
     return false;
 }
 
-bool FreeDVReporterDialog::FreeDVReporterDataModel::hasAnyColumnFilter() const
-{
-    for (int col = 0; col < NUM_COLS; col++)
-    {
-        if (columnFilterOperators_[col] != FreeDVReporterDialog::FILTER_NONE)
-        {
-            return true;
-        }
-    }
-    return false;
-}
-
 bool FreeDVReporterDialog::FreeDVReporterDataModel::isNumericColumn_(int col)
 {
     return col == DISTANCE_COL || col == HEADING_COL || col == FREQUENCY_COL || col == SNR_COL;
@@ -2722,7 +3157,6 @@ wxString FreeDVReporterDialog::FreeDVReporterDataModel::getColumnDisplayValue_(R
         case USER_MESSAGE_COL:   return data->userMessage;
         case LAST_TX_DATE_COL:   return data->lastTx;
         case LAST_RX_CALLSIGN_COL: return data->lastRxCallsign;
-        case LAST_RX_MODE_COL:   return data->lastRxMode;
         case SNR_COL:            return data->snr;
         case LAST_UPDATE_DATE_COL: return data->lastUpdate;
         default:                 return "";
@@ -2798,14 +3232,15 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
                     rowNum = data->snrVal;
                     break;
                 case FREQUENCY_COL:
-                    // Filter value is entered in the same display units as the column (kHz or MHz)
+                    // Filter value is entered as the column shows it: in its
+                    // units (kHz or MHz), and as dial or centre.
                     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
                     {
-                        rowNum = data->frequency / 1000.0;
+                        rowNum = displayedFrequencyHz_(data->frequency) / 1000.0;
                     }
                     else
                     {
-                        rowNum = data->frequency / 1000000.0;
+                        rowNum = displayedFrequencyHz_(data->frequency) / 1000000.0;
                     }
                     break;
                 default:
@@ -2894,6 +3329,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::setReporter(std::shared_ptr<
         reporter_->setOnUserConnectFn(FreeDVReporter::ConnectionDataFn());
         reporter_->setOnUserDisconnectFn(FreeDVReporter::ConnectionDataFn());
         reporter_->setOnFrequencyChangeFn(FreeDVReporter::FrequencyChangeFn());
+        reporter_->setOnSidebandChangeFn(FreeDVReporter::SidebandChangeFn());
         reporter_->setOnTransmitUpdateFn(FreeDVReporter::TxUpdateFn());
         reporter_->setOnReceiveUpdateFn(FreeDVReporter::RxUpdateFn());
 
@@ -2917,6 +3353,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::setReporter(std::shared_ptr<
             reporter_->setOnUserConnectFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onUserConnectFn_, this, _1, _2, _3, _4, _5, _6, _7));
             reporter_->setOnUserDisconnectFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onUserDisconnectFn_, this, _1, _2, _3, _4, _5, _6, _7));
             reporter_->setOnFrequencyChangeFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_, this, _1, _2, _3, _4, _5));
+            reporter_->setOnSidebandChangeFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onSidebandChangeFn_, this, _1, _2));
             reporter_->setOnTransmitUpdateFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onTransmitUpdateFn_, this, _1, _2, _3, _4, _5, _6, _7));
             reporter_->setOnReceiveUpdateFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onReceiveUpdateFn_, this, _1, _2, _3, _4, _5, _6, _7));
 
@@ -2950,6 +3387,12 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::clearAllEntries_()
 
     columnsNeedWidthCheck_ = true;
 
+    // Every row is about to go, so a selection can't survive this either.
+    if (parent_->m_listSpots->GetSelection().IsOk())
+    {
+        parent_->CallAfter([this]() { parent_->DeselectItem(); });
+    }
+
     for (auto& row : allReporterData_)
     {
         if (row.second->isVisible)
@@ -2972,6 +3415,10 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::clearAllEntries_()
 #endif // defined(__linux__)
         }
 
+        // As in the user-disconnect handler: a tip still up for the row
+        // would otherwise outlive it (and keep a pointer to it once it's
+        // freed).
+        parent_->forgetFrequencyTip_(wxDataViewItem(row.second));
         row.second->isPendingDelete = true;
         row.second->deleteTime = wxDateTime::Now();
     }
@@ -3051,7 +3498,14 @@ int FreeDVReporterDialog::FreeDVReporterDataModel::Compare (const wxDataViewItem
             rightCopy.Trim(false);
             rightCopy.Trim(true);
 
-            if (leftCopy == "")
+            if (leftCopy == "" && rightCopy == "")
+            {
+                // Two blanks are equal; the tie-break below orders them.
+                // (Answering 1 both ways breaks the sort's ordering rules,
+                // which can crash it.)
+                result = 0;
+            }
+            else if (leftCopy == "")
             {
                 result = 1;
             }
@@ -3096,9 +3550,6 @@ int FreeDVReporterDialog::FreeDVReporterDataModel::Compare (const wxDataViewItem
             break;
         case LAST_RX_CALLSIGN_COL:
             result = leftData->lastRxCallsign.CmpNoCase(rightData->lastRxCallsign);
-            break;
-        case LAST_RX_MODE_COL:
-            result = leftData->lastRxMode.CmpNoCase(rightData->lastRxMode);
             break;
         case SNR_COL:
             result = compareNumbers(leftData->snrVal, rightData->snrVal);
@@ -3300,9 +3751,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::GetValue (wxVariant &variant
             case LAST_RX_CALLSIGN_COL:
                 variant = wxVariant(row->lastRxCallsign);
                 break;
-            case LAST_RX_MODE_COL:
-                variant = wxVariant(row->lastRxMode);
-                break;
             case SNR_COL:
                 variant = wxVariant(row->snr);
                 break;
@@ -3355,18 +3803,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::refreshAllRows()
     	}
 
         bool updated = false;
-        double frequencyUserReadable = kvp.second->frequency / 1000.0;
-        wxString frequencyString;
-        
-        if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-        {
-            frequencyString = wxNumberFormatter::ToString(frequencyUserReadable, 1);
-        }
-        else
-        {
-            frequencyUserReadable /= 1000.0;
-            frequencyString = wxNumberFormatter::ToString(frequencyUserReadable, 4);
-        }
+        wxString frequencyString = frequencyDisplayString_(kvp.second->frequency);
         
         updated |= kvp.second->freqString != frequencyString;
         kvp.second->freqString = frequencyString;
@@ -3697,6 +4134,9 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onUserDisconnectFn_(std::str
             auto item = iter->second;
             if (item->isVisible)
             {
+                wxDataViewItem dvi(item);
+                bool wasSelected = parent_->m_listSpots->GetSelection().GetID() == dvi.GetID();
+
 #if !defined(__linux__)
                 // For non-Linux/GTK, isVisible must be set to false prior to removal
                 // to avoid referencing deallocated memory during table updates (i.e.
@@ -3704,7 +4144,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onUserDisconnectFn_(std::str
                 item->isVisible = false;
 #endif // !defined(__linux__)
                 
-                wxDataViewItem dvi(item);
                 ItemDeleted(wxDataViewItem(nullptr), dvi);
                 
 #if defined(__linux__)
@@ -3715,7 +4154,17 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onUserDisconnectFn_(std::str
 #endif // defined(__linux__)
 
                 columnsNeedWidthCheck_ = true;
+
+                if (wasSelected)
+                {
+                    // As in updateHighlights(): leave nothing selected rather
+                    // than whatever row macOS moves the selection on to, and
+                    // turn off Request QSY with it.
+                    parent_->CallAfter([this]() { parent_->DeselectItem(); });
+                }
             }
+            // Its row's no longer under the pointer.
+            parent_->forgetFrequencyTip_(wxDataViewItem(item));
             item->isPendingDelete = true;
             item->deleteTime = wxDateTime::Now();
         }
@@ -3747,18 +4196,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
                 return;
             }
 
-            double frequencyUserReadable = frequencyHz / 1000.0;
-            wxString frequencyString;
-            
-            if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-            {
-                frequencyString = wxNumberFormatter::ToString(frequencyUserReadable, 1);
-            }
-            else
-            {
-                frequencyUserReadable /= 1000.0;
-                frequencyString = wxNumberFormatter::ToString(frequencyUserReadable, 4);
-            }
+            wxString frequencyString = frequencyDisplayString_(frequencyHz);
             auto lastUpdateTime = makeValidTime_(lastUpdate, iter->second->lastUpdateDate);
 
             auto sortingColumn = parent_->m_listSpots->GetSortingColumn();
@@ -3778,7 +4216,33 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
                 iter->second->isPendingUpdate = isDataChanged;
                 sortOnNextTimerInterval |= isChanged;
             }
+            parent_->refreshFrequencyTip_(wxDataViewItem(iter->second));
         }
+    };
+
+    fnQueue_.push_back(std::move(handler));
+}
+
+void FreeDVReporterDialog::FreeDVReporterDataModel::onSidebandChangeFn_(std::string sid, IReporter::Sideband sideband)
+{
+    std::unique_lock<std::mutex> lk(fnQueueMtx_);
+    CallbackHandler handler;
+    handler.sid = std::move(sid);
+    handler.sideband = sideband;
+    handler.fn = [this](CallbackHandler& handler) {
+        std::unique_lock<std::recursive_mutex> lk(const_cast<std::recursive_mutex&>(dataMtx_));
+
+        auto iter = allReporterData_.find(handler.sid);
+        if (iter == allReporterData_.end() || iter->second->isPendingDelete ||
+            iter->second->sideband == handler.sideband)
+        {
+            return;
+        }
+
+        // Only kept for the Frequency cell's tooltip (and for following the
+        // station's sideband on double-click): the row itself doesn't change.
+        iter->second->sideband = handler.sideband;
+        parent_->refreshFrequencyTip_(wxDataViewItem(iter->second));
     };
 
     fnQueue_.push_back(std::move(handler));
@@ -3823,7 +4287,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onTransmitUpdateFn_(std::str
                 txStatus = "TX";
             }
         
-            if (iter->second->status != _(RX_ONLY_STATUS))
+            if (iter->second->status != RX_ONLY_STATUS)
             {
                 isChanged |=
                     (isSortingColumn_(sortingColumn, STATUS_COL) && iter->second->status != txStatus) ||
@@ -3887,8 +4351,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onReceiveUpdateFn_(std::stri
 
             auto sortingColumn = parent_->m_listSpots->GetSortingColumn();
             bool isChanged = 
-                (isSortingColumn_(sortingColumn, LAST_RX_CALLSIGN_COL) && iter->second->lastRxCallsign != receivedCallsignWx) ||
-                (isSortingColumn_(sortingColumn, LAST_RX_MODE_COL) && iter->second->lastRxMode != rxModeWx);
+                (isSortingColumn_(sortingColumn, LAST_RX_CALLSIGN_COL) && iter->second->lastRxCallsign != receivedCallsignWx);
             bool isDataChanged =
                 iter->second->lastRxCallsign != receivedCallsignWx ||
                 iter->second->lastRxMode != rxModeWx;
@@ -3902,7 +4365,6 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onReceiveUpdateFn_(std::stri
                 // Frequency change--blank out SNR too.
                 isChanged |=
                     (isSortingColumn_(sortingColumn, LAST_RX_CALLSIGN_COL) && iter->second->lastRxCallsign != parent_->UNKNOWN_STR) ||
-                    (isSortingColumn_(sortingColumn, LAST_RX_MODE_COL) && iter->second->lastRxMode != parent_->UNKNOWN_STR) ||
                     (isSortingColumn_(sortingColumn, SNR_COL) && iter->second->snr != parent_->UNKNOWN_STR) ||
                     iter->second->lastRxDate.IsValid();
                 isDataChanged |=

@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -30,6 +30,7 @@
 #include "FilterConfiguration.h"
 #include "RigControlConfiguration.h"
 #include "ReportingConfiguration.h"
+#include "EventHandler.h"
 
 class FreeDVConfiguration : public WxWidgetsConfigStore
 {
@@ -65,9 +66,6 @@ public:
     
     ConfigurationDataElement<long> currentNotebookTab;
     
-    ConfigurationDataElement<long> squelchActive;
-    ConfigurationDataElement<long> squelchLevel;
-    
     ConfigurationDataElement<int> fifoSizeMs;
     ConfigurationDataElement<int> transmitLevel;
     ConfigurationDataElement<int> tuneLevel;
@@ -87,29 +85,19 @@ public:
     ConfigurationDataElement<int> voiceKeyerRepeats;
     
     ConfigurationDataElement<bool> halfDuplexMode;
-    ConfigurationDataElement<bool> multipleReceiveEnabled;
-    ConfigurationDataElement<bool> multipleReceiveOnSingleThread;
     
     ConfigurationDataElement<wxString> quickRecordRawPath;
     ConfigurationDataElement<wxString> quickRecordDecodedPath;
-    
-    ConfigurationDataElement<bool> freedv700Clip;
-    ConfigurationDataElement<bool> freedv700TxBPF;
-    
-    ConfigurationDataElement<int> noiseSNR;
     
     ConfigurationDataElement<bool> debugConsoleEnabled; // note: Windows only
     
     ConfigurationDataElement<bool> snrSlow;
     
     ConfigurationDataElement<bool> debugVerbose;
-    ConfigurationDataElement<bool> apiVerbose;
     
     ConfigurationDataElement<int> waterfallColor;
     ConfigurationDataElement<unsigned int> statsResetTimeSecs;
-    
-    ConfigurationDataElement<int> currentFreeDVMode;
-    
+        
     ConfigurationDataElement<int> currentSpectrumAveraging;
     
     ConfigurationDataElement<bool> experimentalFeatures;
@@ -126,12 +114,21 @@ public:
     
     ConfigurationDataElement<bool> showDecodeStats;
     
-    ConfigurationDataElement<bool> enableLegacyModes;
-
     ConfigurationDataElement<bool> autoStartOnLaunch;
 
     virtual void load(wxConfigBase* config) override;
     virtual void save(wxConfigBase* config) override;
+
+    // Copies to this configuration the settings that edited has but
+    // original doesn't, where both are copies of it made earlier (see
+    // copyFrom()): what was changed in edited since. Settings changed here
+    // meanwhile are left as they are unless edited changed them too. Says
+    // what the changes need to take effect (ConfigChange::Effect flags), and
+    // if that's anything, tells onChanged too.
+    uint32_t mergeChangesFrom(FreeDVConfiguration& original, FreeDVConfiguration& edited);
+
+    // Told of mergeChangesFrom()'s changes, on the thread it's called on.
+    EventHandler<uint32_t> onChanged;
 };
 
 #endif // FREEDV_CONFIGURATION_H

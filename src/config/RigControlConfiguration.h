@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -35,12 +35,15 @@ public:
     ConfigurationDataElement<bool> hamlibEnableFreqModeChanges;
     ConfigurationDataElement<bool> hamlibEnableFreqChangesOnly;
     ConfigurationDataElement<bool> hamlibUseAnalogModes;
+    ConfigurationDataElement<bool> hamlibSaveRestoreFrequency;
     ConfigurationDataElement<unsigned int> hamlibIcomCIVAddress;
     ConfigurationDataElement<wxString> hamlibRigName;
     ConfigurationDataElement<unsigned int> hamlibPTTType;
     ConfigurationDataElement<unsigned int> hamlibSerialRate;
     ConfigurationDataElement<wxString> hamlibSerialPort;
     ConfigurationDataElement<wxString> hamlibPttSerialPort;
+    // Hamlib's "serial_handshake": "Default" leaves the radio's own choice alone.
+    ConfigurationDataElement<wxString> hamlibSerialHandshake;
     ConfigurationDataElement<bool> hamlibForceRTSOn;
     ConfigurationDataElement<bool> hamlibForceDTROn;
     

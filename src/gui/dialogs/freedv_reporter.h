@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -29,6 +29,11 @@
 #include <vector>
 
 #include <wx/tipwin.h>
+
+// See showFrequencyTip_().
+#if defined(__WXGTK__)
+#define FREQUENCY_TIP_IS_TOOLTIP
+#endif // defined(__WXGTK__)
 #include <wx/combo.h>
 #include <wx/dataview.h>
 #include <wx/regex.h>
@@ -123,6 +128,9 @@ class FreeDVReporterDialog : public wxFrame
                 tipWindow_->Close();
                 tipWindow_ = nullptr;
             }
+
+            // Closed here, not by a click (see OnListLeftDown()).
+            tipClosedTime_ = 0;
         }
         
 #if defined(WIN32)
@@ -136,7 +144,6 @@ class FreeDVReporterDialog : public wxFrame
         void    OnSendQSY(wxCommandEvent& event);
         void    OnOpenWebsite(wxCommandEvent& event);
         void    OnClose(wxCloseEvent& event);
-        void    OnInitDialog(wxInitDialogEvent& event);
         void    OnSize(wxSizeEvent& event);
         void    OnMove(wxMoveEvent& event);
         void    OnShow(wxShowEvent& event);
@@ -154,6 +161,7 @@ class FreeDVReporterDialog : public wxFrame
         void    OnStatusMessageContextMenuDelete(wxCommandEvent& event);
         void    OnStatusMessageContextMenuAdd(wxCommandEvent& event);
         wxListBox* getMsgPopup() const;
+        void    syncRecentStatusTexts_();
         void    OnSystemColorChanged(wxSysColourChangedEvent& event);
 
         void OnItemSelectionChanged(wxDataViewEvent& event);
@@ -166,6 +174,61 @@ class FreeDVReporterDialog : public wxFrame
         void DeselectItem();
         void DeselectItem(wxMouseEvent& event);
         void AdjustToolTip(wxMouseEvent& event);
+
+        // Shows the tip window over a list cell (the full message, or what
+        // getDialFrequencyTip() gives). False if it wasn't shown (this
+        // window isn't active, or a tip's already up).
+        bool showTipWindow_(wxString const& text, wxRect rect);
+
+        // The tip window over a station's Frequency cell, if there's
+        // anything to say. (Not a tooltip: on macOS a tooltip on the list
+        // goes on a view hidden behind the rows, so never shows. But on
+        // Linux it is: there the tip window has the mouse while it's up, so
+        // the first click of a double-click would close it and the list
+        // would never see the double-click, which QSYs.)
+        void showFrequencyTip_(wxDataViewItem const& item, wxDataViewColumn* col);
+#if defined(FREQUENCY_TIP_IS_TOOLTIP)
+        // getDialFrequencyTip() as the list's tooltip, while the pointer's
+        // over the station's Frequency cell (none, given no item).
+        void setFrequencyTooltip_(wxDataViewItem const& item);
+#endif // defined(FREQUENCY_TIP_IS_TOOLTIP)
+
+        // No more frequency tip for that station, whose row is going.
+        void forgetFrequencyTip_(wxDataViewItem const& item);
+
+        // Whether the tip window's up over that station's Frequency cell
+        // (any station's, given no item).
+        bool isFrequencyTipShown_(wxDataViewItem const& item = wxDataViewItem());
+
+        // Brings the frequency tip up to date if it's for the given
+        // station, whose frequency or sideband has changed: the pointer may
+        // not be moving.
+        void refreshFrequencyTip_(wxDataViewItem const& item);
+
+        // On macOS and Linux the tip window has the mouse while it's up, so
+        // a click on the cell under it goes to the tip, which closes; and
+        // wxWidgets passes it on to the list only as a wxEVT_LEFT_DOWN that
+        // the native list never sees. So the list neither selects the row
+        // nor takes the next click as the second of a double-click. These
+        // do both: OnTipShow() notes when a tip closes, and OnListLeftDown()
+        // takes a click just after as the one that closed it.
+        void OnListLeftDown(wxMouseEvent& event);
+        void OnTipShow(wxShowEvent& event);
+        void OnTipMotion(wxMouseEvent& event);
+
+        // Selects the row under the pointer once the click that closed a
+        // tip has been dealt with.
+        void selectRowUnderPointerLater_();
+        bool isSecondFrequencyClick_(wxDataViewItem const& item);
+        int doubleClickMs_();
+
+        // What a double-click on a station does: QSY to it. (Once, should
+        // the list see the double-click as well as isSecondFrequencyClick_().)
+        void qsyToStation_(wxDataViewItem const& item);
+
+        // The window the list's rows are drawn in, which gets their mouse
+        // events.
+        wxWindow* listRowsWindow_();
         void OnFilterTrackingEnable(wxCommandEvent& event);
         void OnCopyUserMessage(wxCommandEvent& event);
         void SkipMouseEvent(wxMouseEvent& event);
@@ -222,6 +285,33 @@ class FreeDVReporterDialog : public wxFrame
         wxTimer* m_resortTimer;
         wxTimer* m_highlightClearTimer;
         wxTimer* m_deleteTimer;
+        // The station whose Frequency cell the tip window's over, if it is
+        // (only compared with, as its row may have gone), and where.
+        wxDataViewItem freqTipItem_;
+        wxDataViewColumn* freqTipColumn_ = nullptr;
+        wxString freqTipText_;
+        wxRect freqTipRect_; // in screen coordinates
+
+        // A first click on a frequency tip, waiting for a second; and the
+        // last QSY from a double-click.
+        wxDataViewItem freqClickItem_;
+        wxLongLong freqClickTime_ = 0;
+        wxDataViewItem qsyItem_;
+        wxLongLong qsyTime_ = 0;
+
+        // When a tip window last closed: a click on the list just after is
+        // the one that closed it (see OnListLeftDown()).
+        wxLongLong tipClosedTime_ = 0;
+
+        // The system's timestamp of the last click the tip itself took, to
+        // tell that click from another should it reach the list as well.
+        long tipClickTimestamp_ = 0;
+
+        // The cell the tip window's over, in screen coordinates, and which
+        // tip that is (counting them).
+        wxRect tipBounds_;
+        int tipGeneration_ = 0;
+        static constexpr int TIP_CLOSING_CLICK_MS = 250;
 
 #if wxCHECK_VERSION(3,3,2)
         wxTipWindow::Ref tipWindow_;
@@ -265,6 +355,11 @@ class FreeDVReporterDialog : public wxFrame
                  }
              }
 
+             IReporter::Sideband getSideband(wxDataViewItem item)
+             {
+                return item.IsOk() ? ((ReporterData*)item.GetID())->sideband : IReporter::Sideband::UNKNOWN;
+             }
+
              uint64_t getFrequency(wxDataViewItem item)
              {
                 if (item.IsOk())
@@ -297,6 +392,12 @@ class FreeDVReporterDialog : public wxFrame
                  return "";
              }
              
+             // What's shown over a station's Frequency cell: with centre
+             // frequencies, its dial frequency and the sideband it reports,
+             // e.g. "14.2360MHz USB dial"; with dial frequencies, just the
+             // sideband ("USB"), or nothing if it doesn't report one.
+             wxString getDialFrequencyTip(wxDataViewItem& item);
+
              wxString getUserMessage(wxDataViewItem& item)
              {
                  if (item.IsOk())
@@ -339,12 +440,9 @@ class FreeDVReporterDialog : public wxFrame
                  return false;
              }
 
-             bool filtersEnabled() const;
-
              void setColumnFilter(int col, int op, const wxString& val);
              void clearColumnFilter(int col);
              bool getColumnFilter(int col, int& op, wxString& val) const;
-             bool hasAnyColumnFilter() const;
              
              bool getSelectedCallsignInfo(wxDataViewItem& item, wxString& callsign)
              {
@@ -385,7 +483,8 @@ class FreeDVReporterDialog : public wxFrame
                 double headingVal;
                 wxString heading;
                 wxString version;
-                uint64_t frequency;
+                uint64_t frequency = 0;
+                IReporter::Sideband sideband = IReporter::Sideband::UNKNOWN;
                 wxString freqString;
                 wxString status;
                 wxString txMode;
@@ -444,6 +543,7 @@ class FreeDVReporterDialog : public wxFrame
                 std::string version;
                 bool rxOnly;
                 uint64_t frequencyHz;
+                IReporter::Sideband sideband;
                 std::string txMode;
                 bool transmitting;
                 std::string lastTxDate;
@@ -481,6 +581,7 @@ class FreeDVReporterDialog : public wxFrame
             void onUserConnectFn_(std::string sid, std::string lastUpdate, std::string callsign, std::string gridSquare, std::string version, bool rxOnly, std::string connectTime);
             void onUserDisconnectFn_(std::string sid, std::string const& lastUpdate, std::string const& callsign, std::string const& gridSquare, std::string const& version, bool rxOnly, std::string const& connectTime);
             void onFrequencyChangeFn_(std::string sid, std::string lastUpdate, std::string const& callsign, std::string const& gridSquare, uint64_t frequencyHz);
+            void onSidebandChangeFn_(std::string sid, IReporter::Sideband sideband);
             void onTransmitUpdateFn_(std::string sid, std::string lastUpdate, std::string const& callsign, std::string const& gridSquare, std::string txMode, bool transmitting, std::string lastTxDate);
             void onReceiveUpdateFn_(std::string sid, std::string lastUpdate, std::string const& callsign, std::string const& gridSquare, std::string receivedCallsign, float snr, std::string rxMode);
             void onMessageUpdateFn_(std::string sid, std::string lastUpdate, std::string message);

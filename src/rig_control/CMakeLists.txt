@@ -17,10 +17,13 @@ add_subdirectory(omnirig)
 target_link_libraries(fdv_rig_control PUBLIC fdv_rig_control_omnirig)
 endif(WIN32)
 
-target_link_libraries(fdv_rig_control PUBLIC fdv_util)
+target_link_libraries(fdv_rig_control PUBLIC FreeDVBackend::fdv_util)
 target_compile_options(fdv_rig_control PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
 
 if(UNITTEST)
+    # The gate is header-only: no controller, and no hamlib, in it.
+    DefineFreeDVUnitTest(rig_control CallbackGateTest fdv_rig_control)
+
 if(HAMLIB_ADD_DEPENDENCY)
     # Hamlib is being built as part of FreeDV.
     DefineFreeDVUnitTest(rig_control HamlibRigControllerTest fdv_rig_control hamlib)

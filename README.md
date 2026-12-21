@@ -6,7 +6,6 @@ This document describes how to build the FreeDV GUI program for various operatin
 
   * http://freedv.org - introduction, documentation, downloads
   * [FreeDV GUI User Manual](USER_MANUAL.md)
-  * Information on third party code included in FreeDV [here](./src/3rdparty/README.md)
   * [Code signing information for FreeDV](./CODE_SIGNING.md)
 
 ## Installing prerequisites on Ubuntu Linux
@@ -15,7 +14,7 @@ This document describes how to build the FreeDV GUI program for various operatin
   $ sudo apt install libspeexdsp-dev sox git \
   libwxgtk3.2-dev libhamlib-dev libasound2-dev libao-dev \
   libgsm1-dev libsndfile1-dev cmake module-assistant build-essential \
-  autoconf automake libtool libebur128-dev libssl-dev
+  autoconf automake libtool libebur128-dev gettext libssl-dev
   $ git clone https://github.com/freedv/freedv-gui.git
   $ cd freedv-gui
 
@@ -34,7 +33,7 @@ This document describes how to build the FreeDV GUI program for various operatin
   $ sudo dnf groupinstall "Development Tools"
   $ sudo dnf install cmake wxGTK3-devel \
     libsndfile-devel speexdsp-devel hamlib-devel alsa-lib-devel libao-devel \
-    gsm-devel gcc-c++ sox autoconf automake libtool libebur128-devel openssl-devel
+    gsm-devel gcc-c++ sox autoconf automake libtool libebur128-devel gettext openssl-devel
   $ git clone https://github.com/freedv/freedv-gui.git
   $ cd freedv-gui
 
@@ -89,23 +88,48 @@ user by defining the environment variable `USE_NATIVE_AUDIO=0` before running th
 
 ## Installing on Linux
 
-You need to install the codec2 shared libraries, and freedv-gui:
   ```
-  $ cd ~/freedv-gui/codec2/build_linux
-  $ sudo make install
   $ cd ~/freedv-gui/build_linux
   $ sudo make install
-  $ sudo ldconfig
   ```
+
+This installs FreeDV, and librade if it was built along with FreeDV (in the
+library directory next to it, which FreeDV is set up to find).
+
+## Building packages for Linux distributions
+
+By default, FreeDV builds the [FreeDV backend](https://github.com/freedv/freedv-backend)
+(the audio pipeline and FreeDV Reporter code) from its source, which it downloads
+from GitHub, and downloads and builds any of its other dependencies it can't find
+installed. For a distribution package, instead:
+
+  * Build and install the backend first, as its own package (see its README).
+  * Configure FreeDV with `-DFREEDV_SYSTEM_DEPS=ON`, so that it uses the installed
+    backend and installed libraries only, and downloads nothing: anything missing
+    is an error instead.
+
+  ```
+  $ cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DFREEDV_SYSTEM_DEPS=ON
+  $ cmake --build build
+  $ DESTDIR=... cmake --install build
+  ```
+
+Alternatively, to build the backend along with FreeDV from a local copy of its source,
+pass `-DFREEDV_USE_SYSTEM_BACKEND=OFF -DFETCHCONTENT_SOURCE_DIR_FREEDV_BACKEND=/path/to/freedv-backend`.
+(`FREEDV_BACKEND_GIT_TAG` sets the branch, tag or commit downloaded otherwise.)
+
+Besides the `freedv` program, this installs a desktop file, icons, AppStream metadata,
+and the user manual (in `share/doc/freedv-gui`).
 
 ## Radio integrations
 
-FreeDV supports direct integration with several different types of radios. Please see [this README](./src/integrations/README.md) for
-more information.
- 
+FreeDV's integrations with particular radios (e.g. Flex, KA9Q) are in a
+separate repository, and are released from there:
+https://github.com/tmiw/freedv-integrations
+
 ## Testing
 
-The ```wav``` directory contains test files of modulated audio that you can use to test FreeDV (see the [USER_MANUAL](USER_MANUAL.md)).
+The `wav` directory contains test files of modulated audio that you can use to test FreeDV (see the [USER_MANUAL](USER_MANUAL.md)).
 
 ## Building for Windows
 
@@ -118,6 +142,7 @@ one to build FreeDV for ARM as well as for Intel Windows systems.
 * Linux (tested on Ubuntu 22.04)
     * *NOTE: This does not currently work on macOS due to CMake using incorrect library suffixes.*
 * NSIS for generating the installer (for example, `sudo apt install nsis` on Ubuntu)
+* gettext to include translations
 
 ### Instructions
 
@@ -135,13 +160,13 @@ one to build FreeDV for ARM as well as for Intel Windows systems.
 Using MacPorts, most of the appropriate dependencies can be installed by:
 
 ```
-$ sudo port install automake git libtool sox +universal cmake wget pkgconf
+$ sudo port install automake git libtool sox +universal cmake wget pkgconf gettext
 ```
 
 and on Homebrew:
 
 ```
-$ brew install automake libtool git sox cmake wget pkgconf
+$ brew install automake libtool git sox cmake wget pkgconf gettext
 ```
 
 Once the dependencies are installed, you can then run the `build_osx.sh` script inside the source tree to build

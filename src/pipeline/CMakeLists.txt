@@ -2,18 +2,20 @@ add_library(fdv_audio_pipeline_extra STATIC
     BeepStep.cpp
     ComputeRfSpectrumStep.cpp
     EqualizerStep.cpp
-    FreeDVReceiveStep.cpp
-    FreeDVTransmitStep.cpp
     MixStep.cpp
-    ParallelStep.cpp
     PlaybackStep.cpp
     RecordStep.cpp
     ResamplePlotStep.cpp
     TxRxThread.cpp
+
+    # For waterfall view
+    modem_stats.c
+    kiss_fft.c
+    kiss_fftr.c
 )
 
 target_compile_options(fdv_audio_pipeline_extra PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
-target_link_libraries(fdv_audio_pipeline_extra PUBLIC fdv_audio_pipeline fdv_util samplerate rnnoise_inc)
+target_link_libraries(fdv_audio_pipeline_extra PUBLIC FreeDVBackend::fdv_audio_pipeline FreeDVBackend::fdv_util FreeDVBackend::samplerate FreeDVBackend::rnnoise)
 target_include_directories(fdv_audio_pipeline_extra PRIVATE ${CODEC2_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
 
 if(BOOTSTRAP_WXWIDGETS)
@@ -24,7 +26,7 @@ endif(BOOTSTRAP_WXWIDGETS)
 
 if(UNITTEST)
 macro(DefinePipelineUnitTest utName)
-    DefineFreeDVUnitTest(pipeline ${utName} fdv_audio_pipeline_extra fdv_audio_pipeline fdv_util codec2 ${FREEDV_LINK_LIBS})
+    DefineFreeDVUnitTest(pipeline ${utName} fdv_audio_pipeline_extra FreeDVBackend::fdv_audio_pipeline FreeDVBackend::fdv_util ${FREEDV_LINK_LIBS})
     target_include_directories(${utName} PRIVATE ${CODEC2_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
 
     # Some of the steps in fdv_audio_pipeline_extra use wxWidgets.
@@ -34,27 +36,23 @@ endmacro()
 DefinePipelineUnitTest(BeepStepTest)
 DefinePipelineUnitTest(ComputeRfSpectrumStepTest)
 DefinePipelineUnitTest(MixStepTest)
-DefinePipelineUnitTest(ParallelStepTest)
 DefinePipelineUnitTest(PlaybackStepTest)
 DefinePipelineUnitTest(RecordStepTest)
+DefinePipelineUnitTest(ResetAfterGapStepTest)
 
 DefinePipelineUnitTest(EqualizerStepTest)
 target_sources(EqualizerStepTest PRIVATE ../eq_design.cpp ../sox_biquad.c)
 target_link_libraries(EqualizerStepTest PRIVATE fdv_sox)
 
-# FreeDVTransmitStep/FreeDVReceiveStep/ResampleForPlotStep call freq_shift_coh()
-# and resample_for_plot(), which live in ../util.cpp; compile it in to test the
-# real implementations (test/UtilStubs.h provides what util.cpp needs from the
-# application's main.cpp/topFrame.cpp, and fdv_rig_control what it needs from
-# the rig controllers).
+# ResampleForPlotStep calls resample_for_plot(), which lives in ../util.cpp;
+# compile it in to test the real implementation (test/UtilStubs.h provides
+# what util.cpp needs from the application's main.cpp/topFrame.cpp, and
+# fdv_rig_control what it needs from the rig controllers).
 macro(DefineUtilBackedPipelineUnitTest utName)
     DefinePipelineUnitTest(${utName})
     target_sources(${utName} PRIVATE ../util.cpp)
     target_link_libraries(${utName} PRIVATE fdv_rig_control)
 endmacro()
-
-DefineUtilBackedPipelineUnitTest(FreeDVTransmitStepTest)
-DefineUtilBackedPipelineUnitTest(FreeDVReceiveStepTest)
 
 # TxRxThread builds the full TX/RX pipeline, so its test also needs
 # FreeDVInterface (only compiled into the app) and EqualizerStep's
@@ -68,7 +66,7 @@ include(ExternalProject)
 ExternalProject_Get_Property(build_rade SOURCE_DIR)
 target_compile_definitions(TxRxThreadTest PRIVATE SPEECH_WAV_PATH="${SOURCE_DIR}/wav/all.wav")
 
-# FreeDVInterface on its own, including the modes TxRxThreadTest doesn't use.
+# FreeDVInterface on its own.
 DefineUtilBackedPipelineUnitTest(FreeDVInterfaceTest)
 target_sources(FreeDVInterfaceTest PRIVATE ../freedv_interface.cpp)
 

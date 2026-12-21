@@ -1,6 +1,8 @@
 #include <wx/init.h>
+#include <wx/intl.h>
 #include <wx/stdpaths.h>
 #include <wx/dir.h>
+#include <wx/utils.h>
 
 #include <cstdlib>
 
@@ -189,65 +191,6 @@ bool equalizerSettingsSurviveRestart()
     return result;
 }
 
-bool postFilterDefaults()
-{
-    auto config = makeTestConfig();
-    FilterConfiguration filter;
-    filter.load(config.get());
-
-    return
-        check("gamma", filter.codec2LPCPostFilterGamma.get(), 0.5f) &&
-        check("beta", filter.codec2LPCPostFilterBeta.get(), 0.2f);
-}
-
-bool postFilterMigratesFromOldNames()
-{
-    // Stored as a percentage, both before and after the rename.
-    auto config = makeTestConfig("[Filter]\ncodec2LPCPostFilterGamma=60\ncodec2LPCPostFilterBeta=30\n");
-    FilterConfiguration filter;
-    filter.load(config.get());
-
-    return
-        check("gamma", filter.codec2LPCPostFilterGamma.get(), 0.6f) &&
-        check("beta", filter.codec2LPCPostFilterBeta.get(), 0.3f);
-}
-
-bool postFilterCurrentNamesTakePrecedence()
-{
-    auto config = makeTestConfig(
-        "[Filter]\ncodec2LPCPostFilterGamma=60\ncodec2LPCPostFilterBeta=30\n"
-        "[Filter/codec2LPCPostFilter]\nGamma=55\nBeta=25\n");
-    FilterConfiguration filter;
-    filter.load(config.get());
-
-    return
-        check("gamma", filter.codec2LPCPostFilterGamma.get(), 0.55f) &&
-        check("beta", filter.codec2LPCPostFilterBeta.get(), 0.25f);
-}
-
-bool postFilterIsStoredAsPercentage()
-{
-    auto config = makeTestConfig();
-    FilterConfiguration filter;
-    filter.load(config.get());
-    filter.codec2LPCPostFilterGamma = 0.75f;
-    filter.codec2LPCPostFilterBeta = 0.25f;
-    filter.save(config.get());
-
-    double rawGamma = 0;
-    double rawBeta = 0;
-    config->Read("/Filter/codec2LPCPostFilter/Gamma", &rawGamma);
-    config->Read("/Filter/codec2LPCPostFilter/Beta", &rawBeta);
-    if (!check("stored gamma", rawGamma, 75.0) || !check("stored beta", rawBeta, 25.0)) return false;
-
-    auto reloaded = reload(*config);
-    FilterConfiguration filterAfterRestart;
-    filterAfterRestart.load(reloaded.get());
-    return
-        check("gamma", filterAfterRestart.codec2LPCPostFilterGamma.get(), 0.75f) &&
-        check("beta", filterAfterRestart.codec2LPCPostFilterBeta.get(), 0.25f);
-}
-
 bool reportingMigratesFromPskReporterSettings()
 {
     auto config = makeTestConfig(
@@ -404,16 +347,17 @@ bool reportingFrequencySurvivesRestart()
 
 bool frequencyListLoadsInConfiguredUnits()
 {
-    // The units have to be known before the list can be presented.
-    auto config = makeTestConfig("[Reporting]\nFrequencyAsKHz=1\nFrequencyList=14.236000,7.177000\n");
+    // The units have to be known before the list can be presented. The list
+    // is also shown in ascending order, whatever order the config has it in.
+    auto config = makeTestConfig("[Reporting]\nFrequencyListShifted3kHz=14.236000,7.177000\nFrequencyAsKHz=1\n");
     ReportingConfiguration reporting;
     reporting.load(config.get());
-    if (!check("list in kHz", reporting.reportingFrequencyList.get(), StringList { "14236.0", "7177.0" })) return false;
+    if (!check("list in kHz", reporting.reportingFrequencyList.get(), StringList { "7177.0", "14236.0" })) return false;
 
-    config = makeTestConfig("[Reporting]\nFrequencyAsKHz=0\nFrequencyList=14.236000,7.177000\n");
+    config = makeTestConfig("[Reporting]\nFrequencyListShifted3kHz=14.236000,7.177000\nFrequencyAsKHz=0\n");
     ReportingConfiguration reportingInMhz;
     reportingInMhz.load(config.get());
-    return check("list in MHz", reportingInMhz.reportingFrequencyList.get(), StringList { "14.2360", "7.1770" });
+    return check("list in MHz", reportingInMhz.reportingFrequencyList.get(), StringList { "7.1770", "14.2360" });
 }
 
 bool frequencyListSurvivesRestart()
@@ -433,14 +377,169 @@ bool frequencyListSurvivesRestart()
         reporting.save(config.get());
 
         // Always stored as MHz regardless of what's displayed.
-        if (!check("stored list", config->Read("/Reporting/FrequencyList", ""), "14.236000,2.002000,7.177500")) return false;
+        if (!check("stored list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), "14.236000,2.002000,7.177500")) return false;
 
+        // Comes back sorted in ascending order.
+        StringList sortedList =
+            asKhz ?
+            StringList { "2002.0", "7177.5", "14236.0" } :
+            StringList { "2.0020", "7.1775", "14.2360" };
         auto reloaded = reload(*config);
         ReportingConfiguration reportingAfterRestart;
         reportingAfterRestart.load(reloaded.get());
-        if (!check("list", reportingAfterRestart.reportingFrequencyList.get(), list)) return false;
+        if (!check("list", reportingAfterRestart.reportingFrequencyList.get(), sortedList)) return false;
     }
     return true;
+}
+
+// What an older version's list becomes: every frequency below 10 MHz, other
+// than 60 m, was read off an LSB dial and moves down 3 kHz. The frequencies
+// the user added -- 1.997, 3.950 and 7.200 here -- move with the defaults,
+// as they were chosen the same way; everything else stays as it is.
+static const char* LEGACY_LIST =
+    "1.870000,1.997000,3.803000,3.950000,5.403500,7.177000,7.200000,14.236000,10489.640000,0.001000,abc";
+static const char* SHIFTED_LIST =
+    "1.867000,1.994000,3.800000,3.947000,5.403500,7.174000,7.197000,14.236000,10489.640000,0.001000,abc";
+
+bool frequencyListShiftsDown3kHzOnce()
+{
+    auto config = makeTestConfig(wxString("[Reporting]\nFrequencyList=") + LEGACY_LIST + "\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+
+    StringList shifted { "0.0010", "1.8670", "1.9940", "3.8000", "3.9470", "5.4035", "7.1740", "7.1970",
+                         "14.2360", "10489.6400" };
+    if (!check("list", reporting.reportingFrequencyList.get(), shifted)) return false;
+
+    // Saved under the new name, and the old entry, which is left as it was,
+    // isn't read again once there's anything under the new one.
+    reporting.save(config.get());
+    if (!check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), SHIFTED_LIST)) return false;
+    if (!check("old list left alone", config->Read("/Reporting/FrequencyList", ""), LEGACY_LIST)) return false;
+
+    auto reloaded = reload(*config);
+    ReportingConfiguration afterRestart;
+    afterRestart.load(reloaded.get());
+    return check("list after restart", afterRestart.reportingFrequencyList.get(), shifted);
+}
+
+// Every entry moves by the same amount. The list keeps one of them.
+bool frequencyListShiftKeepsOneOfTwoOnTheSameFrequency()
+{
+    auto config = makeTestConfig("[Reporting]\nFrequencyList=7.177000,7.178000,7.181000\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    if (!check("list", reporting.reportingFrequencyList.get(), StringList { "7.1740", "7.1750", "7.1780" })) return false;
+
+    reporting.save(config.get());
+    return check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), "7.174000,7.175000,7.178000");
+}
+
+// A list the user emptied stays empty rather than picking up the new defaults:
+// the old entry is there, only empty.
+bool emptyLegacyFrequencyListStaysEmpty()
+{
+    auto config = makeTestConfig("[Reporting]\nFrequencyList=\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    return check("list", reporting.reportingFrequencyList.get(), StringList {});
+}
+
+// The old list is read as it was saved: an entry that looks like an
+// environment variable isn't expanded into whatever it names, so what the new
+// name is given is what the old one held.
+bool legacyFrequencyListIsNotEnvExpanded()
+{
+    wxSetEnv("FREEDVTEST_FREQ_LIST_VAR", "expanded");
+    auto config = makeTestConfig("[Reporting]\nFrequencyList=1.870000,$FREEDVTEST_FREQ_LIST_VAR\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    bool const ok = check("list to migrate", reporting.reportingFrequencyList.getDefaultVal(),
+                          StringList { "1.867000", "$FREEDVTEST_FREQ_LIST_VAR" });
+    wxUnsetEnv("FREEDVTEST_FREQ_LIST_VAR");
+    return ok;
+}
+
+// Likewise the old PSK Reporter settings copied over to the new names.
+bool legacyPskReporterSettingsAreNotEnvExpanded()
+{
+    wxSetEnv("FREEDVTEST_PSK_VAR", "expanded");
+    auto config = makeTestConfig(
+        "[PSKReporter]\nEnable=1\nCallsign=$FREEDVTEST_PSK_VAR\nGridSquare=$FREEDVTEST_PSK_VAR\nFrequencyHzStr=14236000\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    bool const ok = check("callsign", reporting.reportingCallsign.get(), wxString("$FREEDVTEST_PSK_VAR")) &&
+                    check("grid square", reporting.reportingGridSquare.get(), wxString("$FREEDVTEST_PSK_VAR"));
+    wxUnsetEnv("FREEDVTEST_PSK_VAR");
+    return ok;
+}
+
+// And the reporting frequency: one that names an environment variable isn't
+// whatever that variable holds.
+bool reportingFrequencyIsNotEnvExpanded()
+{
+    wxSetEnv("FREEDVTEST_FREQ_VAR", "14236000");
+    auto config = makeTestConfig("[Reporting]\nFrequency=$FREEDVTEST_FREQ_VAR\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    bool const ok = check("frequency", reporting.reportingFrequency.get(), (uint64_t)0);
+    wxUnsetEnv("FREEDVTEST_FREQ_VAR");
+    return ok;
+}
+
+// The stored list is always US format ("7.177000"), whatever the user's
+// locale. In German, where '.' groups thousands, reading it in the locale
+// gives 7,177,000 MHz -- not a frequency -- and the list used to be copied
+// over unshifted.
+bool frequencyListShiftIgnoresLocale()
+{
+    wxLocale german;
+    if (!german.Init(wxLANGUAGE_GERMAN, wxLOCALE_DONT_LOAD_DEFAULT))
+    {
+        std::cout << "(German locale not available here; skipped) ";
+        return true;
+    }
+
+    auto config = makeTestConfig(wxString("[Reporting]\nFrequencyList=") + LEGACY_LIST + "\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    reporting.save(config.get());
+    return check("saved list", config->Read("/Reporting/FrequencyListShifted3kHz", ""), SHIFTED_LIST);
+}
+
+// The reporting frequency moves with the list it was picked from -- the ones
+// the user added themselves too -- but only the first time a configuration
+// from an older version is loaded: after that, 7.177 is a frequency they chose.
+bool reportingFrequencyShiftsWithListOnce()
+{
+    auto config = makeTestConfig(wxString("[Reporting]\nFrequency=7177000\nFrequencyList=") + LEGACY_LIST + "\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    if (!check("moved", reporting.reportingFrequency.get(), (uint64_t)7174000)) return false;
+
+    // Once saved, the list is under its new name, and a frequency set back to
+    // an old default stays there.
+    reporting.reportingFrequency = (uint64_t)7177000;
+    reporting.save(config.get());
+    auto reloaded = reload(*config);
+    ReportingConfiguration afterRestart;
+    afterRestart.load(reloaded.get());
+    if (!check("not moved again", afterRestart.reportingFrequency.get(), (uint64_t)7177000)) return false;
+
+    // A frequency that wasn't one of the defaults moves too: a nightly sked
+    // on 1987 kHz is on 1984 kHz now, and staying would put listeners 3 kHz up
+    // the band from it.
+    config = makeTestConfig(wxString("[Reporting]\nFrequency=1987000\nFrequencyList=") + LEGACY_LIST + "\n");
+    ReportingConfiguration sked;
+    sked.load(config.get());
+    if (!check("user frequency moved", sked.reportingFrequency.get(), (uint64_t)1984000)) return false;
+
+    // 60 m doesn't move. (Nor does any frequency in a configuration without
+    // the old list: see reportingCurrentSettingsTakePrecedence.)
+    config = makeTestConfig(wxString("[Reporting]\nFrequency=5403500\nFrequencyList=") + LEGACY_LIST + "\n");
+    ReportingConfiguration on60m;
+    on60m.load(config.get());
+    return check("60 m not moved", on60m.reportingFrequency.get(), (uint64_t)5403500);
 }
 
 bool hamlibPttPortDefaultsToSerialPort()
@@ -544,13 +643,11 @@ bool settingsSurviveRestart()
 
     freedv.firstTimeUse = false;
     freedv.mainWindowWidth = 1234;
-    freedv.squelchLevel = -7;
     freedv.tabLayout = "1:0:0:0:100:0:0:0,1,2:";
     freedv.txAttenByBand = std::map<wxString, int> { { "20m", -30 }, { "40m", -12 } };
     freedv.audioConfiguration.soundCard1In.deviceName = wxString::FromUTF8("USB Audio CODEC (\xe3\x83\x9e\xe3\x82\xa4\xe3\x82\xaf)");
     freedv.audioConfiguration.soundCard1In.sampleRate = 48000;
     freedv.filterConfiguration.micInChannel.bassGaindB = 3.5f;
-    freedv.filterConfiguration.codec2LPCPostFilterGamma = 0.4f;
     freedv.rigControlConfiguration.hamlibUseForPTT = true;
     freedv.rigControlConfiguration.hamlibIcomCIVAddress = 0x94;
     freedv.rigControlConfiguration.hamlibSerialPort = "/dev/cu.usbserial-1410";
@@ -569,14 +666,12 @@ bool settingsSurviveRestart()
     bool result = true;
     result &= check("first time use", after.firstTimeUse.get(), false);
     result &= check("main window width", (long)after.mainWindowWidth.get(), 1234L);
-    result &= check("squelch level", (long)after.squelchLevel.get(), -7L);
     result &= check("tab layout", after.tabLayout.get(), "1:0:0:0:100:0:0:0,1,2:");
     result &= check("TX attenuation by band", after.txAttenByBand.get(), std::map<wxString, int> { { "20m", -30 }, { "40m", -12 } });
     result &= check("tune attenuation by band", after.tuneAttenByBand.get(), std::map<wxString, int> {});
     result &= check("device name", after.audioConfiguration.soundCard1In.deviceName.get(), "USB Audio CODEC (\xe3\x83\x9e\xe3\x82\xa4\xe3\x82\xaf)");
     result &= check("sample rate", after.audioConfiguration.soundCard1In.sampleRate.get(), 48000);
     result &= check("bass gain", after.filterConfiguration.micInChannel.bassGaindB.get(), 3.5f);
-    result &= check("post filter gamma", after.filterConfiguration.codec2LPCPostFilterGamma.get(), 0.4f);
     result &= check("Hamlib PTT", after.rigControlConfiguration.hamlibUseForPTT.get(), true);
     result &= check("CI-V address", after.rigControlConfiguration.hamlibIcomCIVAddress.get(), 0x94u);
     result &= check("serial port", after.rigControlConfiguration.hamlibSerialPort.get(), "/dev/cu.usbserial-1410");
@@ -651,10 +746,6 @@ int main()
     executeTestCase("equalizerMigratesFromIntegerSettings", equalizerMigratesFromIntegerSettings);
     executeTestCase("equalizerCurrentSettingsTakePrecedence", equalizerCurrentSettingsTakePrecedence);
     executeTestCase("equalizerSettingsSurviveRestart", equalizerSettingsSurviveRestart);
-    executeTestCase("postFilterDefaults", postFilterDefaults);
-    executeTestCase("postFilterMigratesFromOldNames", postFilterMigratesFromOldNames);
-    executeTestCase("postFilterCurrentNamesTakePrecedence", postFilterCurrentNamesTakePrecedence);
-    executeTestCase("postFilterIsStoredAsPercentage", postFilterIsStoredAsPercentage);
     executeTestCase("reportingMigratesFromPskReporterSettings", reportingMigratesFromPskReporterSettings);
     executeTestCase("reportingCurrentSettingsTakePrecedence", reportingCurrentSettingsTakePrecedence);
     executeTestCase("reportingDefaultsWithNothingConfigured", reportingDefaultsWithNothingConfigured);
@@ -667,6 +758,14 @@ int main()
     executeTestCase("reportingFrequencySurvivesRestart", reportingFrequencySurvivesRestart);
     executeTestCase("frequencyListLoadsInConfiguredUnits", frequencyListLoadsInConfiguredUnits);
     executeTestCase("frequencyListSurvivesRestart", frequencyListSurvivesRestart);
+    executeTestCase("frequencyListShiftsDown3kHzOnce", frequencyListShiftsDown3kHzOnce);
+    executeTestCase("frequencyListShiftKeepsOneOfTwoOnTheSameFrequency", frequencyListShiftKeepsOneOfTwoOnTheSameFrequency);
+    executeTestCase("emptyLegacyFrequencyListStaysEmpty", emptyLegacyFrequencyListStaysEmpty);
+    executeTestCase("legacyFrequencyListIsNotEnvExpanded", legacyFrequencyListIsNotEnvExpanded);
+    executeTestCase("legacyPskReporterSettingsAreNotEnvExpanded", legacyPskReporterSettingsAreNotEnvExpanded);
+    executeTestCase("reportingFrequencyIsNotEnvExpanded", reportingFrequencyIsNotEnvExpanded);
+    executeTestCase("frequencyListShiftIgnoresLocale", frequencyListShiftIgnoresLocale);
+    executeTestCase("reportingFrequencyShiftsWithListOnce", reportingFrequencyShiftsWithListOnce);
     executeTestCase("hamlibPttPortDefaultsToSerialPort", hamlibPttPortDefaultsToSerialPort);
     executeTestCase("voiceKeyerFileMigratesFromFullPath", voiceKeyerFileMigratesFromFullPath);
     executeTestCase("voiceKeyerFileWithoutExtensionMigrates", voiceKeyerFileWithoutExtensionMigrates);

@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -28,6 +28,8 @@
 #include <wx/rawbmp.h>
 #include <wx/image.h>
 #include <wx/dcbuffer.h>
+
+#include "mistune_state.h"
 
 #define MAX_ZOOM            7
 #define MAX_BMP_X           (400 * MAX_ZOOM)
@@ -119,20 +121,16 @@ class PlotPanel : public wxPanel
         virtual void    OnMouseWheelMoved(wxMouseEvent& event);
         void            OnClose(wxCloseEvent& event ){ event.Skip(); }
         virtual void    OnSize( wxSizeEvent& event ) = 0;
-        void            OnErase(wxEraseEvent& event);
         virtual void    OnPaint(wxPaintEvent& event);
         //void OnUpdateUI( wxUpdateUIEvent& event ){ event.Skip(); }
 
         void            paintEvent(wxPaintEvent & evt);
         virtual void    draw(wxGraphicsContext* ctx, bool repaintDataOnly = false) = 0;
-        virtual void    drawGraticule(wxGraphicsContext* ctx);
-        virtual double  SetZoomFactor(double zf);
-        virtual double  GetZoomFactor(double zf);
         virtual void    OnShow(wxShowEvent& event);
-        virtual double  GetLabelSize();
         virtual void    SetLabelSize(double size);
         
         void setSync(bool sync) { sync_ = sync; }
+        void setMistuneState(MistuneState state) { mistuneState_ = state; }
         void addOffset(float offset)
         {
             rxOffsets_.push_back(offset);
@@ -164,12 +162,18 @@ class PlotPanel : public wxPanel
         bool            m_rubberBand;
         bool            m_mouseDown;
         bool            m_firstPass;
-        double          m_zoomFactor;
         int             m_greyscale;
         int             m_line_color;
         
         std::deque<float> rxOffsets_;
         bool        sync_;
+        MistuneState mistuneState_;
+
+        // The RX tuning indicator, at the top of the spectrum and waterfall:
+        // where the modem is tuned (rxFreqHz plus the averaged offset, green
+        // with sync, orange without), ">>>" or "<<<" beside it when the signal
+        // is mistuned, and rxFreqHz itself in red. dataX0 is the x of 0 Hz.
+        void drawTuningIndicator_(wxGraphicsContext* ctx, float rxFreqHz, float freqHzToPx, int dataX0);
 
         virtual bool repaintAll_(wxPaintEvent&) { return true; }
         

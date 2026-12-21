@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -35,7 +35,9 @@ class BeginRecordingDialog : public wxDialog
         BeginRecordingDialog( wxWindow* parent, wxString const& defaultRecordingSuffix );
         virtual ~BeginRecordingDialog();
 
-        bool isRawRecording() const { return rawRecording_->GetValue(); }
+        bool isRawRecording() const { return rawRecording_->GetValue() || bothRecording_->GetValue(); }
+        bool isDecodedRecording() const { return decodedRecording_->GetValue() || bothRecording_->GetValue(); }
+        bool isBothRecording() const { return bothRecording_->GetValue(); }
         wxString getRecordingSuffix() const;
         bool isMp3Format() const { return formatMp3_->GetValue(); }
         
@@ -53,6 +55,7 @@ class BeginRecordingDialog : public wxDialog
         wxTextCtrl *recordingSuffix_;
         wxRadioButton *rawRecording_;
         wxRadioButton *decodedRecording_;
+        wxRadioButton *bothRecording_;
         wxRadioButton *formatWav_;
         wxRadioButton *formatMp3_;
 

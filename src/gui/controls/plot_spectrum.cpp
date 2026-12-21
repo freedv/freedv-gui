@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -23,8 +23,8 @@
 #include <string.h>
 #include <wx/wx.h>
 
+#include "defines.h"
 #include "plot_spectrum.h"
-#include "codec2_fdmdv.h" // for FDMDV_FCENTRE
 
 #define HZ_GRANULARITY 10
 
@@ -59,9 +59,7 @@ END_EVENT_TABLE()
 PlotSpectrum::PlotSpectrum(wxWindow* parent, float *magdB, int n_magdB, 
                            float min_mag_db, float max_mag_db, bool clickTune): PlotPanel(parent)
 {
-    // XXX - FreeDV only supports English but makes a best effort to at least use regional formatting
-    // for e.g. numbers. Thus, we only need to override layout direction.
-    SetLayoutDirection(wxLayout_LeftToRight);
+    WXWIDGETS_SET_LAYOUT_DIRECTION;
     
     m_greyscale     = 0;
     m_Bufsz         = GetMaxClientSize();
@@ -293,7 +291,8 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
 
     int textXStep = STEP_F_HZ*freq_hz_to_px;
     int textYStep = STEP_MAG_DB*mag_dB_to_py;
-    snprintf(buf, STR_LENGTH, "%.1fk", ((float)MAX_F_HZ - STEP_F_HZ)/1000.0f);
+    // (The widest label: the top one, or the lowest, with its minus sign.)
+    snprintf(buf, STR_LENGTH, "%.1fk", (m_centredLabels ? (float)STEP_F_HZ - CENTRE_F_HZ : (float)MAX_F_HZ - STEP_F_HZ)/1000.0f);
     GetTextExtent(buf, &text_w, &text_h);
     int overlappedX = (text_w > textXStep);
     int overlappedY = (text_h > textYStep);
@@ -304,7 +303,15 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
             x = f*freq_hz_to_px;
             x += PLOT_BORDER + leftOffset_;
 
-            snprintf(buf, STR_LENGTH, "%.1fk", f/1000.0f);
+            if (m_centredLabels && f == CENTRE_F_HZ)
+            {
+                // (The centre itself needs no units.)
+                snprintf(buf, STR_LENGTH, "0");
+            }
+            else
+            {
+                snprintf(buf, STR_LENGTH, "%.1fk", (m_centredLabels ? f - CENTRE_F_HZ : f)/1000.0f);
+            }
             GetTextExtent(buf, &text_w, &text_h);
             ctx->DrawText(buf, x - text_w/2, (PLOT_BORDER + bottomOffset_ - YBOTTOM_TEXT_OFFSET * 2 - text_h) / 2);
         }
@@ -328,7 +335,6 @@ void PlotSpectrum::drawGraticuleLabels_(wxGraphicsContext* ctx)
 //-------------------------------------------------------------------------
 void PlotSpectrum::drawGraticuleFast(wxGraphicsContext* ctx, bool repaintDataOnly)
 {
-    int      x;
     float    freq_hz_to_px;
 
 #if wxCHECK_VERSION(3,2,0)
@@ -393,30 +399,12 @@ void PlotSpectrum::drawGraticuleFast(wxGraphicsContext* ctx, bool repaintDataOnl
 
     freq_hz_to_px = (float)m_rGrid.GetWidth()/(MAX_F_HZ-MIN_F_HZ);
 
-    // red rx tuning line
+    // The tuning indicator: where the modem is tuned, ">>>" or "<<<" when the
+    // signal is mistuned, and the rx frequency in red.
     if (!repaintDataOnly)
     {
         if (m_rxFreq != 0.0) {
-            float verticalBarLength = PLOT_BORDER + YBOTTOM_TEXT_OFFSET + 5;
-            float sum = 0.0;
-            for (auto& f : rxOffsets_)
-            {
-                sum += f;
-            }
-
-            float averageOffset = rxOffsets_.size() == 0 ? 0 : sum / rxOffsets_.size();
-   
-            // get average offset and draw sync tuning line
-            ctx->SetPen(wxPen(sync_ ? GREEN_COLOR : ORANGE_COLOR, 3));
-            x = (m_rxFreq + averageOffset) * freq_hz_to_px;
-            x += PLOT_BORDER + leftOffset_;
-            ctx->StrokeLine(x, 0, x, verticalBarLength);
-   
-            // red rx tuning line
-            ctx->SetPen(wxPen(RED_COLOR, 3));
-            x = m_rxFreq*freq_hz_to_px;
-            x += PLOT_BORDER + leftOffset_;
-            ctx->StrokeLine(x, 0, x, 2 * verticalBarLength / 3);
+            drawTuningIndicator_(ctx, m_rxFreq, freq_hz_to_px, PLOT_BORDER + leftOffset_);
         }
     }
 }
@@ -526,6 +514,15 @@ void PlotSpectrum::OnKeyDown(wxKeyEvent& event)
 void PlotSpectrum::OnMouseMiddleDown(wxMouseEvent&)
 {
     clickTune(FDMDV_FCENTRE);
+}
+
+void PlotSpectrum::setCentredLabels(bool centred)
+{
+    if (centred != m_centredLabels)
+    {
+        m_centredLabels = centred;
+        Refresh();
+    }
 }
 
 void PlotSpectrum::refreshData()

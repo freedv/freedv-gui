@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -25,6 +25,8 @@
 #include <wx/panel.h>
 #include <wx/statbox.h>
 
+#include "defines.h"
+
 #include "monitor_volume_adj.h"
 
 MonitorVolumeAdjPopup::MonitorVolumeAdjPopup( wxWindow* parent, ConfigurationDataElement<float>& configVal, std::atomic<float>& liveVal )
@@ -32,9 +34,7 @@ MonitorVolumeAdjPopup::MonitorVolumeAdjPopup( wxWindow* parent, ConfigurationDat
     , configVal_(configVal)
     , liveVal_(liveVal)
 {
-    // XXX - FreeDV only supports English but makes a best effort to at least use regional formatting
-    // for e.g. numbers. Thus, we only need to override layout direction.
-    SetLayoutDirection(wxLayout_LeftToRight);
+    WXWIDGETS_SET_LAYOUT_DIRECTION;
     
     wxStaticBoxSizer* mainSizer = new wxStaticBoxSizer(wxVERTICAL, this, _("Monitor volume (dB)"));
     
@@ -43,6 +43,10 @@ MonitorVolumeAdjPopup::MonitorVolumeAdjPopup( wxWindow* parent, ConfigurationDat
         
     SetSizerAndFit(mainSizer);
     Layout();
+
+    // Names for automated GUI testing.
+    SetName("monitorVolume");
+    volumeSlider_->SetName("monitorVolume.slider");
     
     // Link event handlers
     volumeSlider_->Connect(wxEVT_SLIDER, wxCommandEventHandler(MonitorVolumeAdjPopup::OnSliderAdjusted), NULL, this);
@@ -63,7 +67,7 @@ void MonitorVolumeAdjPopup::OnDismiss()
 {
     // A new one is created each time it's asked for, so this one's done
     // with (but is still in use by whatever's dismissing it).
-    wxTheApp->CallAfter([this]() {
+    CallAfter([this]() {
         Destroy();
     });
 }

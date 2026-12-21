@@ -7,25 +7,56 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
 
 #include <wx/gbsizer.h>
+#include <wx/listctrl.h>
+#include <wx/statline.h>
+#include <wx/scrolwin.h>
 #include <wx/numformatter.h>
-#include <climits>
 #include "dlg_options.h"
-#include "../util/NumberEntry.h"
+
+#ifdef __WXMSW__
+#include <wx/msw/registry.h>
+#else
+#include <glob.h>
+#include <string.h>
+#endif
+
+#include <thread>
+#include <mutex>
+#include <condition_variable>
+#include <algorithm>
+#include <climits>
+#include <chrono>
+
+#include "rig_control/HamlibRigController.h"
+#include "rig_control/SerialPortOutRigController.h"
+
+#if defined(WIN32)
+#include "rig_control/omnirig/OmniRigController.h"
+#endif
+
+#include "audio/AudioEngineFactory.h"
+#include "audio/IAudioDevice.h"
+#include "samplerate.h"
 #include "../util/CallsignEntry.h"
 #include "../util/GridSquareEntry.h"
+
+using namespace std::chrono_literals;
+
+#define OPTIONS_AUDIO_TEST_DURATION_SECS   2
+#define OPTIONS_AUDIO_RECORD_DURATION_SECS 5
 
 extern FreeDVInterface freedvInterface;
 
@@ -35,7 +66,30 @@ extern FreeDVInterface freedvInterface;
 constexpr int WXK_F13_LINUX = 436;
 constexpr int WXK_F24_LINUX = WXK_F13_LINUX + 11;
 
+// Space either side of the notes about what applying settings does while running.
+constexpr int RUNNING_NOTE_BORDER = 5;
+
 // Returns a human-readable name for a PTT key code.
+// A whole number typed into a settings field (in base), or false if what's
+// there isn't one: a field left empty or filled with something else keeps the
+// setting it had, rather than being given a made-up value. Read as a long
+// long, so a long run of digits isn't wrapped around into some other number
+// on its way to the setting (see Clamped() below).
+static bool ReadWholeNumber(wxString text, long long& value, int base = 10)
+{
+    text.Trim(true).Trim(false);
+    return text.ToLongLong(&value, base);
+}
+
+// value, brought within [minVal, maxVal] and then into the setting's type.
+// For a setting with limits of its own (ConfigurationDataElement::setLimits()),
+// [minVal, maxVal] is the type's range, and the setting does the rest.
+template<typename T>
+static T Clamped(long long value, long long minVal, long long maxVal)
+{
+    return (T)std::clamp(value, minVal, maxVal);
+}
+
 static wxString getPTTKeyName(int keyCode)
 {
     if (keyCode >= 'A' && keyCode <= 'Z')
@@ -86,12 +140,14 @@ extern std::atomic<int>    g_infifo1_full;
 extern std::atomic<int>    g_outfifo1_empty;
 extern std::atomic<int>    g_infifo2_full;
 extern std::atomic<int>    g_outfifo2_empty;
+extern std::atomic<int>    g_infifo1_empty;
+extern std::atomic<int>    g_infifo2_empty;
 extern std::atomic<int>    g_AEstatus1[4];
 extern std::atomic<int>    g_AEstatus2[4];
 extern wxDatagramSocket    *g_sock;
-extern std::atomic<int>    g_dump_timing;
+extern std::atomic<bool>   g_half_duplex;
+extern std::atomic<bool>   g_tx;
 extern std::atomic<int>    g_dump_fifo_state;
-extern int                 g_freedv_verbose;
 extern wxConfigBase *pConfig;
 
 //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=--=-=-=-=
@@ -99,9 +155,7 @@ extern wxConfigBase *pConfig;
 //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=--=-=-=-=
 OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, const wxPoint& pos, const wxSize& size, long style) : wxDialog(parent, id, title, pos, size, style)
 {
-    // XXX - FreeDV only supports English but makes a best effort to at least use regional formatting
-    // for e.g. numbers. Thus, we only need to override layout direction.
-    SetLayoutDirection(wxLayout_LeftToRight);
+    WXWIDGETS_SET_LAYOUT_DIRECTION;
     
     if (wxGetApp().customConfigFileName != "")
     {
@@ -109,49 +163,256 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     }
     
     sessionActive_ = false;
-    
+    changesApplied_ = false;
+    isTesting_ = false;
+    m_audioPlotThread = nullptr;
+
     wxPanel* panel = new wxPanel(this);
-    
+
     wxBoxSizer* bSizer30;
     bSizer30 = new wxBoxSizer(wxVERTICAL);
-    
+
     // Create notebook and tabs.
     m_notebook = new wxNotebook(panel, wxID_ANY);
-    m_reportingTab = new wxPanel(m_notebook, wxID_ANY);
-    m_rigControlTab = new wxPanel(m_notebook, wxID_ANY);
-    m_displayTab = new wxPanel(m_notebook, wxID_ANY);
-    m_keyerTab = new wxPanel(m_notebook, wxID_ANY);
-    m_modemTab = new wxPanel(m_notebook, wxID_ANY);
-    m_simulationTab = new wxPanel(m_notebook, wxID_ANY);
-    m_debugTab = new wxPanel(m_notebook, wxID_ANY);
-    
-    m_notebook->AddPage(m_reportingTab, _("Reporting"));
+    // Each page scrolls, rather than squeezing what's on it, where the
+    // window can't be made tall enough for it (a screen 768 pixels high,
+    // say, with the notes shown while running).
+    auto newPage_ = [this]() {
+        auto page = new wxScrolledWindow(m_notebook, wxID_ANY);
+        page->SetScrollRate(5, 5);
+        return page;
+    };
+    m_radioTab = newPage_();
+    m_reportingTab = newPage_();
+    m_rigControlTab = newPage_();
+    m_displayTab = newPage_();
+    m_rxAudioTab = newPage_();
+    m_txAudioTab = newPage_();
+    m_voiceKeyerTab = newPage_();
+    m_modemTab = newPage_();
+    m_debugTab = newPage_();
+
+    m_notebook->AddPage(m_rxAudioTab, _("RX Audio"));
+    m_notebook->AddPage(m_txAudioTab, _("TX Audio"));
+    m_notebook->AddPage(m_radioTab, _("Radio"));
     m_notebook->AddPage(m_rigControlTab, _("Rig Control"));
+    m_notebook->AddPage(m_reportingTab, _("Reporting"));
+    m_notebook->AddPage(m_voiceKeyerTab, _("Voice Keyer"));
     m_notebook->AddPage(m_displayTab, _("Display"));
-    m_notebook->AddPage(m_keyerTab, _("Audio"));
     m_notebook->AddPage(m_modemTab, _("Modem"));
-    m_notebook->AddPage(m_simulationTab, _("Simulation"));
     m_notebook->AddPage(m_debugTab, _("Debugging"));
     
-    bSizer30->Add(m_notebook, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 3);
-    
+    bSizer30->Add(m_notebook, 1, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 3);
+
+    // Radio tab (CAT and PTT Config)
+    wxBoxSizer* sizerRadio = new wxBoxSizer(wxVERTICAL);
+
+    // VOX tone option
+    wxStaticBox* voxBox = new wxStaticBox(m_radioTab, wxID_ANY, _("VOX PTT Settings"));
+    wxStaticBoxSizer* sizerVox = new wxStaticBoxSizer(voxBox, wxHORIZONTAL);
+    m_ckLeftChannelVoxTone = new wxCheckBox(voxBox, wxID_ANY, _("Left Channel Vox Tone"), wxDefaultPosition, wxSize(-1,-1), 0);
+    sizerVox->Add(m_ckLeftChannelVoxTone, 0, wxALIGN_LEFT|static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    sizerRadio->Add(sizerVox, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
+    sizerRadio->Add(
+        addRunningNote_(m_radioTab, _("FreeDV is running: CAT and PTT port changes reconnect to the radio when applied."), "runningNoteRadio"),
+        0, static_cast<int>(wxEXPAND) | static_cast<int>(wxLEFT) | static_cast<int>(wxRIGHT), RUNNING_NOTE_BORDER);
+
+    // Hamlib settings
+    wxStaticBox* hamlibBox = new wxStaticBox(m_radioTab, wxID_ANY, _("Hamlib Settings"));
+    wxStaticBoxSizer* sizerHamlib = new wxStaticBoxSizer(hamlibBox, wxHORIZONTAL);
+    wxGridSizer* gridSizerhl = new wxGridSizer(9, 2, 0, 0);
+    sizerHamlib->Add(gridSizerhl, 1, static_cast<int>(wxEXPAND)|wxALIGN_LEFT, 5);
+
+    m_ckUseHamlibPTT = new wxCheckBox(hamlibBox, wxID_ANY, _("Enable CAT control via Hamlib"), wxDefaultPosition, wxSize(-1, -1), 0);
+    m_ckUseHamlibPTT->SetValue(false);
+    gridSizerhl->Add(m_ckUseHamlibPTT, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
+    gridSizerhl->Add(new wxStaticText(hamlibBox, -1, wxT("")), 0, static_cast<int>(wxEXPAND));
+
+    gridSizerhl->Add(new wxStaticText(hamlibBox, wxID_ANY, _("Rig Model:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
+    m_cbRigName = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(250, -1), 0, NULL, wxCB_DROPDOWN | wxCB_READONLY);
+    {
+        auto numHamlibDevices = HamlibRigController::GetNumberSupportedRadios();
+        for (auto index = 0; index < numHamlibDevices; index++)
+        {
+            m_cbRigName->Append(HamlibRigController::RigIndexToName(index));
+        }
+        m_cbRigName->SetSelection(wxGetApp().m_intHamlibRig);
+    }
+    gridSizerhl->Add(m_cbRigName, 0, static_cast<int>(wxEXPAND), 0);
+
+    gridSizerhl->Add(new wxStaticText(hamlibBox, wxID_ANY, _("Serial Device (or hostname:port):"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
+    m_cbSerialPort = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0, NULL, wxCB_DROPDOWN);
+    m_cbSerialPort->SetMinSize(wxSize(140, -1));
+    gridSizerhl->Add(m_cbSerialPort, 0, static_cast<int>(wxEXPAND), 0);
+
+    m_stIcomCIVHex = new wxStaticText(hamlibBox, wxID_ANY, _("Radio Address:"), wxDefaultPosition, wxDefaultSize, 0);
+    gridSizerhl->Add(m_stIcomCIVHex, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
+    m_tcIcomCIVHex = new wxTextCtrl(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(35, -1), 0, wxNumericPropertyValidator(wxNumericPropertyValidator::Unsigned, 16));
+    m_tcIcomCIVHex->SetMaxLength(2);
+    gridSizerhl->Add(m_tcIcomCIVHex, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
+
+    gridSizerhl->Add(new wxStaticText(hamlibBox, wxID_ANY, _("Serial Rate:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
+    m_cbSerialRate = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(140, -1), 0, NULL, wxCB_DROPDOWN);
+    gridSizerhl->Add(m_cbSerialRate, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
+
+    gridSizerhl->Add(new wxStaticText(hamlibBox, wxID_ANY, _("Serial Handshake:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
+    m_cbSerialHandshake = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(140, -1), 0, NULL, wxCB_DROPDOWN | wxCB_READONLY);
+    m_cbSerialHandshake->SetToolTip(_("Flow control on the Hamlib serial port; choose None for radios whose USB interface has no RTS/CTS lines"));
+    // In the order of HamlibRigController::SERIAL_HANDSHAKE_VALUES.
+    m_cbSerialHandshake->Append(_("Default"));
+    m_cbSerialHandshake->Append(_("None"));
+    m_cbSerialHandshake->Append(_("Hardware"));
+    m_cbSerialHandshake->Append(wxT("XONXOFF"));
+    gridSizerhl->Add(m_cbSerialHandshake, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
+
+    gridSizerhl->Add(new wxStaticText(hamlibBox, wxID_ANY, _("PTT uses:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
+    m_cbPttMethod = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0, NULL, wxCB_DROPDOWN | wxCB_READONLY);
+    m_cbPttMethod->SetSize(wxSize(140, -1));
+    gridSizerhl->Add(m_cbPttMethod, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
+
+    gridSizerhl->Add(new wxStaticText(hamlibBox, wxID_ANY, _("PTT Serial Device:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 20);
+    m_cbPttSerialPort = new wxComboBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0, NULL, wxCB_DROPDOWN);
+    m_cbPttSerialPort->SetMinSize(wxSize(140, -1));
+    gridSizerhl->Add(m_cbPttSerialPort, 0, static_cast<int>(wxEXPAND), 0);
+
+    m_cbPttMethod->Append(wxT("CAT"));
+    m_cbPttMethod->Append(wxT("RTS"));
+    m_cbPttMethod->Append(wxT("DTR"));
+    m_cbPttMethod->Append(_("None"));
+    m_cbPttMethod->Append(_("CAT via Data port"));
+
+    wxBoxSizer* forceRtsSizer = new wxBoxSizer(wxHORIZONTAL);
+    m_ckForceRTSOn = new wxCheckBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(-1, -1), 0);
+    m_ckForceRTSOn->SetToolTip(_("Always assert RTS on the Hamlib serial port (e.g. to power a radio interface)"));
+    forceRtsSizer->Add(m_ckForceRTSOn, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
+    forceRtsSizer->Add(new wxStaticText(hamlibBox, wxID_ANY, _("Force RTS"), wxDefaultPosition, wxDefaultSize, 0),
+                       0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxLEFT, 5);
+    gridSizerhl->Add(forceRtsSizer, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT, 0);
+
+    wxBoxSizer* forceDtrSizer = new wxBoxSizer(wxHORIZONTAL);
+    m_ckForceDTROn = new wxCheckBox(hamlibBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(-1, -1), 0);
+    m_ckForceDTROn->SetToolTip(_("Always assert DTR on the Hamlib serial port (e.g. to power a radio interface)"));
+    forceDtrSizer->Add(m_ckForceDTROn, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxLEFT, 10);
+    forceDtrSizer->Add(new wxStaticText(hamlibBox, wxID_ANY, _("Force DTR"), wxDefaultPosition, wxDefaultSize, 0),
+                       0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxLEFT, 5);
+    gridSizerhl->Add(forceDtrSizer, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL), 0);
+
+    sizerRadio->Add(sizerHamlib, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
+
+    // Serial port PTT
+    wxStaticBox* serialSettingsBox = new wxStaticBox(m_radioTab, wxID_ANY, _("Serial Port Settings"));
+    wxStaticBoxSizer* sizerSerialSettings = new wxStaticBoxSizer(serialSettingsBox, wxVERTICAL);
+    sizerRadio->Add(sizerSerialSettings, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
+
+    wxStaticBox* pttBox = new wxStaticBox(serialSettingsBox, wxID_ANY, _("PTT Port"));
+    wxStaticBoxSizer* sizerPttPort = new wxStaticBoxSizer(pttBox, wxVERTICAL);
+    sizerSerialSettings->Add(sizerPttPort, 0, static_cast<int>(wxEXPAND), 5);
+
+    wxGridSizer* gridSizer200 = new wxGridSizer(1, 3, 0, 0);
+
+    m_ckUseSerialPTT = new wxCheckBox(pttBox, wxID_ANY, _("Use Serial Port PTT"), wxDefaultPosition, wxSize(-1,-1), 0);
+    m_ckUseSerialPTT->SetValue(false);
+    gridSizer200->Add(m_ckUseSerialPTT, 1, wxALIGN_CENTER|static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
+
+    m_staticTextSerialDevice = new wxStaticText(pttBox, wxID_ANY, _("Serial Device:  "), wxDefaultPosition, wxDefaultSize, 0);
+    m_staticTextSerialDevice->Wrap(-1);
+    gridSizer200->Add(m_staticTextSerialDevice, 1, wxALIGN_RIGHT|static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
+
+    m_cbCtlDevicePath = new wxComboBox(pttBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0, NULL, wxCB_DROPDOWN);
+    m_cbCtlDevicePath->SetMinSize(wxSize(140, -1));
+    gridSizer200->Add(m_cbCtlDevicePath, 1, static_cast<int>(wxEXPAND), 2);
+
+    sizerPttPort->Add(gridSizer200, 0, static_cast<int>(wxEXPAND), 1);
+
+    wxGridSizer* gridSizer17radio = new wxGridSizer(2, 2, 0, 0);
+
+    m_rbUseDTR = new wxRadioButton(pttBox, wxID_ANY, _("Use DTR"), wxDefaultPosition, wxSize(-1,-1), wxRB_GROUP);
+    m_rbUseDTR->SetToolTip(_("Toggle DTR line for PTT"));
+    m_rbUseDTR->SetValue(1);
+    gridSizer17radio->Add(m_rbUseDTR, 0, wxALIGN_CENTER|static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
+
+    m_rbUseRTS = new wxRadioButton(pttBox, wxID_ANY, _("Use RTS"), wxDefaultPosition, wxSize(-1,-1), 0);
+    m_rbUseRTS->SetToolTip(_("Toggle the RTS pin for PTT"));
+    m_rbUseRTS->SetValue(1);
+    gridSizer17radio->Add(m_rbUseRTS, 0, wxALIGN_CENTER, 2);
+
+    m_ckDTRPos = new wxCheckBox(pttBox, wxID_ANY, _("DTR = +V"), wxDefaultPosition, wxSize(-1,-1), 0);
+    m_ckDTRPos->SetToolTip(_("Set Polarity of the DTR line"));
+    m_ckDTRPos->SetValue(false);
+    gridSizer17radio->Add(m_ckDTRPos, 0, wxALIGN_CENTER, 2);
+
+    m_ckRTSPos = new wxCheckBox(pttBox, wxID_ANY, _("RTS = +V"), wxDefaultPosition, wxSize(-1,-1), 0);
+    m_ckRTSPos->SetValue(false);
+    m_ckRTSPos->SetToolTip(_("Set Polarity of the RTS line"));
+    gridSizer17radio->Add(m_ckRTSPos, 0, wxALIGN_CENTER, 2);
+
+    sizerPttPort->Add(gridSizer17radio, 0, static_cast<int>(wxEXPAND), 2);
+
+    m_rbUseDTR->MoveBeforeInTabOrder(m_rbUseRTS);
+    m_rbUseRTS->MoveBeforeInTabOrder(m_ckDTRPos);
+    m_ckDTRPos->MoveBeforeInTabOrder(m_ckRTSPos);
+
+    wxStaticBox* pttInBox = new wxStaticBox(serialSettingsBox, wxID_ANY, _("PTT In"));
+    wxStaticBoxSizer* pttInBoxSizer = new wxStaticBoxSizer(pttInBox, wxVERTICAL);
+    sizerSerialSettings->Add(pttInBoxSizer, 0, static_cast<int>(wxEXPAND), 5);
+
+    wxGridSizer* gridSizerPttIn = new wxGridSizer(2, 3, 0, 0);
+
+    m_ckUsePTTInput = new wxCheckBox(pttInBox, wxID_ANY, _("Enable PTT Input"), wxDefaultPosition, wxSize(-1,-1), 0);
+    m_ckUsePTTInput->SetValue(false);
+    gridSizerPttIn->Add(m_ckUsePTTInput, 1, wxALIGN_CENTER|static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
+
+    m_pttInSerialDeviceLabel = new wxStaticText(pttInBox, wxID_ANY, _("Serial Device:  "), wxDefaultPosition, wxDefaultSize, 0);
+    m_pttInSerialDeviceLabel->Wrap(-1);
+    gridSizerPttIn->Add(m_pttInSerialDeviceLabel, 1, wxALIGN_RIGHT|static_cast<int>(wxALIGN_CENTER_VERTICAL), 2);
+
+    m_cbCtlDevicePathPttIn = new wxComboBox(pttInBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0, NULL, wxCB_DROPDOWN);
+    m_cbCtlDevicePathPttIn->SetMinSize(wxSize(140, -1));
+    gridSizerPttIn->Add(m_cbCtlDevicePathPttIn, 1, static_cast<int>(wxEXPAND), 2);
+
+    gridSizerPttIn->AddSpacer(1);
+
+    m_ckCTSPos = new wxCheckBox(pttInBox, wxID_ANY, _("CTS = +V"), wxDefaultPosition, wxSize(-1,-1), 0);
+    m_ckCTSPos->SetValue(false);
+    m_ckCTSPos->SetToolTip(_("Set Polarity of the CTS line"));
+    gridSizerPttIn->Add(m_ckCTSPos, 1, wxALIGN_CENTER, 5);
+
+    pttInBoxSizer->Add(gridSizerPttIn, 0, static_cast<int>(wxEXPAND), 5);
+
+#if defined(WIN32)
+    wxStaticBox* omniRigBox = new wxStaticBox(m_radioTab, wxID_ANY, _("OmniRig Settings"));
+    wxStaticBoxSizer* omniRigBoxSizer = new wxStaticBoxSizer(omniRigBox, wxHORIZONTAL);
+
+    m_ckUseOmniRig = new wxCheckBox(omniRigBox, wxID_ANY, _("Enable CAT control via OmniRig"), wxDefaultPosition, wxSize(-1, -1), 0);
+    m_ckUseOmniRig->SetValue(false);
+    omniRigBoxSizer->Add(m_ckUseOmniRig, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+
+    omniRigBoxSizer->Add(new wxStaticText(omniRigBox, wxID_ANY, _("Rig ID:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    m_cbOmniRigRigId = new wxComboBox(omniRigBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(50, -1), 0, NULL, wxCB_DROPDOWN | wxCB_READONLY);
+    m_cbOmniRigRigId->Append("1");
+    m_cbOmniRigRigId->Append("2");
+    omniRigBoxSizer->Add(m_cbOmniRigRigId, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    sizerRadio->Add(omniRigBoxSizer, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
+#endif
+
+    // Test PTT button
+    wxBoxSizer* testButtonSizer = new wxBoxSizer(wxVERTICAL);
+    m_buttonTestPTT = new wxButton(m_radioTab, wxID_ANY, _("Test PTT"), wxDefaultPosition, wxDefaultSize, 0);
+    testButtonSizer->Add(m_buttonTestPTT, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_HORIZONTAL), 5);
+    sizerRadio->Add(testButtonSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
+
+    m_radioTab->SetSizer(sizerRadio);
+
     // Reporting tab
     wxBoxSizer* sizerReporting = new wxBoxSizer(wxVERTICAL);
-    
-    //------------------------------
-    // Txt Msg Text Box
-    //------------------------------
-
-    wxStaticBoxSizer* sbSizer_callSign;
-    wxStaticBox *sb_textMsg = new wxStaticBox(m_reportingTab, wxID_ANY, _("Txt Msg"));
-    sbSizer_callSign = new wxStaticBoxSizer(sb_textMsg, wxVERTICAL);
-
-    m_txtCtrlCallSign = new wxTextCtrl(sb_textMsg, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0);
-    m_txtCtrlCallSign->SetToolTip(_("Text message that you can send along with your voice. Note that this does not have error correction and thus is not guaranteed to arrive at the receiving station."));
-    sbSizer_callSign->Add(m_txtCtrlCallSign, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
-
-    sizerReporting->Add(sbSizer_callSign,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
- 
+     
     //----------------------------------------------------------
     // Reporting Options 
     //----------------------------------------------------------
@@ -165,17 +426,18 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_ckboxReportingEnable = new wxCheckBox(sbReporting, wxID_ANY, _("Enable Reporting"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
     sbSizerReportingGeneral->Add(m_ckboxReportingEnable, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
-    wxStaticText* labelPskCallsign = new wxStaticText(sbReporting, wxID_ANY, wxT("Callsign:"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelPskCallsign = new wxStaticText(sbReporting, wxID_ANY, _("Callsign:"), wxDefaultPosition, wxDefaultSize, 0);
     sbSizerReportingGeneral->Add(labelPskCallsign, 0,  static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
     m_txt_callsign = new wxTextCtrl(sbReporting, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(180,-1), 0, CallsignEntry::Validator());
+    m_txt_callsign->SetMaxLength(REPORTING_CALLSIGN_MAX_LENGTH);
     sbSizerReportingGeneral->Add(m_txt_callsign, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     m_txt_callsign->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
         CallsignEntry::ShowValidity(m_txt_callsign);
         event.Skip();
     });
     
-    wxStaticText* labelPskGridSquare = new wxStaticText(sbReporting, wxID_ANY, wxT("Grid Square/Locator:"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelPskGridSquare = new wxStaticText(sbReporting, wxID_ANY, _("Grid Square/Locator:"), wxDefaultPosition, wxDefaultSize, 0);
     sbSizerReportingGeneral->Add(labelPskGridSquare, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
     m_txt_grid_square = new wxTextCtrl(sbReporting, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(180,-1), 0, wxTextValidator(wxFILTER_ALPHANUMERIC));
@@ -209,11 +471,11 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_ckboxUDPReportingEnable = new wxCheckBox(sbReporting, wxID_ANY, _("Enable QSO Logging"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
     m_ckboxUDPReportingEnable->SetToolTip(_("Enables QSO logging using the WSJT-X support in your preferred logging program."));
     sbSizerReportingUDP->Add(m_ckboxUDPReportingEnable, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-    wxStaticText* labelUDPHostName = new wxStaticText(sbReporting, wxID_ANY, wxT("IP Address:"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelUDPHostName = new wxStaticText(sbReporting, wxID_ANY, _("IP Address:"), wxDefaultPosition, wxDefaultSize, 0);
     sbSizerReportingUDP->Add(labelUDPHostName, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     m_udpHostname = new wxTextCtrl(sbReporting, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(150,-1), 0);
     sbSizerReportingUDP->Add(m_udpHostname, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-    wxStaticText* labelUDPPort = new wxStaticText(sbReporting, wxID_ANY, wxT("Port:"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelUDPPort = new wxStaticText(sbReporting, wxID_ANY, _("Port:"), wxDefaultPosition, wxDefaultSize, 0);
     sbSizerReportingUDP->Add(labelUDPPort, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     m_udpPort = new wxTextCtrl(sbReporting, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(60,-1), 0);
     sbSizerReportingUDP->Add(m_udpPort, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
@@ -225,11 +487,11 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_ckboxUDPBroadcastEnable = new wxCheckBox(sbReporting, wxID_ANY, _("Enable UDP Broadcast"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
     m_ckboxUDPBroadcastEnable->SetToolTip(_("Broadcasts received callsign/frequency data as JSON UDP datagrams (e.g. to a multicast group or a local listener)."));
     sbSizerReportingUDPBroadcast->Add(m_ckboxUDPBroadcastEnable, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-    wxStaticText* labelUDPBroadcastAddr = new wxStaticText(sbReporting, wxID_ANY, wxT("IP Address:"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelUDPBroadcastAddr = new wxStaticText(sbReporting, wxID_ANY, _("IP Address:"), wxDefaultPosition, wxDefaultSize, 0);
     sbSizerReportingUDPBroadcast->Add(labelUDPBroadcastAddr, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     m_udpBroadcastAddress = new wxTextCtrl(sbReporting, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(150, -1), 0);
     sbSizerReportingUDPBroadcast->Add(m_udpBroadcastAddress, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-    wxStaticText* labelUDPBroadcastPort = new wxStaticText(sbReporting, wxID_ANY, wxT("Port:"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelUDPBroadcastPort = new wxStaticText(sbReporting, wxID_ANY, _("Port:"), wxDefaultPosition, wxDefaultSize, 0);
     sbSizerReportingUDPBroadcast->Add(labelUDPBroadcastPort, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     m_udpBroadcastPort = new wxTextCtrl(sbReporting, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(60, -1), 0);
     sbSizerReportingUDPBroadcast->Add(m_udpBroadcastPort, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
@@ -238,7 +500,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
 
     // CSV log file path
     wxBoxSizer* sbSizerCsvLog = new wxBoxSizer(wxHORIZONTAL);
-    wxStaticText* labelCsvLogPath = new wxStaticText(sbReporting, wxID_ANY, wxT("Stations Heard Log File:"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelCsvLogPath = new wxStaticText(sbReporting, wxID_ANY, _("Stations Heard Log File:"), wxDefaultPosition, wxDefaultSize, 0);
     sbSizerCsvLog->Add(labelCsvLogPath, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     m_txtCtrlCsvLogFilePath = new wxTextCtrl(sbReporting, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(200, -1), 0);
     sbSizerCsvLog->Add(m_txtCtrlCsvLogFilePath, 1, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
@@ -253,7 +515,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     wxStaticBox* sbReportingFreeDV = new wxStaticBox(m_reportingTab, wxID_ANY, _("FreeDV Reporter"));
     wxStaticBoxSizer* sbSizerReportingFreeDVNoCall = new wxStaticBoxSizer(sbReportingFreeDV, wxHORIZONTAL);
 
-    wxStaticText* labelFreeDVHostName = new wxStaticText(sbReportingFreeDV, wxID_ANY, wxT("Hostname:"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelFreeDVHostName = new wxStaticText(sbReportingFreeDV, wxID_ANY, _("Hostname:"), wxDefaultPosition, wxDefaultSize, 0);
     m_freedvReporterHostname = new wxTextCtrl(sbReportingFreeDV, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(250, -1), 0);
     sbSizerReportingFreeDVNoCall->Add(labelFreeDVHostName, 0,  static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     sbSizerReportingFreeDVNoCall->Add(m_freedvReporterHostname, 0,  static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
@@ -357,13 +619,35 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     
     sbSizer_hamlib->Add(freqModeSizer, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
     
-    m_ckboxUseAnalogModes = new wxCheckBox(sb_hamlib, wxID_ANY, _("Use USB/LSB instead of DIGU/DIGL"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
+    m_ckboxUseAnalogModes = new wxCheckBox(sb_hamlib, wxID_ANY, _("Use USB instead of DIGU"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
     sbSizer_hamlib->Add(m_ckboxUseAnalogModes, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
+
+    m_ckboxSaveRestoreFrequency = new wxCheckBox(sb_hamlib, wxID_ANY, _("Save and restore the frequency on start and stop"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
+    m_ckboxSaveRestoreFrequency->SetToolTip(_("When checked, Start sets the radio to the frequency FreeDV last used, and Stop returns the radio to the frequency and mode it had before Start. When unchecked, FreeDV shows the radio's current frequency on Start and leaves the radio where it is on Stop."));
+    sbSizer_hamlib->Add(m_ckboxSaveRestoreFrequency, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
     
     m_ckboxFrequencyEntryAsKHz = new wxCheckBox(sb_hamlib, wxID_ANY, _("Frequency entry in kHz"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
     sbSizer_hamlib->Add(m_ckboxFrequencyEntryAsKHz, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
 
+    // Dial or centre (display only), on its own row.
+    wxSizer* freqDisplaySizer = new wxBoxSizer(wxHORIZONTAL);
+    wxString freqDisplayTip = _("Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial, including in FreeDV Reporter's Frequency column. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency.");
+    wxStaticText* labelFreqDisplay = new wxStaticText(sb_hamlib, wxID_ANY, _("Show frequencies as:"), wxDefaultPosition, wxDefaultSize, 0);
+    labelFreqDisplay->SetToolTip(freqDisplayTip);
+    freqDisplaySizer->Add(labelFreqDisplay, 0, static_cast<int>(wxLEFT) | static_cast<int>(wxTOP) | static_cast<int>(wxBOTTOM) | wxALIGN_CENTER_VERTICAL, 5);
+    freqDisplaySizer->AddSpacer(15);
+    m_rbFrequencyDial = new wxRadioButton(sb_hamlib, wxID_ANY, _("Dial"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
+    m_rbFrequencyDial->SetToolTip(freqDisplayTip);
+    freqDisplaySizer->Add(m_rbFrequencyDial, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    m_rbFrequencyCentre = new wxRadioButton(sb_hamlib, wxID_ANY, _("Center"), wxDefaultPosition, wxDefaultSize);
+    m_rbFrequencyCentre->SetToolTip(freqDisplayTip);
+    freqDisplaySizer->Add(m_rbFrequencyCentre, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    sbSizer_hamlib->Add(freqDisplaySizer, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 0);
+
     sizerRigControl->Add(sbSizer_hamlib,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
+    sizerRigControl->Add(
+        addRunningNote_(m_rigControlTab, _("FreeDV is running: frequency/mode control changes reconnect to the radio when applied."), "runningNoteRigControl"),
+        0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), RUNNING_NOTE_BORDER);
     
     wxStaticBoxSizer* sbSizer_freqList;
     wxStaticBox *sb_freqList = new wxStaticBox(m_rigControlTab, wxID_ANY, _("Predefined Frequencies"));
@@ -372,31 +656,31 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     wxGridBagSizer* gridSizer = new wxGridBagSizer(5, 5);
     
     m_freqList = new wxListBox(sb_freqList, wxID_ANY, wxDefaultPosition, wxSize(350,150), 0, NULL, wxLB_SINGLE | wxLB_NEEDED_SB);
-    gridSizer->Add(m_freqList, wxGBPosition(0, 0), wxGBSpan(5, 2), static_cast<int>(wxEXPAND));
+    gridSizer->Add(m_freqList, wxGBPosition(0, 0), wxGBSpan(1, 2), static_cast<int>(wxEXPAND));
 
+    // Add and Remove stacked at the top beside the list, rather than spread
+    // over its height.
     const int FREQ_LIST_BUTTON_WIDTH = 100; 
     const int FREQ_LIST_BUTTON_HEIGHT = -1;
+    wxBoxSizer* freqListButtons = new wxBoxSizer(wxVERTICAL);
     m_freqListAdd = new wxButton(sb_freqList, wxID_ANY, _("Add"), wxDefaultPosition, wxSize(FREQ_LIST_BUTTON_WIDTH,FREQ_LIST_BUTTON_HEIGHT), 0);
-    gridSizer->Add(m_freqListAdd, wxGBPosition(0, 2), wxDefaultSpan, static_cast<int>(wxEXPAND));
+    freqListButtons->Add(m_freqListAdd, 0, static_cast<int>(wxEXPAND) | wxBOTTOM, 5);
     m_freqListRemove = new wxButton(sb_freqList, wxID_ANY, _("Remove"), wxDefaultPosition, wxSize(FREQ_LIST_BUTTON_WIDTH,FREQ_LIST_BUTTON_HEIGHT), 0);
-    gridSizer->Add(m_freqListRemove, wxGBPosition(1, 2), wxDefaultSpan, static_cast<int>(wxEXPAND));
-    m_freqListMoveUp = new wxButton(sb_freqList, wxID_ANY, _("Move Up"), wxDefaultPosition, wxSize(FREQ_LIST_BUTTON_WIDTH,FREQ_LIST_BUTTON_HEIGHT), 0);
-    gridSizer->Add(m_freqListMoveUp, wxGBPosition(2, 2), wxDefaultSpan, static_cast<int>(wxEXPAND));
-    m_freqListMoveDown = new wxButton(sb_freqList, wxID_ANY, _("Move Down"), wxDefaultPosition, wxSize(FREQ_LIST_BUTTON_WIDTH,FREQ_LIST_BUTTON_HEIGHT), 0);
-    gridSizer->Add(m_freqListMoveDown, wxGBPosition(3, 2), wxDefaultSpan, static_cast<int>(wxEXPAND));
+    freqListButtons->Add(m_freqListRemove, 0, static_cast<int>(wxEXPAND));
+    gridSizer->Add(freqListButtons, wxGBPosition(0, 2), wxDefaultSpan, wxALIGN_TOP);
     
     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
     {
-        m_labelEnterFreq = new wxStaticText(sb_freqList, wxID_ANY, wxT("Enter frequency (kHz):"), wxDefaultPosition, wxDefaultSize, 0);
+        m_labelEnterFreq = new wxStaticText(sb_freqList, wxID_ANY, _("Enter frequency (kHz):"), wxDefaultPosition, wxDefaultSize, 0);
     }
     else
     {
-        m_labelEnterFreq = new wxStaticText(sb_freqList, wxID_ANY, wxT("Enter frequency (MHz):"), wxDefaultPosition, wxDefaultSize, 0);
+        m_labelEnterFreq = new wxStaticText(sb_freqList, wxID_ANY, _("Enter frequency (MHz):"), wxDefaultPosition, wxDefaultSize, 0);
     }
-    gridSizer->Add(m_labelEnterFreq, wxGBPosition(5, 0), wxDefaultSpan, wxALIGN_CENTER_VERTICAL);
+    gridSizer->Add(m_labelEnterFreq, wxGBPosition(1, 0), wxDefaultSpan, wxALIGN_CENTER_VERTICAL);
     
     m_txtCtrlNewFrequency = new wxTextCtrl(sb_freqList, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0);
-    gridSizer->Add(m_txtCtrlNewFrequency, wxGBPosition(5, 1), wxGBSpan(1, 2), static_cast<int>(wxEXPAND));
+    gridSizer->Add(m_txtCtrlNewFrequency, wxGBPosition(1, 1), wxGBSpan(1, 2), static_cast<int>(wxEXPAND));
     
     sbSizer_freqList->Add(gridSizer, 0, static_cast<int>(wxALL), 5);
     
@@ -431,48 +715,48 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     wxFlexGridSizer* reporterColorSizer = new wxFlexGridSizer(5, wxSize(5, 5));
 
     // TX colors
-    wxStaticText* labelReporterTxStation = new wxStaticText(sb_reporterColor, wxID_ANY, wxT("TX Stations:"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelReporterTxStation = new wxStaticText(sb_reporterColor, wxID_ANY, _("TX Stations:"), wxDefaultPosition, wxDefaultSize, 0);
     reporterColorSizer->Add(labelReporterTxStation, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
 
-    wxStaticText* labelReporterTxBackgroundColor = new wxStaticText(sb_reporterColor, wxID_ANY, wxT("Background"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelReporterTxBackgroundColor = new wxStaticText(sb_reporterColor, wxID_ANY, _("Background"), wxDefaultPosition, wxDefaultSize, 0);
     reporterColorSizer->Add(labelReporterTxBackgroundColor, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
 
     m_freedvReporterTxBackgroundColor = new wxColourPickerCtrl(sb_reporterColor, wxID_ANY);
     reporterColorSizer->Add(m_freedvReporterTxBackgroundColor, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
-    wxStaticText* labelReporterTxForegroundColor = new wxStaticText(sb_reporterColor, wxID_ANY, wxT("Foreground"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelReporterTxForegroundColor = new wxStaticText(sb_reporterColor, wxID_ANY, _("Foreground"), wxDefaultPosition, wxDefaultSize, 0);
     reporterColorSizer->Add(labelReporterTxForegroundColor, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
 
     m_freedvReporterTxForegroundColor = new wxColourPickerCtrl(sb_reporterColor, wxID_ANY);
     reporterColorSizer->Add(m_freedvReporterTxForegroundColor, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
 
     // RX colors
-    wxStaticText* labelReporterRxStation = new wxStaticText(sb_reporterColor, wxID_ANY, wxT("RX Stations:"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelReporterRxStation = new wxStaticText(sb_reporterColor, wxID_ANY, _("RX Stations:"), wxDefaultPosition, wxDefaultSize, 0);
     reporterColorSizer->Add(labelReporterRxStation, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
 
-    wxStaticText* labelReporterRxBackgroundColor = new wxStaticText(sb_reporterColor, wxID_ANY, wxT("Background"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelReporterRxBackgroundColor = new wxStaticText(sb_reporterColor, wxID_ANY, _("Background"), wxDefaultPosition, wxDefaultSize, 0);
     reporterColorSizer->Add(labelReporterRxBackgroundColor, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
 
     m_freedvReporterRxBackgroundColor = new wxColourPickerCtrl(sb_reporterColor, wxID_ANY);
     reporterColorSizer->Add(m_freedvReporterRxBackgroundColor, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
-    wxStaticText* labelReporterRxForegroundColor = new wxStaticText(sb_reporterColor, wxID_ANY, wxT("Foreground"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelReporterRxForegroundColor = new wxStaticText(sb_reporterColor, wxID_ANY, _("Foreground"), wxDefaultPosition, wxDefaultSize, 0);
     reporterColorSizer->Add(labelReporterRxForegroundColor, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
 
     m_freedvReporterRxForegroundColor = new wxColourPickerCtrl(sb_reporterColor, wxID_ANY);
     reporterColorSizer->Add(m_freedvReporterRxForegroundColor, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
 
     // Message colors
-    wxStaticText* labelReporterMsgStation = new wxStaticText(sb_reporterColor, wxID_ANY, wxT("Message updates:"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelReporterMsgStation = new wxStaticText(sb_reporterColor, wxID_ANY, _("Message updates:"), wxDefaultPosition, wxDefaultSize, 0);
     reporterColorSizer->Add(labelReporterMsgStation, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
 
-    wxStaticText* labelReporterMsgBackgroundColor = new wxStaticText(sb_reporterColor, wxID_ANY, wxT("Background"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelReporterMsgBackgroundColor = new wxStaticText(sb_reporterColor, wxID_ANY, _("Background"), wxDefaultPosition, wxDefaultSize, 0);
     reporterColorSizer->Add(labelReporterMsgBackgroundColor, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
 
     m_freedvReporterMsgBackgroundColor = new wxColourPickerCtrl(sb_reporterColor, wxID_ANY);
     reporterColorSizer->Add(m_freedvReporterMsgBackgroundColor, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
-    wxStaticText* labelReporterMsgForegroundColor = new wxStaticText(sb_reporterColor, wxID_ANY, wxT("Foreground"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelReporterMsgForegroundColor = new wxStaticText(sb_reporterColor, wxID_ANY, _("Foreground"), wxDefaultPosition, wxDefaultSize, 0);
     reporterColorSizer->Add(labelReporterMsgForegroundColor, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
 
     m_freedvReporterMsgForegroundColor = new wxColourPickerCtrl(sb_reporterColor, wxID_ANY);
@@ -488,7 +772,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
 
     wxBoxSizer* spectrumPanelControlSizer = new wxBoxSizer(wxHORIZONTAL);
     
-    wxStaticText* labelAveraging = new wxStaticText(sb_PlotSettings, wxID_ANY, wxT("Average spectrum plot across"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelAveraging = new wxStaticText(sb_PlotSettings, wxID_ANY, _("Average spectrum plot across"), wxDefaultPosition, wxDefaultSize, 0);
     spectrumPanelControlSizer->Add(labelAveraging, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
     wxString samplingChoices[] = {
@@ -500,22 +784,148 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_cbxNumSpectrumAveraging->SetSelection(wxGetApp().appConfiguration.currentSpectrumAveraging);
     spectrumPanelControlSizer->Add(m_cbxNumSpectrumAveraging, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
-    wxStaticText* labelSamples = new wxStaticText(sb_PlotSettings, wxID_ANY, wxT("sample(s)"), wxDefaultPosition, wxDefaultSize, 0);
+    wxStaticText* labelSamples = new wxStaticText(sb_PlotSettings, wxID_ANY, _("sample(s)"), wxDefaultPosition, wxDefaultSize, 0);
     spectrumPanelControlSizer->Add(labelSamples, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
     sbSizer_PlotSettings->Add(spectrumPanelControlSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
     sizerDisplay->Add(sbSizer_PlotSettings, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
-    
+
     m_displayTab->SetSizer(sizerDisplay);
     
-    // Voice Keyer tab
-    wxBoxSizer* sizerKeyer = new wxBoxSizer(wxVERTICAL);
-    
     //----------------------------------------------------------------------
-    // Voice Keyer 
+    // Receive Audio tab
+    //----------------------------------------------------------------------
+    {
+        wxBoxSizer* sizerRxAudio = new wxBoxSizer(wxVERTICAL);
+        sizerRxAudio->Add(
+            addRunningNote_(m_rxAudioTab, _("FreeDV is running: changes on this page briefly restart the audio when applied."), "runningNoteRxAudio"),
+            0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), RUNNING_NOTE_BORDER);
+
+        // SC1 In
+        sizerRxAudio->Add(new wxStaticText(m_rxAudioTab, wxID_ANY, _("Input To Computer From Radio:")), 0, wxLEFT | wxTOP, 5);
+        {
+            wxBoxSizer* row = new wxBoxSizer(wxHORIZONTAL);
+            m_lcSoundCard1InDevice = new wxListCtrl(m_rxAudioTab, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_HRULES | wxLC_VRULES | wxLC_SINGLE_SEL);
+            row->Add(m_lcSoundCard1InDevice, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 3);
+            m_btnSoundCard1InTest = new wxButton(m_rxAudioTab, wxID_ANY, _("Test"));
+            row->Add(m_btnSoundCard1InTest, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 3);
+            sizerRxAudio->Add(row, 1, static_cast<int>(wxEXPAND) | wxLEFT | wxRIGHT, 2);
+        }
+        {
+            wxBoxSizer* selRow = new wxBoxSizer(wxHORIZONTAL);
+            selRow->Add(new wxStaticText(m_rxAudioTab, wxID_ANY, _("Selected:")), 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 3);
+            m_tcSoundCard1InDevice = new wxTextCtrl(m_rxAudioTab, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
+            selRow->Add(m_tcSoundCard1InDevice, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 3);
+            sizerRxAudio->Add(selRow, 0, static_cast<int>(wxEXPAND) | wxLEFT | wxRIGHT, 2);
+        }
+
+        {
+            wxPanel* divider = new wxPanel(m_rxAudioTab, wxID_ANY, wxDefaultPosition, wxSize(-1, 3));
+            divider->SetBackgroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_BTNSHADOW));
+            sizerRxAudio->Add(divider, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 18);
+        }
+
+        // SC1 Out
+        sizerRxAudio->Add(new wxStaticText(m_rxAudioTab, wxID_ANY, _("Output From Computer To Speaker/Headphones:")), 0, wxLEFT | wxTOP, 5);
+        {
+            wxBoxSizer* row = new wxBoxSizer(wxHORIZONTAL);
+            m_lcSoundCard1OutDevice = new wxListCtrl(m_rxAudioTab, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_HRULES | wxLC_VRULES | wxLC_SINGLE_SEL);
+            row->Add(m_lcSoundCard1OutDevice, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 3);
+            m_btnSoundCard1OutTest = new wxButton(m_rxAudioTab, wxID_ANY, _("Test"));
+            row->Add(m_btnSoundCard1OutTest, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 3);
+            sizerRxAudio->Add(row, 1, static_cast<int>(wxEXPAND) | wxLEFT | wxRIGHT, 2);
+        }
+        {
+            wxBoxSizer* selRow = new wxBoxSizer(wxHORIZONTAL);
+            selRow->Add(new wxStaticText(m_rxAudioTab, wxID_ANY, _("Selected:")), 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 3);
+            m_tcSoundCard1OutDevice = new wxTextCtrl(m_rxAudioTab, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
+            selRow->Add(m_tcSoundCard1OutDevice, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 3);
+            sizerRxAudio->Add(selRow, 0, static_cast<int>(wxEXPAND) | wxLEFT | wxRIGHT | wxBOTTOM, 2);
+        }
+
+        {
+            wxBoxSizer* refreshRow = new wxBoxSizer(wxHORIZONTAL);
+            refreshRow->AddStretchSpacer();
+            m_btnRefreshRxAudio = new wxButton(m_rxAudioTab, wxID_ANY, _("Refresh Device List"));
+            refreshRow->Add(m_btnRefreshRxAudio, 0, static_cast<int>(wxALL), 3);
+            sizerRxAudio->Add(refreshRow, 0, static_cast<int>(wxEXPAND) | wxLEFT | wxRIGHT | wxBOTTOM, 2);
+        }
+
+        m_rxAudioTab->SetSizer(sizerRxAudio);
+    }
+
+    //----------------------------------------------------------------------
+    // Transmit Audio tab
+    //----------------------------------------------------------------------
+    {
+        wxBoxSizer* sizerTxAudio = new wxBoxSizer(wxVERTICAL);
+        sizerTxAudio->Add(
+            addRunningNote_(m_txAudioTab, _("FreeDV is running: changes on this page briefly restart the audio when applied."), "runningNoteTxAudio"),
+            0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), RUNNING_NOTE_BORDER);
+
+        m_ckTxReceiveOnly = new wxCheckBox(m_txAudioTab, wxID_ANY, _("Receive only (I will not be transmitting)"));
+        sizerTxAudio->Add(m_ckTxReceiveOnly, 0, wxALL, 5);
+
+        // SC2 In
+        sizerTxAudio->Add(new wxStaticText(m_txAudioTab, wxID_ANY, _("Input From Microphone To Computer:")), 0, wxLEFT | wxTOP, 5);
+        {
+            wxBoxSizer* row = new wxBoxSizer(wxHORIZONTAL);
+            m_lcSoundCard2InDevice = new wxListCtrl(m_txAudioTab, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_HRULES | wxLC_VRULES | wxLC_SINGLE_SEL);
+            row->Add(m_lcSoundCard2InDevice, 1, static_cast<int>(wxEXPAND) | wxALL, 3);
+            m_btnSoundCard2InTest = new wxButton(m_txAudioTab, wxID_ANY, _("Test"));
+            row->Add(m_btnSoundCard2InTest, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 3);
+            sizerTxAudio->Add(row, 1, static_cast<int>(wxEXPAND) | wxLEFT | wxRIGHT, 2);
+        }
+        {
+            wxBoxSizer* selRow = new wxBoxSizer(wxHORIZONTAL);
+            selRow->Add(new wxStaticText(m_txAudioTab, wxID_ANY, _("Selected:")), 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 3);
+            m_tcSoundCard2InDevice = new wxTextCtrl(m_txAudioTab, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
+            selRow->Add(m_tcSoundCard2InDevice, 1, static_cast<int>(wxEXPAND) | wxALL, 3);
+            sizerTxAudio->Add(selRow, 0, static_cast<int>(wxEXPAND) | wxLEFT | wxRIGHT, 2);
+        }
+
+        {
+            wxPanel* divider = new wxPanel(m_txAudioTab, wxID_ANY, wxDefaultPosition, wxSize(-1, 3));
+            divider->SetBackgroundColour(wxSystemSettings::GetColour(wxSYS_COLOUR_BTNSHADOW));
+            sizerTxAudio->Add(divider, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 18);
+        }
+
+        // SC2 Out
+        sizerTxAudio->Add(new wxStaticText(m_txAudioTab, wxID_ANY, _("Output From Computer To Radio:")), 0, wxLEFT | wxTOP, 5);
+        {
+            wxBoxSizer* row = new wxBoxSizer(wxHORIZONTAL);
+            m_lcSoundCard2OutDevice = new wxListCtrl(m_txAudioTab, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxLC_REPORT | wxLC_HRULES | wxLC_VRULES | wxLC_SINGLE_SEL);
+            row->Add(m_lcSoundCard2OutDevice, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 3);
+            m_btnSoundCard2OutTest = new wxButton(m_txAudioTab, wxID_ANY, _("Test"));
+            row->Add(m_btnSoundCard2OutTest, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 3);
+            sizerTxAudio->Add(row, 1, static_cast<int>(wxEXPAND) | wxLEFT | wxRIGHT, 2);
+        }
+        {
+            wxBoxSizer* selRow = new wxBoxSizer(wxHORIZONTAL);
+            selRow->Add(new wxStaticText(m_txAudioTab, wxID_ANY, _("Selected:")), 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 3);
+            m_tcSoundCard2OutDevice = new wxTextCtrl(m_txAudioTab, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxTE_READONLY);
+            selRow->Add(m_tcSoundCard2OutDevice, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 3);
+            sizerTxAudio->Add(selRow, 0, static_cast<int>(wxEXPAND) | wxLEFT | wxRIGHT | wxBOTTOM, 2);
+        }
+
+        {
+            wxBoxSizer* refreshRow = new wxBoxSizer(wxHORIZONTAL);
+            refreshRow->AddStretchSpacer();
+            m_btnRefreshTxAudio = new wxButton(m_txAudioTab, wxID_ANY, _("Refresh Device List"));
+            refreshRow->Add(m_btnRefreshTxAudio, 0, static_cast<int>(wxALL), 3);
+            sizerTxAudio->Add(refreshRow, 0, static_cast<int>(wxEXPAND) | wxLEFT | wxRIGHT | wxBOTTOM, 2);
+        }
+
+        m_txAudioTab->SetSizer(sizerTxAudio);
+    }
+
+    //----------------------------------------------------------------------
+    // Voice Keyer tab
     //----------------------------------------------------------------------
 
-    wxStaticBox* voiceKeyerBox = new wxStaticBox(m_keyerTab, wxID_ANY, _("Voice Keyer"));
+    wxBoxSizer* sizerVoiceKeyer = new wxBoxSizer(wxVERTICAL);
+
+    wxStaticBox* voiceKeyerBox = new wxStaticBox(m_voiceKeyerTab, wxID_ANY, _("Voice Keyer"));
     wxStaticBoxSizer* staticBoxSizer28a = new wxStaticBoxSizer(voiceKeyerBox, wxVERTICAL);
 
     wxBoxSizer* voiceKeyerSizer1 = new wxBoxSizer(wxHORIZONTAL);
@@ -549,15 +959,13 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     staticBoxSizer28a->Add(voiceKeyerSizer1);
     staticBoxSizer28a->Add(voiceKeyerSizer2);
 
-    sizerKeyer->Add(staticBoxSizer28a,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
-    
-    m_keyerTab->SetSizer(sizerKeyer);
+    sizerVoiceKeyer->Add(staticBoxSizer28a,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
     
     //------------------------------
     // Quick Record
     //------------------------------
-    
-    wxStaticBox* quickRecordBox = new wxStaticBox(m_keyerTab, wxID_ANY, _("Quick Record"));
+
+    wxStaticBox* quickRecordBox = new wxStaticBox(m_voiceKeyerTab, wxID_ANY, _("Quick Record"));
     wxStaticBoxSizer* sbsQuickRecord = new wxStaticBoxSizer(quickRecordBox, wxVERTICAL);
 
     wxFlexGridSizer* quickRecordSizer = new wxFlexGridSizer(2, 3, 5, 5);
@@ -584,30 +992,19 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_buttonChooseQuickRecordDecodedPath = new wxButton(quickRecordBox, wxID_APPLY, _("Choose"), wxDefaultPosition, wxSize(-1,-1), 0);
     m_buttonChooseQuickRecordDecodedPath->SetMinSize(wxSize(120, -1));
     quickRecordSizer->Add(m_buttonChooseQuickRecordDecodedPath, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-    
+
     sbsQuickRecord->Add(quickRecordSizer);
-    
-    sizerKeyer->Add(sbsQuickRecord,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
-    
+
+    sizerVoiceKeyer->Add(sbsQuickRecord,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
+
+    m_voiceKeyerTab->SetSizer(sizerVoiceKeyer);
+
     // Modem tab
     wxBoxSizer* sizerModem = new wxBoxSizer(wxVERTICAL);
     
-    //------------------------------
-    // FreeDV 700 Options
-    //------------------------------
-
     wxStaticBoxSizer* sbSizer_freedv700;
     wxStaticBox *sb_freedv700 = new wxStaticBox(m_modemTab, wxID_ANY, _("Modem Options"));
     sbSizer_freedv700 = new wxStaticBoxSizer(sb_freedv700, wxHORIZONTAL);
-
-    m_ckboxFreeDV700txClip = new wxCheckBox(sb_freedv700, wxID_ANY, _("Clipping"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    sbSizer_freedv700->Add(m_ckboxFreeDV700txClip, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
-
-    m_ckboxFreeDV700txBPF = new wxCheckBox(sb_freedv700, wxID_ANY, _("TX Band Pass Filter"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    sbSizer_freedv700->Add(m_ckboxFreeDV700txBPF, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
-
-    m_ckboxEnableLegacyModes = new wxCheckBox(sb_freedv700, wxID_ANY, _("Enable Legacy Modes"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    sbSizer_freedv700->Add(m_ckboxEnableLegacyModes, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
 
     m_ckboxAutoStartOnLaunch = new wxCheckBox(sb_freedv700, wxID_ANY, _("Start Automatically on Launch"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
     sbSizer_freedv700->Add(m_ckboxAutoStartOnLaunch, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
@@ -625,24 +1022,6 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     sbSizer_duplex->Add(m_ckHalfDuplex, 0, static_cast<int>(wxALL) | wxALIGN_LEFT|wxALIGN_CENTER_VERTICAL, 5);
 
     sizerModem->Add(sbSizer_duplex,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
-
-    //------------------------------
-    // Multiple RX selection
-    //------------------------------
-    wxStaticBox *sb_multirx = new wxStaticBox(m_modemTab, wxID_ANY, _("Multiple RX Operation"));
-    wxStaticBoxSizer* sbSizer_multirx = new wxStaticBoxSizer(sb_multirx, wxVERTICAL);
-
-    wxBoxSizer* sbSizer_simultaneousDecode = new wxBoxSizer(wxHORIZONTAL);
-    m_ckboxMultipleRx = new wxCheckBox(sb_multirx, wxID_ANY, _("Simultaneously Decode All HF Modes"), wxDefaultPosition, wxSize(-1,-1), 0);
-    sbSizer_simultaneousDecode->Add(m_ckboxMultipleRx, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 5);
-    sbSizer_multirx->Add(sbSizer_simultaneousDecode, 0, wxALIGN_LEFT, 0);
-    
-    wxBoxSizer* sbSizer_singleThread = new wxBoxSizer(wxHORIZONTAL);
-    m_ckboxSingleRxThread = new wxCheckBox(sb_multirx, wxID_ANY, _("Use single thread for multiple RX operation"), wxDefaultPosition, wxSize(-1,-1), 0);
-    sbSizer_singleThread->Add(m_ckboxSingleRxThread, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 5);
-    sbSizer_multirx->Add(sbSizer_singleThread, 0, wxALIGN_LEFT, 0);
-    
-    sizerModem->Add(sbSizer_multirx,0, static_cast<int>(wxALL)|static_cast<int>(wxEXPAND), 5);
     
     wxStaticBox *sb_modemstats = new wxStaticBox(m_modemTab, wxID_ANY, _("Modem Statistics"));
     wxStaticBoxSizer* sbSizer_modemstats = new wxStaticBoxSizer(sb_modemstats, wxVERTICAL);
@@ -662,76 +1041,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     sizerModem->Add(sbSizer_modemstats,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
         
     m_modemTab->SetSizer(sizerModem);
-    
-    // Simulation tab
-    wxBoxSizer* sizerSimulation = new wxBoxSizer(wxVERTICAL);
-    
-    //------------------------------
-    // Test Frames/Channel simulation check box
-    //------------------------------
 
-    wxStaticBoxSizer* sbSizer_testFrames;
-    wxStaticBox *sb_testFrames = new wxStaticBox(m_simulationTab, wxID_ANY, _("Testing and Channel Simulation"));
-    sbSizer_testFrames = new wxStaticBoxSizer(sb_testFrames, wxVERTICAL);
-
-    m_ckboxTestFrame = new wxCheckBox(sb_testFrames, wxID_ANY, _("Test Frames"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    sbSizer_testFrames->Add(m_ckboxTestFrame, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
-
-    wxBoxSizer* channelNoiseSizer = new wxBoxSizer(wxHORIZONTAL);
-
-    m_ckboxChannelNoise = new wxCheckBox(sb_testFrames, wxID_ANY, _("Channel Noise"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    channelNoiseSizer->Add(m_ckboxChannelNoise, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 5);
-
-    wxStaticText *channelNoiseDbLabel = new wxStaticText(sb_testFrames, wxID_ANY, _("SNR (dB):"), wxDefaultPosition, wxDefaultSize, 0);
-    channelNoiseSizer->Add(channelNoiseDbLabel, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-
-    m_txtNoiseSNR = new wxTextCtrl(sb_testFrames, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(60,-1), 0, wxTextValidator(wxFILTER_NUMERIC));
-    channelNoiseSizer->Add(m_txtNoiseSNR, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 5);
-
-    sbSizer_testFrames->Add(channelNoiseSizer);
-
-    wxBoxSizer* attnCarrierSizer = new wxBoxSizer(wxHORIZONTAL);
-
-    m_ckboxAttnCarrierEn = new wxCheckBox(sb_testFrames, wxID_ANY, _("Attn Carrier"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    attnCarrierSizer->Add(m_ckboxAttnCarrierEn, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 5);
-
-    wxStaticText *carrierLabel = new wxStaticText(sb_testFrames, wxID_ANY, _("Carrier:"), wxDefaultPosition, wxDefaultSize, 0);
-    attnCarrierSizer->Add(carrierLabel, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-    
-    m_txtAttnCarrier = new wxTextCtrl(sb_testFrames, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(60,-1), 0, wxTextValidator(wxFILTER_DIGITS));
-    attnCarrierSizer->Add(m_txtAttnCarrier, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 5);
-
-    sbSizer_testFrames->Add(attnCarrierSizer);
-
-    sizerSimulation->Add(sbSizer_testFrames,0, static_cast<int>(wxALL)|static_cast<int>(wxEXPAND), 5);
-
-    //------------------------------
-    // Interfering tone
-    //------------------------------
-
-    wxStaticBoxSizer* sbSizer_tone;
-    wxStaticBox *sb_tone = new wxStaticBox(m_simulationTab, wxID_ANY, _("Simulated Interference Tone"));
-    sbSizer_tone = new wxStaticBoxSizer(sb_tone, wxHORIZONTAL);
-
-    m_ckboxTone = new wxCheckBox(sb_tone, wxID_ANY, _("Tone"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    sbSizer_tone->Add(m_ckboxTone, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 5);
-
-    wxStaticText *toneFreqLabel = new wxStaticText(sb_tone, wxID_ANY, _("Freq (Hz):"), wxDefaultPosition, wxDefaultSize, 0);
-    sbSizer_tone->Add(toneFreqLabel, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-
-    m_txtToneFreqHz = new wxTextCtrl(sb_tone, wxID_ANY,  "1000", wxDefaultPosition, wxSize(90,-1), 0, wxTextValidator(wxFILTER_DIGITS));
-    sbSizer_tone->Add(m_txtToneFreqHz, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 5);
-
-    wxStaticText *m_staticTextta = new wxStaticText(sb_tone, wxID_ANY, _("Amplitude (pk): "), wxDefaultPosition, wxDefaultSize, 0);
-    sbSizer_tone->Add(m_staticTextta, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
-
-    m_txtToneAmplitude = new wxTextCtrl(sb_tone, wxID_ANY,  "1000", wxDefaultPosition, wxSize(90,-1), 0, wxTextValidator(wxFILTER_DIGITS));
-    sbSizer_tone->Add(m_txtToneAmplitude, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 5);
-
-    sizerSimulation->Add(sbSizer_tone,0, static_cast<int>(wxALL)|static_cast<int>(wxEXPAND), 5);
-
-    m_simulationTab->SetSizer(sizerSimulation);
-        
     // Debug tab
     wxBoxSizer* sizerDebug = new wxBoxSizer(wxVERTICAL);
     
@@ -790,29 +1100,48 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
 
     wxBoxSizer* sbDebugOptionsSizer = new wxBoxSizer(wxHORIZONTAL);
     wxBoxSizer* sbDebugOptionsSizer2 = new wxBoxSizer(wxHORIZONTAL);
-    wxBoxSizer* sbDebugOptionsSizer3 = new wxBoxSizer(wxHORIZONTAL);
 
     m_ckboxVerbose = new wxCheckBox(sb_fifo2, wxID_ANY, _("Verbose"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
     sbDebugOptionsSizer->Add(m_ckboxVerbose, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);   
-    m_ckboxTxRxThreadPriority = new wxCheckBox(sb_fifo2, wxID_ANY, _("txRxThreadPriority"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    sbDebugOptionsSizer->Add(m_ckboxTxRxThreadPriority, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
-    m_ckboxTxRxDumpTiming = new wxCheckBox(sb_fifo2, wxID_ANY, _("txRxDumpTiming"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    sbDebugOptionsSizer->Add(m_ckboxTxRxDumpTiming, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
-    
-    m_ckboxTxRxDumpFifoState = new wxCheckBox(sb_fifo2, wxID_ANY, _("txRxDumpFifoState"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    sbDebugOptionsSizer2->Add(m_ckboxTxRxDumpFifoState, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);   
-    m_ckboxFreeDVAPIVerbose = new wxCheckBox(sb_fifo2, wxID_ANY, _("APiVerbose"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    sbDebugOptionsSizer2->Add(m_ckboxFreeDVAPIVerbose, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);   
+    m_ckboxTxRxDumpFifoState = new wxCheckBox(sb_fifo2, wxID_ANY, wxT("txRxDumpFifoState"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
+    sbDebugOptionsSizer->Add(m_ckboxTxRxDumpFifoState, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);   
     
     m_experimentalFeatures = new wxCheckBox(sb_fifo2, wxID_ANY, _("Enable Experimental Features"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
-    sbDebugOptionsSizer3->Add(m_experimentalFeatures, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);   
+    sbDebugOptionsSizer2->Add(m_experimentalFeatures, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);   
 
     sbSizer_fifo2->Add(sbDebugOptionsSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND) | 0);
     sbSizer_fifo2->Add(sbDebugOptionsSizer2, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND) | 0);
-    sbSizer_fifo2->Add(sbDebugOptionsSizer3, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND) | 0);
 
+    sizerDebug->Add(
+        addRunningNote_(m_debugTab, _("FreeDV is running: FIFO size and Verbose changes briefly restart the audio when applied."), "runningNoteDebug"),
+        0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), RUNNING_NOTE_BORDER);
     sizerDebug->Add(sbSizer_fifo,0, static_cast<int>(wxALL)|static_cast<int>(wxEXPAND), 3);
     sizerDebug->Add(sbSizer_fifo2,0, static_cast<int>(wxALL)|static_cast<int>(wxEXPAND), 3);
+
+    //------------------------------
+    // Interfering tone
+    //------------------------------
+
+    wxStaticBoxSizer* sbSizer_tone;
+    wxStaticBox *sb_tone = new wxStaticBox(m_debugTab, wxID_ANY, _("Simulated Interference Tone"));
+    sbSizer_tone = new wxStaticBoxSizer(sb_tone, wxHORIZONTAL);
+
+    m_ckboxTone = new wxCheckBox(sb_tone, wxID_ANY, _("Tone"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
+    sbSizer_tone->Add(m_ckboxTone, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 5);
+
+    wxStaticText *toneFreqLabel = new wxStaticText(sb_tone, wxID_ANY, _("Freq (Hz):"), wxDefaultPosition, wxDefaultSize, 0);
+    sbSizer_tone->Add(toneFreqLabel, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+
+    m_txtToneFreqHz = new wxTextCtrl(sb_tone, wxID_ANY,  "1000", wxDefaultPosition, wxSize(90,-1), 0, wxTextValidator(wxFILTER_DIGITS));
+    sbSizer_tone->Add(m_txtToneFreqHz, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 5);
+
+    wxStaticText *m_staticTextta = new wxStaticText(sb_tone, wxID_ANY, _("Amplitude (pk): "), wxDefaultPosition, wxDefaultSize, 0);
+    sbSizer_tone->Add(m_staticTextta, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+
+    m_txtToneAmplitude = new wxTextCtrl(sb_tone, wxID_ANY,  "1000", wxDefaultPosition, wxSize(90,-1), 0, wxTextValidator(wxFILTER_DIGITS));
+    sbSizer_tone->Add(m_txtToneAmplitude, 0, static_cast<int>(wxALL) | wxALIGN_LEFT | wxALIGN_CENTER_VERTICAL, 5);
+
+    sizerDebug->Add(sbSizer_tone,0, static_cast<int>(wxALL)|wxEXPAND, 5);
 
     m_debugTab->SetSizer(sizerDebug);
 
@@ -834,9 +1163,10 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     bSizer30->Add(bSizer31, 0, static_cast<int>(wxALL) | wxALIGN_CENTER, 5);
 
     panel->SetSizer(bSizer30);
+    fitNotebookToPages_();
     
     wxBoxSizer* winSizer = new wxBoxSizer(wxVERTICAL);
-    winSizer->Add(panel, 0, static_cast<int>(wxEXPAND));
+    winSizer->Add(panel, 1, static_cast<int>(wxEXPAND));
     
     this->SetSizerAndFit(winSizer);
     this->Layout();
@@ -846,7 +1176,6 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     // Tab ordering for accessibility
     //-------------------
 #if 0
-    m_txtCtrlCallSign->MoveBeforeInTabOrder(m_ckboxReportingEnable);
     m_ckboxReportingEnable->MoveBeforeInTabOrder(m_txt_callsign);
     m_txt_callsign->MoveBeforeInTabOrder(m_txt_grid_square);
     
@@ -863,17 +1192,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_buttonChooseVoiceKeyerWaveFilePath->MoveBeforeInTabOrder(m_txtCtrlVoiceKeyerRxPause);
     m_txtCtrlVoiceKeyerRxPause->MoveBeforeInTabOrder(m_txtCtrlVoiceKeyerRepeats);
     
-    m_ckboxFreeDV700txClip->MoveBeforeInTabOrder(m_ckboxFreeDV700txBPF);
-    m_ckboxFreeDV700txBPF->MoveBeforeInTabOrder(m_ckHalfDuplex);
-    m_ckHalfDuplex->MoveBeforeInTabOrder(m_ckboxMultipleRx);
-    m_ckboxMultipleRx->MoveBeforeInTabOrder(m_ckboxSingleRxThread);
     m_ckboxSingleRxThread->MoveBeforeInTabOrder(m_statsResetTime);
     
-    m_ckboxTestFrame->MoveBeforeInTabOrder(m_ckboxChannelNoise);
-    m_ckboxChannelNoise->MoveBeforeInTabOrder(m_txtNoiseSNR);
-    m_txtNoiseSNR->MoveBeforeInTabOrder(m_ckboxAttnCarrierEn);
-    m_ckboxAttnCarrierEn->MoveBeforeInTabOrder(m_txtAttnCarrier);
-    m_txtAttnCarrier->MoveBeforeInTabOrder(m_ckboxTone);
     m_ckboxTone->MoveBeforeInTabOrder(m_txtToneFreqHz);
     m_txtToneFreqHz->MoveBeforeInTabOrder(m_txtToneAmplitude);
     
@@ -886,20 +1206,19 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_txtCtrlFifoSize->MoveBeforeInTabOrder(m_BtnFifoReset);
     m_BtnFifoReset->MoveBeforeInTabOrder(m_ckboxVerbose);
 
-    m_ckboxVerbose->MoveBeforeInTabOrder(m_ckboxTxRxThreadPriority);
-    m_ckboxTxRxThreadPriority->MoveBeforeInTabOrder(m_ckboxTxRxDumpTiming);
-    m_ckboxTxRxDumpTiming->MoveBeforeInTabOrder(m_ckboxTxRxDumpFifoState);
-    m_ckboxTxRxDumpFifoState->MoveBeforeInTabOrder(m_ckboxFreeDVAPIVerbose);
+    m_ckboxVerbose->MoveBeforeInTabOrder(m_ckboxTxRxDumpFifoState);
 
 #ifdef __WXMSW__
     m_ckboxDebugConsole->MoveBeforeInTabOrder(m_txtCtrlFifoSize);
 #endif // __WXMSW__
     
-    m_reportingTab->MoveBeforeInTabOrder(m_displayTab);    
-    m_displayTab->MoveBeforeInTabOrder(m_keyerTab);
-    m_keyerTab->MoveBeforeInTabOrder(m_modemTab);
-    m_modemTab->MoveBeforeInTabOrder(m_simulationTab);
-    m_simulationTab->MoveBeforeInTabOrder(m_debugTab);
+    m_rxAudioTab->MoveBeforeInTabOrder(m_txAudioTab);
+    m_txAudioTab->MoveBeforeInTabOrder(m_reportingTab);
+    m_reportingTab->MoveBeforeInTabOrder(m_voiceKeyerTab);
+    m_voiceKeyerTab->MoveBeforeInTabOrder(m_rigControlTab);
+    m_rigControlTab->MoveBeforeInTabOrder(m_displayTab);
+    m_displayTab->MoveBeforeInTabOrder(m_modemTab);
+    m_modemTab->MoveBeforeInTabOrder(m_debugTab);
     
     m_notebook->MoveBeforeInTabOrder(m_sdbSizer5OK);
     m_sdbSizer5OK->MoveBeforeInTabOrder(m_sdbSizer5Cancel);
@@ -910,14 +1229,129 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
 
     this->Connect(wxEVT_INIT_DIALOG, wxInitDialogEventHandler(OptionsDlg::OnInitDialog));
 
+    // Window names, used by GUI test scripts to find controls (see test/gui).
+    SetName("settings");
+    m_notebook->SetName("settings.notebook");
+    m_ckHalfDuplex->SetName("settings.ckHalfDuplex");
+    m_ckLeftChannelVoxTone->SetName("settings.ckLeftChannelVoxTone");
+    m_ckUseHamlibPTT->SetName("settings.ckUseHamlibPTT");
+    m_cbRigName->SetName("settings.cbRigName");
+    m_cbSerialPort->SetName("settings.cbSerialPort");
+    m_cbPttSerialPort->SetName("settings.cbPttSerialPort");
+    m_cbSerialRate->SetName("settings.cbSerialRate");
+    m_cbSerialHandshake->SetName("settings.cbSerialHandshake");
+    m_tcIcomCIVHex->SetName("settings.tcIcomCIVHex");
+    m_cbPttMethod->SetName("settings.cbPttMethod");
+    m_ckForceRTSOn->SetName("settings.ckForceRTSOn");
+    m_ckForceDTROn->SetName("settings.ckForceDTROn");
+    m_ckUseSerialPTT->SetName("settings.ckUseSerialPTT");
+    m_cbCtlDevicePath->SetName("settings.cbCtlDevicePath");
+    m_rbUseDTR->SetName("settings.rbUseDTR");
+    m_ckRTSPos->SetName("settings.ckRTSPos");
+    m_rbUseRTS->SetName("settings.rbUseRTS");
+    m_ckDTRPos->SetName("settings.ckDTRPos");
+    m_ckUsePTTInput->SetName("settings.ckUsePTTInput");
+    m_ckCTSPos->SetName("settings.ckCTSPos");
+    m_cbCtlDevicePathPttIn->SetName("settings.cbCtlDevicePathPttIn");
+    m_buttonTestPTT->SetName("settings.buttonTestPTT");
+    m_ckboxUseAnalogModes->SetName("settings.ckboxUseAnalogModes");
+    m_ckboxSaveRestoreFrequency->SetName("settings.ckboxSaveRestoreFrequency");
+    m_ckboxEnableFreqModeChanges->SetName("settings.ckboxEnableFreqModeChanges");
+    m_ckboxEnableFreqChangesOnly->SetName("settings.ckboxEnableFreqChangesOnly");
+    m_ckboxNoFreqModeChanges->SetName("settings.ckboxNoFreqModeChanges");
+    m_ckboxEnableSpacebarForPTT->SetName("settings.ckboxEnableSpacebarForPTT");
+    m_ckboxPTTMomentaryMode->SetName("settings.ckboxPTTMomentaryMode");
+    m_txtPTTKeyName->SetName("settings.txtPTTKeyName");
+    m_btnSetPTTKey->SetName("settings.btnSetPTTKey");
+    m_txtTxRxDelayMilliseconds->SetName("settings.txtTxRxDelayMilliseconds");
+    m_ckboxFrequencyEntryAsKHz->SetName("settings.ckboxFrequencyEntryAsKHz");
+    m_rbFrequencyDial->SetName("settings.rbFrequencyDial");
+    m_rbFrequencyCentre->SetName("settings.rbFrequencyCentre");
+    m_ckboxTOTTimerEnabled->SetName("settings.ckboxTOTTimerEnabled");
+    m_txtTOTTimerSecs->SetName("settings.txtTOTTimerSecs");
+    m_waterfallColorScheme1->SetName("settings.waterfallColorScheme1");
+    m_waterfallColorScheme2->SetName("settings.waterfallColorScheme2");
+    m_waterfallColorScheme3->SetName("settings.waterfallColorScheme3");
+    m_freedvReporterTxBackgroundColor->SetName("settings.freedvReporterTxBackgroundColor");
+    m_freedvReporterTxForegroundColor->SetName("settings.freedvReporterTxForegroundColor");
+    m_freedvReporterRxBackgroundColor->SetName("settings.freedvReporterRxBackgroundColor");
+    m_freedvReporterRxForegroundColor->SetName("settings.freedvReporterRxForegroundColor");
+    m_freedvReporterMsgBackgroundColor->SetName("settings.freedvReporterMsgBackgroundColor");
+    m_freedvReporterMsgForegroundColor->SetName("settings.freedvReporterMsgForegroundColor");
+    m_cbxNumSpectrumAveraging->SetName("settings.cbxNumSpectrumAveraging");
+    m_buttonChooseVoiceKeyerWaveFilePath->SetName("settings.buttonChooseVoiceKeyerWaveFilePath");
+    m_txtCtrlVoiceKeyerWaveFilePath->SetName("settings.txtCtrlVoiceKeyerWaveFilePath");
+    m_txtCtrlVoiceKeyerRxPause->SetName("settings.txtCtrlVoiceKeyerRxPause");
+    m_txtCtrlVoiceKeyerRepeats->SetName("settings.txtCtrlVoiceKeyerRepeats");
+    m_buttonChooseQuickRecordRawPath->SetName("settings.buttonChooseQuickRecordRawPath");
+    m_txtCtrlQuickRecordRawPath->SetName("settings.txtCtrlQuickRecordRawPath");
+    m_buttonChooseQuickRecordDecodedPath->SetName("settings.buttonChooseQuickRecordDecodedPath");
+    m_txtCtrlQuickRecordDecodedPath->SetName("settings.txtCtrlQuickRecordDecodedPath");
+    m_lcSoundCard1InDevice->SetName("settings.lcSoundCard1InDevice");
+    m_lcSoundCard1OutDevice->SetName("settings.lcSoundCard1OutDevice");
+    m_lcSoundCard2InDevice->SetName("settings.lcSoundCard2InDevice");
+    m_lcSoundCard2OutDevice->SetName("settings.lcSoundCard2OutDevice");
+    m_tcSoundCard1InDevice->SetName("settings.tcSoundCard1InDevice");
+    m_tcSoundCard1OutDevice->SetName("settings.tcSoundCard1OutDevice");
+    m_tcSoundCard2InDevice->SetName("settings.tcSoundCard2InDevice");
+    m_tcSoundCard2OutDevice->SetName("settings.tcSoundCard2OutDevice");
+    m_btnSoundCard1InTest->SetName("settings.btnSoundCard1InTest");
+    m_btnSoundCard1OutTest->SetName("settings.btnSoundCard1OutTest");
+    m_btnSoundCard2InTest->SetName("settings.btnSoundCard2InTest");
+    m_btnSoundCard2OutTest->SetName("settings.btnSoundCard2OutTest");
+    m_btnRefreshRxAudio->SetName("settings.btnRefreshRxAudio");
+    m_btnRefreshTxAudio->SetName("settings.btnRefreshTxAudio");
+    m_ckTxReceiveOnly->SetName("settings.ckTxReceiveOnly");
+    m_ckboxTone->SetName("settings.ckboxTone");
+    m_txtToneFreqHz->SetName("settings.txtToneFreqHz");
+    m_txtToneAmplitude->SetName("settings.txtToneAmplitude");
+    m_ckboxAutoStartOnLaunch->SetName("settings.ckboxAutoStartOnLaunch");
+    m_ckboxReportingEnable->SetName("settings.ckboxReportingEnable");
+    m_txt_callsign->SetName("settings.txt_callsign");
+    m_txt_grid_square->SetName("settings.txt_grid_square");
+    m_ckboxManualFrequencyReporting->SetName("settings.ckboxManualFrequencyReporting");
+    m_ckboxPskReporterEnable->SetName("settings.ckboxPskReporterEnable");
+    m_ckboxFreeDVReporterEnable->SetName("settings.ckboxFreeDVReporterEnable");
+    m_freedvReporterHostname->SetName("settings.freedvReporterHostname");
+    m_ckboxFreeDVReporterUseTls->SetName("settings.ckboxFreeDVReporterUseTls");
+    m_useMetricDistances->SetName("settings.useMetricDistances");
+    m_useCardinalDirections->SetName("settings.useCardinalDirections");
+    m_ckboxFreeDVReporterForceReceiveOnly->SetName("settings.ckboxFreeDVReporterForceReceiveOnly");
+    m_ckboxUDPReportingEnable->SetName("settings.ckboxUDPReportingEnable");
+    m_udpHostname->SetName("settings.udpHostname");
+    m_udpPort->SetName("settings.udpPort");
+    m_ckboxUDPBroadcastEnable->SetName("settings.ckboxUDPBroadcastEnable");
+    m_udpBroadcastAddress->SetName("settings.udpBroadcastAddress");
+    m_udpBroadcastPort->SetName("settings.udpBroadcastPort");
+    m_txtCtrlCsvLogFilePath->SetName("settings.txtCtrlCsvLogFilePath");
+    m_buttonChooseCsvLogFilePath->SetName("settings.buttonChooseCsvLogFilePath");
+    m_BtnFifoReset->SetName("settings.BtnFifoReset");
+    m_txtCtrlFifoSize->SetName("settings.txtCtrlFifoSize");
+    m_ckboxTxRxDumpFifoState->SetName("settings.ckboxTxRxDumpFifoState");
+    m_ckboxVerbose->SetName("settings.ckboxVerbose");
+    m_experimentalFeatures->SetName("settings.experimentalFeatures");
+    m_showDecodeStats->SetName("settings.showDecodeStats");
+    m_sdbSizer5OK->SetName("settings.sdbSizer5OK");
+    m_sdbSizer5Cancel->SetName("settings.sdbSizer5Cancel");
+    m_sdbSizer5Apply->SetName("settings.sdbSizer5Apply");
+    m_statsResetTime->SetName("settings.statsResetTime");
+    m_ckbox_use_utc_time->SetName("settings.ckbox_use_utc_time");
+    m_freqList->SetName("settings.freqList");
+    m_txtCtrlNewFrequency->SetName("settings.txtCtrlNewFrequency");
+    m_freqListAdd->SetName("settings.freqListAdd");
+    m_freqListRemove->SetName("settings.freqListRemove");
+    m_textFifos->SetName("settings.textFifos");
+    m_labelEnterFreq->SetName("settings.labelEnterFreq");
+    m_stIcomCIVHex->SetName("settings.stIcomCIVHex");
+#if defined(WIN32)
+    m_ckboxDebugConsole->SetName("settings.ckboxDebugConsole");
+    m_ckUseOmniRig->SetName("settings.ckUseOmniRig");
+    m_cbOmniRigRigId->SetName("settings.cbOmniRigRigId");
+#endif // defined(WIN32)
+
     m_sdbSizer5OK->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnOK), NULL, this);
     m_sdbSizer5Cancel->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnCancel), NULL, this);
     m_sdbSizer5Apply->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnApply), NULL, this);
-
-    m_ckboxTestFrame->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(OptionsDlg::OnTestFrame), NULL, this);
-    m_ckboxChannelNoise->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(OptionsDlg::OnChannelNoise), NULL, this);
-
-    m_ckboxFreeDV700txClip->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(OptionsDlg::OnFreeDV700txClip), NULL, this);
 
 #ifdef __WXMSW__
     m_ckboxDebugConsole->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(OptionsDlg::OnDebugConsole), NULL, this);
@@ -937,9 +1371,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_ckboxUDPReportingEnable->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::OnReportingEnable), NULL, this);
     m_ckboxUDPBroadcastEnable->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::OnReportingEnable), NULL, this);
     m_ckboxTone->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::OnToneStateEnable), NULL, this);
-    
-    m_ckboxMultipleRx->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::OnMultipleRxEnable), NULL, this);
-    
+        
     m_ckboxEnableFreqModeChanges->Connect(wxEVT_RADIOBUTTON, wxCommandEventHandler(OptionsDlg::OnFreqModeChangeEnable), NULL, this);
     m_ckboxEnableFreqChangesOnly->Connect(wxEVT_RADIOBUTTON, wxCommandEventHandler(OptionsDlg::OnFreqModeChangeEnable), NULL, this);
     m_ckboxNoFreqModeChanges->Connect(wxEVT_RADIOBUTTON, wxCommandEventHandler(OptionsDlg::OnFreqModeChangeEnable), NULL, this);
@@ -954,9 +1386,32 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_txtCtrlNewFrequency->Connect(wxEVT_TEXT, wxCommandEventHandler(OptionsDlg::OnReportingFreqTextChange), NULL, this);
     m_freqListAdd->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnReportingFreqAdd), NULL, this);
     m_freqListRemove->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnReportingFreqRemove), NULL, this);
-    m_freqListMoveUp->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnReportingFreqMoveUp), NULL, this);
-    m_freqListMoveDown->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnReportingFreqMoveDown), NULL, this);
-    
+
+    // Radio tab events
+    m_ckUseHamlibPTT->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseHamLibClicked), NULL, this);
+    m_ckUseSerialPTT->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseSerialClicked), NULL, this);
+#if defined(WIN32)
+    m_ckUseOmniRig->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseOmniRigClicked), NULL, this);
+#endif
+    m_ckUsePTTInput->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseSerialInputClicked), NULL, this);
+    m_cbRigName->Connect(wxEVT_COMBOBOX, wxCommandEventHandler(OptionsDlg::HamlibRigNameChanged), NULL, this);
+    m_buttonTestPTT->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnTestPTT), NULL, this);
+    m_cbSerialPort->Connect(wxEVT_TEXT, wxCommandEventHandler(OptionsDlg::OnHamlibSerialPortChanged), NULL, this);
+    m_cbPttMethod->Connect(wxEVT_TEXT, wxCommandEventHandler(OptionsDlg::OnHamlibPttMethodChanged), NULL, this);
+
+    // Audio tab events
+    m_btnSoundCard1InTest->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnSoundCard1InTest), NULL, this);
+    m_btnSoundCard1OutTest->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnSoundCard1OutTest), NULL, this);
+    m_btnSoundCard2InTest->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnSoundCard2InTest), NULL, this);
+    m_btnSoundCard2OutTest->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnSoundCard2OutTest), NULL, this);
+    m_lcSoundCard1InDevice->Connect(wxEVT_LIST_ITEM_SELECTED, wxListEventHandler(OptionsDlg::OnSoundCard1InDeviceSelect), NULL, this);
+    m_lcSoundCard1OutDevice->Connect(wxEVT_LIST_ITEM_SELECTED, wxListEventHandler(OptionsDlg::OnSoundCard1OutDeviceSelect), NULL, this);
+    m_lcSoundCard2InDevice->Connect(wxEVT_LIST_ITEM_SELECTED, wxListEventHandler(OptionsDlg::OnSoundCard2InDeviceSelect), NULL, this);
+    m_lcSoundCard2OutDevice->Connect(wxEVT_LIST_ITEM_SELECTED, wxListEventHandler(OptionsDlg::OnSoundCard2OutDeviceSelect), NULL, this);
+    m_ckTxReceiveOnly->Connect(wxEVT_CHECKBOX, wxCommandEventHandler(OptionsDlg::OnTxReceiveOnlyChanged), NULL, this);
+    m_btnRefreshRxAudio->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnRefreshAudioDevices), NULL, this);
+    m_btnRefreshTxAudio->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnRefreshAudioDevices), NULL, this);
+
     event_in_serial = 0;
     event_out_serial = 0;
 }
@@ -975,10 +1430,6 @@ OptionsDlg::~OptionsDlg()
     m_sdbSizer5Cancel->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnCancel), NULL, this);
     m_sdbSizer5Apply->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnApply), NULL, this);
 
-    m_ckboxTestFrame->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(OptionsDlg::OnTestFrame), NULL, this);
-    m_ckboxChannelNoise->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(OptionsDlg::OnChannelNoise), NULL, this);
-
-    m_ckboxFreeDV700txClip->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxScrollEventHandler(OptionsDlg::OnFreeDV700txClip), NULL, this);
     m_buttonChooseVoiceKeyerWaveFilePath->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnChooseVoiceKeyerWaveFilePath), NULL, this);
     m_buttonChooseQuickRecordRawPath->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnChooseQuickRecordPath), NULL, this);
     m_buttonChooseQuickRecordDecodedPath->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnChooseQuickRecordPath), NULL, this);
@@ -995,9 +1446,7 @@ OptionsDlg::~OptionsDlg()
     m_ckboxUDPReportingEnable->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::OnReportingEnable), NULL, this);
     m_ckboxUDPBroadcastEnable->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::OnReportingEnable), NULL, this);
     m_ckboxTone->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::OnToneStateEnable), NULL, this);
-    
-    m_ckboxMultipleRx->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::OnMultipleRxEnable), NULL, this);
-    
+        
     m_ckboxEnableFreqModeChanges->Disconnect(wxEVT_RADIOBUTTON, wxCommandEventHandler(OptionsDlg::OnFreqModeChangeEnable), NULL, this);
     m_ckboxEnableFreqChangesOnly->Disconnect(wxEVT_RADIOBUTTON, wxCommandEventHandler(OptionsDlg::OnFreqModeChangeEnable), NULL, this);
     m_ckboxNoFreqModeChanges->Disconnect(wxEVT_RADIOBUTTON, wxCommandEventHandler(OptionsDlg::OnFreqModeChangeEnable), NULL, this);
@@ -1012,8 +1461,62 @@ OptionsDlg::~OptionsDlg()
     m_txtCtrlNewFrequency->Disconnect(wxEVT_TEXT, wxCommandEventHandler(OptionsDlg::OnReportingFreqTextChange), NULL, this);
     m_freqListAdd->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnReportingFreqAdd), NULL, this);
     m_freqListRemove->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnReportingFreqRemove), NULL, this);
-    m_freqListMoveUp->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnReportingFreqMoveUp), NULL, this);
-    m_freqListMoveDown->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnReportingFreqMoveDown), NULL, this);
+
+    // Radio tab events
+    m_ckUseHamlibPTT->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseHamLibClicked), NULL, this);
+    m_ckUseSerialPTT->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseSerialClicked), NULL, this);
+    m_ckUsePTTInput->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseSerialInputClicked), NULL, this);
+    m_cbRigName->Disconnect(wxEVT_COMBOBOX, wxCommandEventHandler(OptionsDlg::HamlibRigNameChanged), NULL, this);
+    m_buttonTestPTT->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnTestPTT), NULL, this);
+    m_cbSerialPort->Disconnect(wxEVT_TEXT, wxCommandEventHandler(OptionsDlg::OnHamlibSerialPortChanged), NULL, this);
+    m_cbPttMethod->Disconnect(wxEVT_TEXT, wxCommandEventHandler(OptionsDlg::OnHamlibPttMethodChanged), NULL, this);
+
+    // Audio tab events
+    m_btnSoundCard1InTest->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnSoundCard1InTest), NULL, this);
+    m_btnSoundCard1OutTest->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnSoundCard1OutTest), NULL, this);
+    m_btnSoundCard2InTest->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnSoundCard2InTest), NULL, this);
+    m_btnSoundCard2OutTest->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnSoundCard2OutTest), NULL, this);
+    m_lcSoundCard1InDevice->Disconnect(wxEVT_LIST_ITEM_SELECTED, wxListEventHandler(OptionsDlg::OnSoundCard1InDeviceSelect), NULL, this);
+    m_lcSoundCard1OutDevice->Disconnect(wxEVT_LIST_ITEM_SELECTED, wxListEventHandler(OptionsDlg::OnSoundCard1OutDeviceSelect), NULL, this);
+    m_lcSoundCard2InDevice->Disconnect(wxEVT_LIST_ITEM_SELECTED, wxListEventHandler(OptionsDlg::OnSoundCard2InDeviceSelect), NULL, this);
+    m_lcSoundCard2OutDevice->Disconnect(wxEVT_LIST_ITEM_SELECTED, wxListEventHandler(OptionsDlg::OnSoundCard2OutDeviceSelect), NULL, this);
+    m_ckTxReceiveOnly->Disconnect(wxEVT_CHECKBOX, wxCommandEventHandler(OptionsDlg::OnTxReceiveOnlyChanged), NULL, this);
+    m_btnRefreshRxAudio->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnRefreshAudioDevices), NULL, this);
+    m_btnRefreshTxAudio->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnRefreshAudioDevices), NULL, this);
+
+    // A Test PTT still running would otherwise wait for a dialog that isn't
+    // there to tell it it's over, holding the radio while it does.
+    endTestPtt_();
+
+    if (m_audioPlotThread != nullptr)
+    {
+        m_audioPlotThread->join();
+        delete m_audioPlotThread;
+        m_audioPlotThread = nullptr;
+    }
+}
+
+// Ends a Test PTT and waits for its thread to hand the radio off. Its
+// controller can live on after that (see OnTestPTT()), so the gate is closed
+// first: wxWidgets drops what this dialog had queued, and the gate stops
+// anything new being queued for it.
+void OptionsDlg::endTestPtt_()
+{
+    // First, so that nothing a controller still running does from here on
+    // (an error from a slow connect, say) reaches this dialog.
+    m_testPttGate->close();
+
+    if (m_testPttFinished == nullptr) return;
+
+    {
+        std::lock_guard<std::mutex> lk(*m_testPttMtx);
+        *m_testPttFinished = true;
+    }
+    m_testPttCv->notify_all();
+
+    if (m_testPttThread.joinable()) m_testPttThread.join();
+
+    m_testPttFinished = nullptr;
 }
 
 
@@ -1024,13 +1527,76 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
 {
     if(inout == EXCHANGE_DATA_IN)
     {
+        // What's shown is a copy of the configuration, which nothing else
+        // changes: what the user changes in it is merged into the one FreeDV
+        // runs with on OK or Apply (see below), leaving anything else
+        // changed meanwhile (e.g. the frequency, from the radio) as it is.
+        originalConfig_.copyFrom(wxGetApp().appConfiguration);
+        editedConfig_.copyFrom(wxGetApp().appConfiguration);
+
+        // Radio tab
+        populatePortList();
+        m_ckLeftChannelVoxTone->SetValue(editedConfig_.rigControlConfiguration.leftChannelVoxTone);
+
+        m_ckUseHamlibPTT->SetValue(editedConfig_.rigControlConfiguration.hamlibUseForPTT);
+        m_cbRigName->SetSelection(wxGetApp().m_intHamlibRig);
+        resetIcomCIVStatus();
+        m_cbSerialPort->SetValue(editedConfig_.rigControlConfiguration.hamlibSerialPort);
+        m_cbPttSerialPort->SetValue(editedConfig_.rigControlConfiguration.hamlibPttSerialPort);
+
+        {
+            auto selectedRig = m_cbRigName->GetCurrentSelection();
+            if (selectedRig >= 0)
+            {
+                auto minBaudRate = HamlibRigController::GetMinimumSerialBaudRate(selectedRig);
+                auto maxBaudRate = HamlibRigController::GetMaximumSerialBaudRate(selectedRig);
+                populateBaudRateList(minBaudRate, maxBaudRate);
+            }
+            else
+            {
+                populateBaudRateList();
+            }
+        }
+        if (editedConfig_.rigControlConfiguration.hamlibSerialRate == 0) {
+            m_cbSerialRate->SetSelection(0);
+        } else {
+            m_cbSerialRate->SetValue(wxString::Format(wxT("%i"), editedConfig_.rigControlConfiguration.hamlibSerialRate.get()));
+        }
+
+        m_tcIcomCIVHex->SetValue(wxString::Format(wxT("%02X"), editedConfig_.rigControlConfiguration.hamlibIcomCIVAddress.get()));
+        // Anything the list doesn't offer (a hand-edited config, say) falls
+        // back to "Default".
+        m_cbSerialHandshake->SetSelection(HamlibRigController::SerialHandshakeIndex(
+            std::string(editedConfig_.rigControlConfiguration.hamlibSerialHandshake.get().ToUTF8())));
+        m_cbPttMethod->SetSelection((int)editedConfig_.rigControlConfiguration.hamlibPTTType);
+        m_ckForceRTSOn->SetValue(editedConfig_.rigControlConfiguration.hamlibForceRTSOn);
+        m_ckForceDTROn->SetValue(editedConfig_.rigControlConfiguration.hamlibForceDTROn);
+
+        m_ckUseSerialPTT->SetValue(editedConfig_.rigControlConfiguration.useSerialPTT);
+        m_cbCtlDevicePath->SetValue(editedConfig_.rigControlConfiguration.serialPTTPort);
+        m_rbUseRTS->SetValue(editedConfig_.rigControlConfiguration.serialPTTUseRTS);
+        m_ckRTSPos->SetValue(editedConfig_.rigControlConfiguration.serialPTTPolarityRTS);
+        m_rbUseDTR->SetValue(editedConfig_.rigControlConfiguration.serialPTTUseDTR);
+        m_ckDTRPos->SetValue(editedConfig_.rigControlConfiguration.serialPTTPolarityDTR);
+
+        m_ckUsePTTInput->SetValue(editedConfig_.rigControlConfiguration.useSerialPTTInput);
+        m_cbCtlDevicePathPttIn->SetValue(editedConfig_.rigControlConfiguration.serialPTTInputPort);
+        m_ckCTSPos->SetValue(editedConfig_.rigControlConfiguration.serialPTTInputPolarityCTS);
+
+#if defined(WIN32)
+        m_ckUseOmniRig->SetValue(editedConfig_.rigControlConfiguration.useOmniRig);
+        m_cbOmniRigRigId->SetSelection(editedConfig_.rigControlConfiguration.omniRigRigId);
+#endif
+
+        updateRadioControlState();
+
         // Populate FreeDV Reporter color settings
-        wxColour rxBackgroundColor(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRxRowBackgroundColor);
-        wxColour rxForegroundColor(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRxRowForegroundColor);
-        wxColour txBackgroundColor(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterTxRowBackgroundColor);
-        wxColour txForegroundColor(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterTxRowForegroundColor);
-        wxColour msgBackgroundColor(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterMsgRowBackgroundColor);
-        wxColour msgForegroundColor(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterMsgRowForegroundColor);
+        wxColour rxBackgroundColor(editedConfig_.reportingConfiguration.freedvReporterRxRowBackgroundColor);
+        wxColour rxForegroundColor(editedConfig_.reportingConfiguration.freedvReporterRxRowForegroundColor);
+        wxColour txBackgroundColor(editedConfig_.reportingConfiguration.freedvReporterTxRowBackgroundColor);
+        wxColour txForegroundColor(editedConfig_.reportingConfiguration.freedvReporterTxRowForegroundColor);
+        wxColour msgBackgroundColor(editedConfig_.reportingConfiguration.freedvReporterMsgRowBackgroundColor);
+        wxColour msgForegroundColor(editedConfig_.reportingConfiguration.freedvReporterMsgRowForegroundColor);
 
         m_freedvReporterRxBackgroundColor->SetColour(rxBackgroundColor);
         m_freedvReporterRxForegroundColor->SetColour(rxForegroundColor);
@@ -1039,123 +1605,152 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         m_freedvReporterMsgBackgroundColor->SetColour(msgBackgroundColor);
         m_freedvReporterMsgForegroundColor->SetColour(msgForegroundColor);
 
-        // Populate reporting frequency list.
-        for (auto& item : wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get())
+        // Populate reporting frequency list: kept as dial frequencies, shown
+        // as the main window shows them.
+        freqListOffsetHz_ = wxGetApp().frequencyDisplayOffsetHz();
+        bool listAsKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+        for (auto& item : editedConfig_.reportingConfiguration.reportingFrequencyList.get())
         {
-            m_freqList->Append(item);
+            wxString shown = freqListOffsetHz_ != 0 ? ReportingConfiguration::OffsetDisplayedFrequency(item, listAsKhz, freqListOffsetHz_) : item;
+            m_freqList->Append(shown.IsEmpty() ? item : shown);
+        }
+        if (freqListOffsetHz_ != 0)
+        {
+            m_labelEnterFreq->SetLabel(listAsKhz ? _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
+        }
+        else
+        {
+            m_labelEnterFreq->SetLabel(listAsKhz ? _("Enter frequency (kHz):") : _("Enter frequency (MHz):"));
         }
         
-        m_txtCtrlCallSign->SetValue(wxGetApp().appConfiguration.reportingConfiguration.reportingFreeTextString);
-
-        m_ckboxEnableSpacebarForPTT->SetValue(wxGetApp().appConfiguration.enableSpaceBarForPTT);
-        m_ckboxPTTMomentaryMode->SetValue(wxGetApp().appConfiguration.pttMomentaryMode);
-        m_selectedPTTKeyCode = wxGetApp().appConfiguration.pttKeyCode;
+        m_ckboxEnableSpacebarForPTT->SetValue(editedConfig_.enableSpaceBarForPTT);
+        m_ckboxPTTMomentaryMode->SetValue(editedConfig_.pttMomentaryMode);
+        m_selectedPTTKeyCode = editedConfig_.pttKeyCode;
         m_capturingPTTKey = false;
         m_txtPTTKeyName->SetValue(getPTTKeyName(m_selectedPTTKeyCode));
         m_txtPTTKeyName->SetEditable(false);
-        bool pttEnabled = wxGetApp().appConfiguration.enableSpaceBarForPTT;
+        bool pttEnabled = editedConfig_.enableSpaceBarForPTT;
         m_txtPTTKeyName->Enable(pttEnabled);
         m_btnSetPTTKey->Enable(pttEnabled);
-        m_txtTxRxDelayMilliseconds->SetValue(wxString::Format("%d", wxGetApp().appConfiguration.txRxDelayMilliseconds.get()));
+        m_txtTxRxDelayMilliseconds->SetValue(wxString::Format("%d", editedConfig_.txRxDelayMilliseconds.get()));
 
-        m_ckboxTOTTimerEnabled->SetValue(wxGetApp().appConfiguration.rigControlConfiguration.totTimerEnabled);
-        m_txtTOTTimerSecs->SetValue(wxString::Format("%d", wxGetApp().appConfiguration.rigControlConfiguration.totTimerSecs.get()));
-        m_txtTOTTimerSecs->Enable(wxGetApp().appConfiguration.rigControlConfiguration.totTimerEnabled);
+        m_ckboxTOTTimerEnabled->SetValue(editedConfig_.rigControlConfiguration.totTimerEnabled);
+        m_txtTOTTimerSecs->SetValue(wxString::Format("%d", editedConfig_.rigControlConfiguration.totTimerSecs.get()));
+        m_txtTOTTimerSecs->Enable(editedConfig_.rigControlConfiguration.totTimerEnabled);
 
-        m_ckboxUseAnalogModes->SetValue(wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes);
-        m_ckboxEnableFreqModeChanges->SetValue(wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges);
-        m_ckboxEnableFreqChangesOnly->SetValue(wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly);
-        m_ckboxNoFreqModeChanges->SetValue(!wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges && !wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly);
-        m_ckboxFrequencyEntryAsKHz->SetValue(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
+        m_ckboxUseAnalogModes->SetValue(editedConfig_.rigControlConfiguration.hamlibUseAnalogModes);
+        m_ckboxSaveRestoreFrequency->SetValue(editedConfig_.rigControlConfiguration.hamlibSaveRestoreFrequency);
+        m_ckboxEnableFreqModeChanges->SetValue(editedConfig_.rigControlConfiguration.hamlibEnableFreqModeChanges);
+        m_ckboxEnableFreqChangesOnly->SetValue(editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly);
+        m_ckboxNoFreqModeChanges->SetValue(!editedConfig_.rigControlConfiguration.hamlibEnableFreqModeChanges && !editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly);
+        m_ckboxFrequencyEntryAsKHz->SetValue(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz);
+        m_rbFrequencyDial->SetValue(!editedConfig_.reportingConfiguration.reportingFrequencyAsCentre);
+        m_rbFrequencyCentre->SetValue(editedConfig_.reportingConfiguration.reportingFrequencyAsCentre);
         
         /* Plot settings */
-        m_cbxNumSpectrumAveraging->SetSelection(wxGetApp().appConfiguration.currentSpectrumAveraging);
+        m_cbxNumSpectrumAveraging->SetSelection(editedConfig_.currentSpectrumAveraging);
          
         /* Voice Keyer */
 
-        m_txtCtrlVoiceKeyerWaveFilePath->SetValue(wxGetApp().appConfiguration.voiceKeyerWaveFilePath);
-        m_txtCtrlVoiceKeyerRxPause->SetValue(wxString::Format(wxT("%i"), wxGetApp().appConfiguration.voiceKeyerRxPause.get()));
-        m_txtCtrlVoiceKeyerRepeats->SetValue(wxString::Format(wxT("%i"), wxGetApp().appConfiguration.voiceKeyerRepeats.get()));
+        m_txtCtrlVoiceKeyerWaveFilePath->SetValue(editedConfig_.voiceKeyerWaveFilePath);
+        m_txtCtrlVoiceKeyerRxPause->SetValue(wxString::Format(wxT("%i"), editedConfig_.voiceKeyerRxPause.get()));
+        m_txtCtrlVoiceKeyerRepeats->SetValue(wxString::Format(wxT("%i"), editedConfig_.voiceKeyerRepeats.get()));
 
-        m_txtCtrlQuickRecordRawPath->SetValue(wxGetApp().appConfiguration.quickRecordRawPath);
-        m_txtCtrlQuickRecordDecodedPath->SetValue(wxGetApp().appConfiguration.quickRecordDecodedPath);
-        
-        m_ckHalfDuplex->SetValue(wxGetApp().appConfiguration.halfDuplexMode);
+        m_txtCtrlQuickRecordRawPath->SetValue(editedConfig_.quickRecordRawPath);
+        m_txtCtrlQuickRecordDecodedPath->SetValue(editedConfig_.quickRecordDecodedPath);
 
-        m_ckboxMultipleRx->SetValue(wxGetApp().appConfiguration.multipleReceiveEnabled);
-        m_ckboxSingleRxThread->SetValue(wxGetApp().appConfiguration.multipleReceiveOnSingleThread);
-        
-        m_ckboxTestFrame->SetValue(wxGetApp().m_testFrames);
+        // Audio device selection
+        populateAudioDeviceList(m_lcSoundCard1InDevice,  IAudioEngine::AUDIO_ENGINE_IN);
+        populateAudioDeviceList(m_lcSoundCard1OutDevice, IAudioEngine::AUDIO_ENGINE_OUT);
+        populateAudioDeviceList(m_lcSoundCard2InDevice,  IAudioEngine::AUDIO_ENGINE_IN);
+        populateAudioDeviceList(m_lcSoundCard2OutDevice, IAudioEngine::AUDIO_ENGINE_OUT);
 
-        m_ckboxChannelNoise->SetValue(wxGetApp().m_channel_noise);
-        m_txtNoiseSNR->SetValue(wxString::Format(wxT("%i"),wxGetApp().appConfiguration.noiseSNR.get()));
+        selectListDevice(m_lcSoundCard1InDevice, m_tcSoundCard1InDevice, editedConfig_.audioConfiguration.soundCard1In.deviceName);
+        selectListDevice(m_lcSoundCard2InDevice, m_tcSoundCard2InDevice, editedConfig_.audioConfiguration.soundCard2In.deviceName);
+
+        {
+            wxString sc2in  = editedConfig_.audioConfiguration.soundCard2In.deviceName;
+            wxString sc2out = editedConfig_.audioConfiguration.soundCard2Out.deviceName;
+            bool rxOnly = (sc2in.IsEmpty() || sc2in == "none") &&
+                          (sc2out.IsEmpty() || sc2out == "none");
+            m_ckTxReceiveOnly->SetValue(rxOnly);
+            if (rxOnly)
+            {
+                // 1-card mode: SC1Out is speakers
+                selectListDevice(m_lcSoundCard1OutDevice, m_tcSoundCard1OutDevice, editedConfig_.audioConfiguration.soundCard1Out.deviceName);
+            }
+            else
+            {
+                // 2-card mode: SC2Out is speakers, SC1Out is radio TX output
+                selectListDevice(m_lcSoundCard1OutDevice, m_tcSoundCard1OutDevice, editedConfig_.audioConfiguration.soundCard2Out.deviceName);
+                selectListDevice(m_lcSoundCard2OutDevice, m_tcSoundCard2OutDevice, editedConfig_.audioConfiguration.soundCard1Out.deviceName);
+            }
+            m_lcSoundCard2InDevice->Enable(!rxOnly);
+            m_tcSoundCard2InDevice->Enable(!rxOnly);
+            m_lcSoundCard2OutDevice->Enable(!rxOnly);
+            m_tcSoundCard2OutDevice->Enable(!rxOnly);
+            m_btnSoundCard2InTest->Enable(!rxOnly);
+            m_btnSoundCard2OutTest->Enable(!rxOnly);
+        }
+
+        m_ckHalfDuplex->SetValue(editedConfig_.halfDuplexMode);
 
         m_ckboxTone->SetValue(wxGetApp().m_tone);
         m_txtToneFreqHz->SetValue(wxString::Format(wxT("%i"),wxGetApp().m_tone_freq_hz.load(std::memory_order_acquire)));
         m_txtToneAmplitude->SetValue(wxString::Format(wxT("%i"),wxGetApp().m_tone_amplitude.load(std::memory_order_acquire)));
 
-        m_ckboxAttnCarrierEn->SetValue(wxGetApp().m_attn_carrier_en);
-        m_txtAttnCarrier->SetValue(wxString::Format(wxT("%i"),wxGetApp().m_attn_carrier));
+        m_txtCtrlFifoSize->SetValue(wxString::Format(wxT("%i"),editedConfig_.fifoSizeMs.get()));
 
-        m_txtCtrlFifoSize->SetValue(wxString::Format(wxT("%i"),wxGetApp().appConfiguration.fifoSizeMs.get()));
-
-        m_ckboxTxRxThreadPriority->SetValue(wxGetApp().m_txRxThreadHighPriority);
-        m_ckboxTxRxDumpTiming->SetValue(g_dump_timing.load(std::memory_order_relaxed));
         m_ckboxTxRxDumpFifoState->SetValue(g_dump_fifo_state.load(std::memory_order_relaxed));
-        m_ckboxVerbose->SetValue(wxGetApp().appConfiguration.debugVerbose);
-        m_ckboxFreeDVAPIVerbose->SetValue(g_freedv_verbose);
-        m_showDecodeStats->SetValue(wxGetApp().appConfiguration.showDecodeStats);
+        m_ckboxVerbose->SetValue(editedConfig_.debugVerbose);
+        m_showDecodeStats->SetValue(editedConfig_.showDecodeStats);
 
-        m_experimentalFeatures->SetValue(wxGetApp().appConfiguration.experimentalFeatures);
+        m_experimentalFeatures->SetValue(editedConfig_.experimentalFeatures);
 
-
-        m_ckboxFreeDV700txClip->SetValue(wxGetApp().appConfiguration.freedv700Clip);
-        m_ckboxFreeDV700txBPF->SetValue(wxGetApp().appConfiguration.freedv700TxBPF);
-        m_ckboxEnableLegacyModes->SetValue(wxGetApp().appConfiguration.enableLegacyModes);
-        m_ckboxAutoStartOnLaunch->SetValue(wxGetApp().appConfiguration.autoStartOnLaunch);
+        m_ckboxAutoStartOnLaunch->SetValue(editedConfig_.autoStartOnLaunch);
 
 #ifdef __WXMSW__
-        m_ckboxDebugConsole->SetValue(wxGetApp().appConfiguration.debugConsoleEnabled);
+        m_ckboxDebugConsole->SetValue(editedConfig_.debugConsoleEnabled);
 #endif
         
         // General reporting config
-        m_ckboxReportingEnable->SetValue(wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled);
-        m_txt_callsign->SetValue(wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign);
-        m_txt_grid_square->SetValue(wxGetApp().appConfiguration.reportingConfiguration.reportingGridSquare);
-        m_ckboxManualFrequencyReporting->SetValue(wxGetApp().appConfiguration.reportingConfiguration.manualFrequencyReporting);
+        m_ckboxReportingEnable->SetValue(editedConfig_.reportingConfiguration.reportingEnabled);
+        m_txt_callsign->SetValue(editedConfig_.reportingConfiguration.reportingCallsign);
+        m_txt_grid_square->SetValue(editedConfig_.reportingConfiguration.reportingGridSquare);
+        m_ckboxManualFrequencyReporting->SetValue(editedConfig_.reportingConfiguration.manualFrequencyReporting);
         
         // PSK Reporter options
-        m_ckboxPskReporterEnable->SetValue(wxGetApp().appConfiguration.reportingConfiguration.pskReporterEnabled);
+        m_ckboxPskReporterEnable->SetValue(editedConfig_.reportingConfiguration.pskReporterEnabled);
         
         // FreeDV Reporter options
-        m_ckboxFreeDVReporterEnable->SetValue(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterEnabled);
-        m_freedvReporterHostname->SetValue(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterHostname);
-        m_ckboxFreeDVReporterUseTls->SetValue(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterUseTls);
-        m_useMetricDistances->SetValue(wxGetApp().appConfiguration.reportingConfiguration.useMetricDistances);
-        m_useCardinalDirections->SetValue(wxGetApp().appConfiguration.reportingConfiguration.reportingDirectionAsCardinal);
-        m_ckboxFreeDVReporterForceReceiveOnly->SetValue(wxGetApp().appConfiguration.reportingConfiguration.freedvReporterForceReceiveOnly);
+        m_ckboxFreeDVReporterEnable->SetValue(editedConfig_.reportingConfiguration.freedvReporterEnabled);
+        m_freedvReporterHostname->SetValue(editedConfig_.reportingConfiguration.freedvReporterHostname);
+        m_ckboxFreeDVReporterUseTls->SetValue(editedConfig_.reportingConfiguration.freedvReporterUseTls);
+        m_useMetricDistances->SetValue(editedConfig_.reportingConfiguration.useMetricDistances);
+        m_useCardinalDirections->SetValue(editedConfig_.reportingConfiguration.reportingDirectionAsCardinal);
+        m_ckboxFreeDVReporterForceReceiveOnly->SetValue(editedConfig_.reportingConfiguration.freedvReporterForceReceiveOnly);
         
         // UDP reporting options
-        m_ckboxUDPReportingEnable->SetValue(wxGetApp().appConfiguration.reportingConfiguration.udpReportingEnabled);
-        m_udpHostname->SetValue(wxGetApp().appConfiguration.reportingConfiguration.udpReportingHostname);
-        m_udpPort->SetValue(wxString::Format(wxT("%i"), wxGetApp().appConfiguration.reportingConfiguration.udpReportingPort.get()));
+        m_ckboxUDPReportingEnable->SetValue(editedConfig_.reportingConfiguration.udpReportingEnabled);
+        m_udpHostname->SetValue(editedConfig_.reportingConfiguration.udpReportingHostname);
+        m_udpPort->SetValue(wxString::Format(wxT("%i"), editedConfig_.reportingConfiguration.udpReportingPort.get()));
 
         // UDP broadcast options (UdpReporter)
-        m_ckboxUDPBroadcastEnable->SetValue(wxGetApp().appConfiguration.reportingConfiguration.udpBroadcastEnabled);
-        m_udpBroadcastAddress->SetValue(wxGetApp().appConfiguration.reportingConfiguration.udpBroadcastAddress);
-        m_udpBroadcastPort->SetValue(wxString::Format(wxT("%i"), wxGetApp().appConfiguration.reportingConfiguration.udpBroadcastPort.get()));
+        m_ckboxUDPBroadcastEnable->SetValue(editedConfig_.reportingConfiguration.udpBroadcastEnabled);
+        m_udpBroadcastAddress->SetValue(editedConfig_.reportingConfiguration.udpBroadcastAddress);
+        m_udpBroadcastPort->SetValue(wxString::Format(wxT("%i"), editedConfig_.reportingConfiguration.udpBroadcastPort.get()));
 
         // CSV log file path
-        m_txtCtrlCsvLogFilePath->SetValue(wxGetApp().appConfiguration.reportingConfiguration.csvLogFilePath);
+        m_txtCtrlCsvLogFilePath->SetValue(editedConfig_.reportingConfiguration.csvLogFilePath);
 
         // Callsign list config
-        m_ckbox_use_utc_time->SetValue(wxGetApp().appConfiguration.reportingConfiguration.useUTCForReporting);
+        m_ckbox_use_utc_time->SetValue(editedConfig_.reportingConfiguration.useUTCForReporting);
         
         // Stats reset time
-        m_statsResetTime->SetValue(wxString::Format(wxT("%i"), wxGetApp().appConfiguration.statsResetTimeSecs.get()));
+        m_statsResetTime->SetValue(wxString::Format(wxT("%i"), editedConfig_.statsResetTimeSecs.get()));
         
         // Waterfall color
-        switch (wxGetApp().appConfiguration.waterfallColor)
+        switch (editedConfig_.waterfallColor)
         {
             case 1:
                 m_waterfallColorScheme1->SetValue(false);
@@ -1177,32 +1772,35 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         
         if (m_waterfallColorScheme1->GetValue())
         {
-            wxGetApp().appConfiguration.waterfallColor = 0;
+            editedConfig_.waterfallColor = 0;
         }
         else if (m_waterfallColorScheme2->GetValue())
         {
-            wxGetApp().appConfiguration.waterfallColor = 1;
+            editedConfig_.waterfallColor = 1;
         }
         else if (m_waterfallColorScheme3->GetValue())
         {
-            wxGetApp().appConfiguration.waterfallColor = 2;
+            editedConfig_.waterfallColor = 2;
         }
         
-        if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+        // (Says "center" when the list shows centre frequencies, as set above.)
+        if (freqListOffsetHz_ != 0)
         {
-            m_labelEnterFreq->SetLabel(wxT("Enter frequency (kHz):"));
+            m_labelEnterFreq->SetLabel(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz ?
+                _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
+        }
+        else if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
+        {
+            m_labelEnterFreq->SetLabel(_("Enter frequency (kHz):"));
         }
         else
         {
-            m_labelEnterFreq->SetLabel(wxT("Enter frequency (MHz):"));
+            m_labelEnterFreq->SetLabel(_("Enter frequency (MHz):"));
         }
         
         // Update control state based on checkbox state.
         updateReportingState();
-        updateChannelNoiseState();
-        updateAttnCarrierState();
         updateToneState();
-        updateMultipleRxState();
         updateRigControlState();
 
         wxCommandEvent tmpEvent;
@@ -1213,88 +1811,135 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
     {
         // Populate FreeDV Reporter color settings
         wxColour rxBackgroundColor = m_freedvReporterRxBackgroundColor->GetColour();
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRxRowBackgroundColor = rxBackgroundColor.GetAsString(wxC2S_HTML_SYNTAX);
+        editedConfig_.reportingConfiguration.freedvReporterRxRowBackgroundColor = rxBackgroundColor.GetAsString(wxC2S_HTML_SYNTAX);
 
         wxColour rxForegroundColor = m_freedvReporterRxForegroundColor->GetColour();
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterRxRowForegroundColor = rxForegroundColor.GetAsString(wxC2S_HTML_SYNTAX);
+        editedConfig_.reportingConfiguration.freedvReporterRxRowForegroundColor = rxForegroundColor.GetAsString(wxC2S_HTML_SYNTAX);
 
         wxColour txBackgroundColor = m_freedvReporterTxBackgroundColor->GetColour();
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterTxRowBackgroundColor = txBackgroundColor.GetAsString(wxC2S_HTML_SYNTAX);
+        editedConfig_.reportingConfiguration.freedvReporterTxRowBackgroundColor = txBackgroundColor.GetAsString(wxC2S_HTML_SYNTAX);
 
         wxColour txForegroundColor = m_freedvReporterTxForegroundColor->GetColour();
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterTxRowForegroundColor = txForegroundColor.GetAsString(wxC2S_HTML_SYNTAX);
+        editedConfig_.reportingConfiguration.freedvReporterTxRowForegroundColor = txForegroundColor.GetAsString(wxC2S_HTML_SYNTAX);
 
         wxColour msgBackgroundColor = m_freedvReporterMsgBackgroundColor->GetColour();
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterMsgRowBackgroundColor = msgBackgroundColor.GetAsString(wxC2S_HTML_SYNTAX);
+        editedConfig_.reportingConfiguration.freedvReporterMsgRowBackgroundColor = msgBackgroundColor.GetAsString(wxC2S_HTML_SYNTAX);
 
         wxColour msgForegroundColor = m_freedvReporterMsgForegroundColor->GetColour();
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterMsgRowForegroundColor = msgForegroundColor.GetAsString(wxC2S_HTML_SYNTAX);
+        editedConfig_.reportingConfiguration.freedvReporterMsgRowForegroundColor = msgForegroundColor.GetAsString(wxC2S_HTML_SYNTAX);
 
         // Save new reporting frequency list.
         std::vector<wxString> tmpList;
         tmpList.reserve(m_freqList->GetCount());
         for (unsigned int index = 0; index < m_freqList->GetCount(); index++)
         {
-            tmpList.push_back(m_freqList->GetString(index));
+            wxString item = m_freqList->GetString(index);
+            if (freqListOffsetHz_ != 0)
+            {
+                // Back to the dial frequency it's kept as.
+                wxString dial = ReportingConfiguration::OffsetDisplayedFrequency(
+                    item, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz, -freqListOffsetHz_);
+                // One the offset can't apply to (not a frequency, or below
+                // the offset) was shown as it's stored, so it's kept as it
+                // is, as it would be with Dial.
+                if (!dial.IsEmpty())
+                {
+                    item = dial;
+                }
+            }
+            tmpList.push_back(item);
         }
-        wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList = tmpList;
+        editedConfig_.reportingConfiguration.reportingFrequencyList = tmpList;
         
-        wxGetApp().appConfiguration.enableSpaceBarForPTT = m_ckboxEnableSpacebarForPTT->GetValue();
-        wxGetApp().appConfiguration.pttKeyCode = m_selectedPTTKeyCode;
-        wxGetApp().appConfiguration.pttMomentaryMode = m_ckboxPTTMomentaryMode->GetValue();
+        editedConfig_.enableSpaceBarForPTT = m_ckboxEnableSpacebarForPTT->GetValue();
+        editedConfig_.pttKeyCode = m_selectedPTTKeyCode;
+        editedConfig_.pttMomentaryMode = m_ckboxPTTMomentaryMode->GetValue();
 
         long long number;
         if (ReadWholeNumber(m_txtTxRxDelayMilliseconds->GetValue(), number))
         {
-            wxGetApp().appConfiguration.txRxDelayMilliseconds = Clamped<int>(number, INT_MIN, INT_MAX);
+            editedConfig_.txRxDelayMilliseconds = Clamped<int>(number, INT_MIN, INT_MAX);
         }
 
-        wxGetApp().appConfiguration.rigControlConfiguration.totTimerEnabled = m_ckboxTOTTimerEnabled->GetValue();
+        editedConfig_.rigControlConfiguration.totTimerEnabled = m_ckboxTOTTimerEnabled->GetValue();
         if (ReadWholeNumber(m_txtTOTTimerSecs->GetValue(), number))
         {
             // (At least a second when it's typed in, as before.)
-            wxGetApp().appConfiguration.rigControlConfiguration.totTimerSecs = Clamped<int>(number, 1, INT_MAX);
+            editedConfig_.rigControlConfiguration.totTimerSecs = Clamped<int>(number, 1, INT_MAX);
         }
 
-        wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes = m_ckboxUseAnalogModes->GetValue();
+        editedConfig_.rigControlConfiguration.hamlibUseAnalogModes = m_ckboxUseAnalogModes->GetValue();
+        editedConfig_.rigControlConfiguration.hamlibSaveRestoreFrequency = m_ckboxSaveRestoreFrequency->GetValue();
         
-        wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqModeChanges = m_ckboxEnableFreqModeChanges->GetValue();
-        wxGetApp().appConfiguration.rigControlConfiguration.hamlibEnableFreqChangesOnly = m_ckboxEnableFreqChangesOnly->GetValue();
+        editedConfig_.rigControlConfiguration.hamlibEnableFreqModeChanges = m_ckboxEnableFreqModeChanges->GetValue();
+        editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly = m_ckboxEnableFreqChangesOnly->GetValue();
         
-        wxGetApp().appConfiguration.reportingConfiguration.reportingFreeTextString = m_txtCtrlCallSign->GetValue();
-
-        wxGetApp().appConfiguration.halfDuplexMode = m_ckHalfDuplex->GetValue();
-        wxGetApp().appConfiguration.multipleReceiveEnabled = m_ckboxMultipleRx->GetValue();
-        wxGetApp().appConfiguration.multipleReceiveOnSingleThread = m_ckboxSingleRxThread->GetValue();
+        editedConfig_.halfDuplexMode = m_ckHalfDuplex->GetValue();
         
         /* Plot settings */
-        wxGetApp().appConfiguration.currentSpectrumAveraging = m_cbxNumSpectrumAveraging->GetSelection();
+        editedConfig_.currentSpectrumAveraging = m_cbxNumSpectrumAveraging->GetSelection();
         
         /* Voice Keyer */
 
-        wxGetApp().appConfiguration.voiceKeyerWaveFilePath = m_txtCtrlVoiceKeyerWaveFilePath->GetValue();
+        editedConfig_.voiceKeyerWaveFilePath = m_txtCtrlVoiceKeyerWaveFilePath->GetValue();
         
         if (ReadWholeNumber(m_txtCtrlVoiceKeyerRxPause->GetValue(), number))
         {
-            wxGetApp().appConfiguration.voiceKeyerRxPause = Clamped<int>(number, INT_MIN, INT_MAX);
+            editedConfig_.voiceKeyerRxPause = Clamped<int>(number, INT_MIN, INT_MAX);
         }
         if (ReadWholeNumber(m_txtCtrlVoiceKeyerRepeats->GetValue(), number))
         {
-            wxGetApp().appConfiguration.voiceKeyerRepeats = Clamped<int>(number, INT_MIN, INT_MAX);
+            editedConfig_.voiceKeyerRepeats = Clamped<int>(number, INT_MIN, INT_MAX);
         }
         
-        wxGetApp().appConfiguration.quickRecordRawPath = m_txtCtrlQuickRecordRawPath->GetValue();
-        wxGetApp().appConfiguration.quickRecordDecodedPath = m_txtCtrlQuickRecordDecodedPath->GetValue();
-        
-        wxGetApp().m_testFrames    = m_ckboxTestFrame->GetValue();
+        editedConfig_.quickRecordRawPath = m_txtCtrlQuickRecordRawPath->GetValue();
+        editedConfig_.quickRecordDecodedPath = m_txtCtrlQuickRecordDecodedPath->GetValue();
 
-        wxGetApp().m_channel_noise = m_ckboxChannelNoise->GetValue();
-        if (ReadWholeNumber(m_txtNoiseSNR->GetValue(), number))
+        // Audio device config — save names and look up default sample rates.
+        // Mapping: 1-card (receive-only): SC1Out = speakers, SC2* = "none"
+        //          2-card (RX+TX):        SC1Out = radio TX, SC2Out = speakers
         {
-            wxGetApp().appConfiguration.noiseSNR = Clamped<int>(number, INT_MIN, INT_MAX);
+            auto audioEngine = AudioEngineFactory::GetAudioEngine();
+            audioEngine->start();
+
+            auto getSR = [&](const wxString& name, IAudioEngine::AudioDirection dir) -> int {
+                if (name.IsEmpty() || name == "none") return 0;
+                for (auto& dev : audioEngine->getAudioDeviceList(dir))
+                    if (dev.name.IsSameAs(name)) return dev.defaultSampleRate;
+                return 0;
+            };
+
+            wxString sc1in   = getSelectedAudioDeviceName(m_tcSoundCard1InDevice);
+            wxString spk     = getSelectedAudioDeviceName(m_tcSoundCard1OutDevice); // "Output From Computer To Speaker/Headphones"
+            wxString sc2in   = getSelectedAudioDeviceName(m_tcSoundCard2InDevice);
+            wxString radioTx = getSelectedAudioDeviceName(m_tcSoundCard2OutDevice); // "Output From Computer To Radio"
+
+            if (m_ckTxReceiveOnly->GetValue())
+            {
+                editedConfig_.audioConfiguration.soundCard1In.deviceName  = sc1in;
+                editedConfig_.audioConfiguration.soundCard1Out.deviceName = spk;
+                editedConfig_.audioConfiguration.soundCard2In.deviceName  = "none";
+                editedConfig_.audioConfiguration.soundCard2Out.deviceName = "none";
+                int r;
+                r = getSR(sc1in, IAudioEngine::AUDIO_ENGINE_IN);  if (r > 0) editedConfig_.audioConfiguration.soundCard1In.sampleRate  = r;
+                r = getSR(spk,   IAudioEngine::AUDIO_ENGINE_OUT); if (r > 0) editedConfig_.audioConfiguration.soundCard1Out.sampleRate = r;
+            }
+            else
+            {
+                editedConfig_.audioConfiguration.soundCard1In.deviceName  = sc1in;
+                editedConfig_.audioConfiguration.soundCard1Out.deviceName = radioTx;
+                editedConfig_.audioConfiguration.soundCard2In.deviceName  = sc2in;
+                editedConfig_.audioConfiguration.soundCard2Out.deviceName = spk;
+                int r;
+                r = getSR(sc1in,   IAudioEngine::AUDIO_ENGINE_IN);  if (r > 0) editedConfig_.audioConfiguration.soundCard1In.sampleRate  = r;
+                r = getSR(radioTx, IAudioEngine::AUDIO_ENGINE_OUT); if (r > 0) editedConfig_.audioConfiguration.soundCard1Out.sampleRate = r;
+                r = getSR(sc2in,   IAudioEngine::AUDIO_ENGINE_IN);  if (r > 0) editedConfig_.audioConfiguration.soundCard2In.sampleRate  = r;
+                r = getSR(spk,     IAudioEngine::AUDIO_ENGINE_OUT); if (r > 0) editedConfig_.audioConfiguration.soundCard2Out.sampleRate = r;
+            }
+
+            audioEngine->stop();
         }
-        g_noiseSNR.store(wxGetApp().appConfiguration.noiseSNR, std::memory_order_release);
-        
+
         wxGetApp().m_tone    = m_ckboxTone->GetValue();
         // The tone is generated from these as they stand: an audible
         // frequency, and a peak a 16 bit sample can hold.
@@ -1307,24 +1952,175 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
             wxGetApp().m_tone_amplitude = Clamped<int>(number, 0, 32767);
         }
 
-        wxGetApp().m_attn_carrier_en = m_ckboxAttnCarrierEn->GetValue();
-        if (ReadWholeNumber(m_txtAttnCarrier->GetValue(), number))
-        {
-            wxGetApp().m_attn_carrier = Clamped<int>(number, INT_MIN, INT_MAX);
-        }
-
         // (Kept within what the FIFOs, allocated from it, can be by the
         // setting itself.)
         if (ReadWholeNumber(m_txtCtrlFifoSize->GetValue(), number))
         {
-            wxGetApp().appConfiguration.fifoSizeMs = Clamped<int>(number, INT_MIN, INT_MAX);
+            editedConfig_.fifoSizeMs = Clamped<int>(number, INT_MIN, INT_MAX);
         }
 
-        wxGetApp().m_txRxThreadHighPriority = m_ckboxTxRxThreadPriority->GetValue();
-        g_dump_timing.store(m_ckboxTxRxDumpTiming->GetValue(), std::memory_order_relaxed);
         g_dump_fifo_state.store(m_ckboxTxRxDumpFifoState->GetValue(), std::memory_order_relaxed);
-        wxGetApp().appConfiguration.debugVerbose = m_ckboxVerbose->GetValue();
-        if (wxGetApp().appConfiguration.debugVerbose)
+        editedConfig_.debugVerbose = m_ckboxVerbose->GetValue();
+
+        editedConfig_.showDecodeStats = m_showDecodeStats->GetValue();
+        
+        editedConfig_.autoStartOnLaunch = m_ckboxAutoStartOnLaunch->GetValue();
+
+#ifdef __WXMSW__
+        editedConfig_.debugConsoleEnabled = m_ckboxDebugConsole->GetValue();
+#endif
+
+        editedConfig_.experimentalFeatures = m_experimentalFeatures->GetValue();
+
+        // General reporting config
+        editedConfig_.reportingConfiguration.reportingEnabled = m_ckboxReportingEnable->GetValue();
+        // (FreeDV Reporter's server refuses a callsign that isn't in the usual
+        // format, and FreeDV then can't report at all. So one like that isn't
+        // saved, and the callsign FreeDV already had is used. The box shows in
+        // red when this is about to happen.)
+        editedConfig_.reportingConfiguration.reportingCallsign =
+            Callsign::AcceptedValue(m_txt_callsign->GetValue(),
+                                    editedConfig_.reportingConfiguration.reportingCallsign);
+        // (With reporting on, OK and Apply only get here with a grid square
+        // that is one - see checkReportingSettings_(). With it off, a typo
+        // like "DM1", or a non-locator an older version saved, isn't saved:
+        // the grid square FreeDV already had is kept, as with the ports
+        // below. The box shows in red when this is about to happen.)
+        editedConfig_.reportingConfiguration.reportingGridSquare =
+            GridSquare::AcceptedValue(m_txt_grid_square->GetValue(),
+                                      editedConfig_.reportingConfiguration.reportingGridSquare);
+        editedConfig_.reportingConfiguration.manualFrequencyReporting = m_ckboxManualFrequencyReporting->GetValue();
+        
+        // PSK Reporter options
+        editedConfig_.reportingConfiguration.pskReporterEnabled = m_ckboxPskReporterEnable->GetValue();
+        
+        // FreeDV Reporter options
+        editedConfig_.reportingConfiguration.freedvReporterEnabled = m_ckboxFreeDVReporterEnable->GetValue();
+        editedConfig_.reportingConfiguration.freedvReporterHostname = m_freedvReporterHostname->GetValue();
+        editedConfig_.reportingConfiguration.freedvReporterUseTls = m_ckboxFreeDVReporterUseTls->GetValue();
+        editedConfig_.reportingConfiguration.useMetricDistances = m_useMetricDistances->GetValue();
+        editedConfig_.reportingConfiguration.freedvReporterForceReceiveOnly = m_ckboxFreeDVReporterForceReceiveOnly->GetValue();
+        editedConfig_.reportingConfiguration.reportingDirectionAsCardinal = m_useCardinalDirections->GetValue();
+        
+        // UDP reporting options
+        editedConfig_.reportingConfiguration.udpReportingEnabled = m_ckboxUDPReportingEnable->GetValue();
+        editedConfig_.reportingConfiguration.udpReportingHostname = m_udpHostname->GetValue();
+
+        // A port outside 1-65535 isn't one: rather than the nearest one,
+        // which isn't what was meant either, the port stays as it was.
+        if (ReadWholeNumber(m_udpPort->GetValue(), number) && number >= 1 && number <= 65535)
+        {
+            editedConfig_.reportingConfiguration.udpReportingPort = (int)number;
+        }
+
+        // UDP broadcast options (UdpReporter)
+        editedConfig_.reportingConfiguration.udpBroadcastEnabled = m_ckboxUDPBroadcastEnable->GetValue();
+        editedConfig_.reportingConfiguration.udpBroadcastAddress = m_udpBroadcastAddress->GetValue();
+
+        if (ReadWholeNumber(m_udpBroadcastPort->GetValue(), number) && number >= 1 && number <= 65535)
+        {
+            editedConfig_.reportingConfiguration.udpBroadcastPort = (int)number;
+        }
+
+        // CSV log file path
+        editedConfig_.reportingConfiguration.csvLogFilePath = m_txtCtrlCsvLogFilePath->GetValue();
+
+        // Callsign list config
+        editedConfig_.reportingConfiguration.useUTCForReporting = m_ckbox_use_utc_time->GetValue();
+        
+        // Waterfall color
+        if (m_waterfallColorScheme1->GetValue())
+        {
+            editedConfig_.waterfallColor = 0;
+        }
+        else if (m_waterfallColorScheme2->GetValue())
+        {
+            editedConfig_.waterfallColor = 1;
+        }
+        else if (m_waterfallColorScheme3->GetValue())
+        {
+            editedConfig_.waterfallColor = 2;
+        }
+        
+        // Stats reset time
+        if (ReadWholeNumber(m_statsResetTime->GetValue(), number))
+        {
+            editedConfig_.statsResetTimeSecs = Clamped<unsigned int>(number, 0, UINT_MAX);
+        }
+        
+        // Radio tab settings
+        editedConfig_.rigControlConfiguration.leftChannelVoxTone = m_ckLeftChannelVoxTone->GetValue();
+
+        editedConfig_.rigControlConfiguration.hamlibUseForPTT = m_ckUseHamlibPTT->GetValue();
+        wxGetApp().m_intHamlibRig = m_cbRigName->GetSelection();
+        editedConfig_.rigControlConfiguration.hamlibRigName =
+            (wxGetApp().m_intHamlibRig >= 0) ? HamlibRigController::RigIndexToName(wxGetApp().m_intHamlibRig) : "";
+        editedConfig_.rigControlConfiguration.hamlibSerialPort = m_cbSerialPort->GetValue();
+        editedConfig_.rigControlConfiguration.hamlibPttSerialPort = m_cbPttSerialPort->GetValue();
+
+        {
+            // Empty for Hamlib's own address (0). Otherwise a byte: one
+            // that's too big, like a port, isn't rounded to the nearest one.
+            wxString civText = m_tcIcomCIVHex->GetValue();
+            civText.Trim(true).Trim(false);
+            long long hexAddr = 0;
+            if (civText.IsEmpty())
+            {
+                editedConfig_.rigControlConfiguration.hamlibIcomCIVAddress = 0;
+            }
+            else if (ReadWholeNumber(civText, hexAddr, 16) && hexAddr >= 0 && hexAddr <= 0xFF)
+            {
+                editedConfig_.rigControlConfiguration.hamlibIcomCIVAddress = (unsigned int)hexAddr;
+            }
+        }
+        {
+            wxString rateStr = m_cbSerialRate->GetValue();
+            if (rateStr == "default") {
+                editedConfig_.rigControlConfiguration.hamlibSerialRate = 0;
+            } else if (ReadWholeNumber(rateStr, number) && number > 0) {
+                editedConfig_.rigControlConfiguration.hamlibSerialRate = Clamped<unsigned int>(number, 0, UINT_MAX);
+            }
+        }
+
+        editedConfig_.rigControlConfiguration.hamlibSerialHandshake = wxString::FromUTF8(
+            HamlibRigController::SerialHandshakeValue(m_cbSerialHandshake->GetSelection()).c_str());
+        editedConfig_.rigControlConfiguration.hamlibPTTType = m_cbPttMethod->GetSelection();
+        editedConfig_.rigControlConfiguration.hamlibForceRTSOn = m_ckForceRTSOn->GetValue();
+        editedConfig_.rigControlConfiguration.hamlibForceDTROn = m_ckForceDTROn->GetValue();
+
+        editedConfig_.rigControlConfiguration.useSerialPTT = m_ckUseSerialPTT->IsChecked();
+        editedConfig_.rigControlConfiguration.serialPTTPort = m_cbCtlDevicePath->GetValue();
+        editedConfig_.rigControlConfiguration.serialPTTUseRTS = m_rbUseRTS->GetValue();
+        editedConfig_.rigControlConfiguration.serialPTTPolarityRTS = m_ckRTSPos->IsChecked();
+        editedConfig_.rigControlConfiguration.serialPTTUseDTR = m_rbUseDTR->GetValue();
+        editedConfig_.rigControlConfiguration.serialPTTPolarityDTR = m_ckDTRPos->IsChecked();
+
+        editedConfig_.rigControlConfiguration.useSerialPTTInput = m_ckUsePTTInput->IsChecked();
+        editedConfig_.rigControlConfiguration.serialPTTInputPort = m_cbCtlDevicePathPttIn->GetValue();
+        editedConfig_.rigControlConfiguration.serialPTTInputPolarityCTS = m_ckCTSPos->IsChecked();
+
+#if defined(WIN32)
+        editedConfig_.rigControlConfiguration.useOmniRig = m_ckUseOmniRig->GetValue();
+        editedConfig_.rigControlConfiguration.omniRigRigId = m_cbOmniRigRigId->GetCurrentSelection();
+#endif
+
+        // The frequency units last, as the frequency list is converted to
+        // what's stored using the units it was entered in.
+        editedConfig_.reportingConfiguration.reportingFrequencyAsKhz = m_ckboxFrequencyEntryAsKHz->GetValue();
+        editedConfig_.reportingConfiguration.reportingFrequencyAsCentre = m_rbFrequencyCentre->GetValue();
+
+        // Into the configuration FreeDV runs with. Settings that something
+        // running only reads at Start are then applied to it (see
+        // FreeDVConfiguration::onChanged); the rest take effect below or as
+        // they're next used.
+        auto& config = wxGetApp().appConfiguration;
+        config.mergeChangesFrom(originalConfig_, editedConfig_);
+        originalConfig_.copyFrom(editedConfig_);
+
+        // Read by the audio threads as they go, so it applies while running too.
+        g_half_duplex.store(config.halfDuplexMode, std::memory_order_release);
+
+        if (config.debugVerbose)
         {
             ulog_set_level(LOG_TRACE);
         }
@@ -1332,108 +2128,59 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         {
             ulog_set_level(LOG_INFO);
         }
-        g_freedv_verbose = m_ckboxFreeDVAPIVerbose->GetValue();
 
-        wxGetApp().appConfiguration.showDecodeStats = m_showDecodeStats->GetValue();
-        wxGetApp().appConfiguration.freedv700Clip = m_ckboxFreeDV700txClip->GetValue();
-        wxGetApp().appConfiguration.freedv700TxBPF = m_ckboxFreeDV700txBPF->GetValue();
-        wxGetApp().appConfiguration.enableLegacyModes = m_ckboxEnableLegacyModes->GetValue();
-        wxGetApp().appConfiguration.autoStartOnLaunch = m_ckboxAutoStartOnLaunch->GetValue();
-
-#ifdef __WXMSW__
-        wxGetApp().appConfiguration.debugConsoleEnabled = m_ckboxDebugConsole->GetValue();
-#endif
-
-        wxGetApp().appConfiguration.experimentalFeatures = m_experimentalFeatures->GetValue();
-
-        // General reporting config
-        wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled = m_ckboxReportingEnable->GetValue();
-        // (FreeDV Reporter's server refuses a callsign that isn't in the usual
-        // format, and FreeDV then can't report at all. So one like that isn't
-        // saved, and the callsign FreeDV already had is used. The box shows in
-        // red when this is about to happen.)
-        wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign =
-            Callsign::AcceptedValue(m_txt_callsign->GetValue(),
-                                    wxGetApp().appConfiguration.reportingConfiguration.reportingCallsign);
-        // (What's typed here is used as it stands for the distances and
-        // headings FreeDV Reporter shows, and nothing else checks it: the
-        // main window only asks whether there's one at all before reporting
-        // starts. So a typo like "DM1" isn't saved, and the grid square
-        // FreeDV already had is used. The box shows in red when this is
-        // about to happen.)
-        wxGetApp().appConfiguration.reportingConfiguration.reportingGridSquare =
-            GridSquare::AcceptedValue(m_txt_grid_square->GetValue(),
-                                      wxGetApp().appConfiguration.reportingConfiguration.reportingGridSquare);
-        wxGetApp().appConfiguration.reportingConfiguration.manualFrequencyReporting = m_ckboxManualFrequencyReporting->GetValue();
-        
-        // PSK Reporter options
-        wxGetApp().appConfiguration.reportingConfiguration.pskReporterEnabled = m_ckboxPskReporterEnable->GetValue();
-        
-        // FreeDV Reporter options
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterEnabled = m_ckboxFreeDVReporterEnable->GetValue();
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterHostname = m_freedvReporterHostname->GetValue();
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterUseTls = m_ckboxFreeDVReporterUseTls->GetValue();
-        wxGetApp().appConfiguration.reportingConfiguration.useMetricDistances = m_useMetricDistances->GetValue();
-        wxGetApp().appConfiguration.reportingConfiguration.freedvReporterForceReceiveOnly = m_ckboxFreeDVReporterForceReceiveOnly->GetValue();
-        wxGetApp().appConfiguration.reportingConfiguration.reportingDirectionAsCardinal = m_useCardinalDirections->GetValue();
-        
-        // UDP reporting options
-        wxGetApp().appConfiguration.reportingConfiguration.udpReportingEnabled = m_ckboxUDPReportingEnable->GetValue();
-        wxGetApp().appConfiguration.reportingConfiguration.udpReportingHostname = m_udpHostname->GetValue();
-
-        // A port outside 1-65535 isn't one: rather than the nearest one,
-        // which isn't what was meant either, the port stays as it was.
-        if (ReadWholeNumber(m_udpPort->GetValue(), number) && number >= 1 && number <= 65535)
-        {
-            wxGetApp().appConfiguration.reportingConfiguration.udpReportingPort = (int)number;
-        }
-
-        // UDP broadcast options (UdpReporter)
-        wxGetApp().appConfiguration.reportingConfiguration.udpBroadcastEnabled = m_ckboxUDPBroadcastEnable->GetValue();
-        wxGetApp().appConfiguration.reportingConfiguration.udpBroadcastAddress = m_udpBroadcastAddress->GetValue();
-
-        if (ReadWholeNumber(m_udpBroadcastPort->GetValue(), number) && number >= 1 && number <= 65535)
-        {
-            wxGetApp().appConfiguration.reportingConfiguration.udpBroadcastPort = (int)number;
-        }
-
-        // CSV log file path
-        wxGetApp().appConfiguration.reportingConfiguration.csvLogFilePath = m_txtCtrlCsvLogFilePath->GetValue();
-
-        // Callsign list config
-        wxGetApp().appConfiguration.reportingConfiguration.useUTCForReporting = m_ckbox_use_utc_time->GetValue();
-        
-        // Waterfall color
-        if (m_waterfallColorScheme1->GetValue())
-        {
-            wxGetApp().appConfiguration.waterfallColor = 0;
-        }
-        else if (m_waterfallColorScheme2->GetValue())
-        {
-            wxGetApp().appConfiguration.waterfallColor = 1;
-        }
-        else if (m_waterfallColorScheme3->GetValue())
-        {
-            wxGetApp().appConfiguration.waterfallColor = 2;
-        }
-        
-        // Stats reset time
-        if (ReadWholeNumber(m_statsResetTime->GetValue(), number))
-        {
-            wxGetApp().appConfiguration.statsResetTimeSecs = Clamped<unsigned int>(number, 0, UINT_MAX);
-        }
-        
         if (storePersistent) {
-            wxGetApp().appConfiguration.apiVerbose = g_freedv_verbose;            
-            wxGetApp().appConfiguration.save(pConfig);
-            
-            // Save reporting frequency units last due to how the frequency list is stored.
-            // Then reload the configuration to ensure that the displayed frequencies are correct.
-            wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz = m_ckboxFrequencyEntryAsKHz->GetValue();
-            wxGetApp().appConfiguration.save(pConfig);
-            wxGetApp().appConfiguration.load(pConfig);
+            // Then reloaded, so that the frequencies are shown in the units chosen.
+            config.save(pConfig);
+            config.load(pConfig);
         }
     }
+}
+
+//-------------------------------------------------------------------------
+// checkReportingSettings_()
+//
+// Reporting needs a callsign FreeDV Reporter's server accepts and a grid
+// square that is one, so with it on, OK and Apply save nothing without both: the Reporting tab is shown with
+// the box that needs filling in, and a message says why. With reporting off
+// neither is used - and the boxes can't be edited - so whatever they hold,
+// perhaps a non-locator saved by an older version, doesn't stop the save
+// (ExchangeData() keeps the grid square FreeDV had in that case).
+//-------------------------------------------------------------------------
+bool OptionsDlg::checkReportingSettings_()
+{
+    if (!m_ckboxReportingEnable->GetValue())
+    {
+        return true;
+    }
+
+    wxString callsign = m_txt_callsign->GetValue();
+    callsign.Trim(true).Trim(false);
+    wxString gridSquare = m_txt_grid_square->GetValue();
+    gridSquare.Trim(true).Trim(false);
+
+    wxTextCtrl* needsFillingIn = nullptr;
+    if (!Callsign::IsValid(callsign))
+    {
+        needsFillingIn = m_txt_callsign;
+    }
+    else if (!GridSquare::IsValid(gridSquare))
+    {
+        needsFillingIn = m_txt_grid_square;
+    }
+    if (needsFillingIn == nullptr)
+    {
+        return true;
+    }
+
+    m_notebook->SetSelection(m_notebook->FindPage(m_reportingTab));
+    needsFillingIn->SetFocus();
+    wxMessageBox(
+        _("Reporting needs a callsign FreeDV Reporter accepts (an amateur radio callsign, e.g. W1AW, "
+          "2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. FN31 or FN31pr). "
+          "Enter them, or turn off reporting, and try again."),
+        _("Settings"), wxOK | wxICON_WARNING, this);
+    return false;
 }
 
 //-------------------------------------------------------------------------
@@ -1441,6 +2188,11 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
 //-------------------------------------------------------------------------
 void OptionsDlg::OnOK(wxCommandEvent&)
 {
+    if (!checkReportingSettings_())
+    {
+        return;
+    }
+
     ExchangeData(EXCHANGE_DATA_OUT, true);
     //this->EndModal(wxID_OK);
     EndModal(wxOK);
@@ -1468,9 +2220,15 @@ void OptionsDlg::OnCancel(wxCommandEvent&)
 //-------------------------------------------------------------------------
 void OptionsDlg::OnApply(wxCommandEvent&)
 {
+    if (!checkReportingSettings_())
+    {
+        return;
+    }
+
     bool oldFreqAsKHz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
     
     ExchangeData(EXCHANGE_DATA_OUT, true);
+    changesApplied_ = true;
     
     bool khzChanged = 
         wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz != oldFreqAsKHz;
@@ -1495,6 +2253,7 @@ void OptionsDlg::OnApply(wxCommandEvent&)
     // Reload saved data to ensure the frequency list is properly displayed.
     m_freqList->Clear();
     ExchangeData(EXCHANGE_DATA_IN, false);
+    appliedRadioPttSettings_ = radioPttSettings_();
 }
 
 //-------------------------------------------------------------------------
@@ -1502,33 +2261,26 @@ void OptionsDlg::OnApply(wxCommandEvent&)
 //-------------------------------------------------------------------------
 void OptionsDlg::OnInitDialog(wxInitDialogEvent&)
 {
+    changesApplied_ = false;
     ExchangeData(EXCHANGE_DATA_IN, false);
+    appliedRadioPttSettings_ = radioPttSettings_();
 }
 
 // immediately change flags rather using ExchangeData() so we can switch on and off at run time
 
-void OptionsDlg::OnTestFrame(wxScrollEvent&) {
-    wxGetApp().m_testFrames    = m_ckboxTestFrame->GetValue();
-}
-
-void OptionsDlg::OnChannelNoise(wxScrollEvent&) {
-    wxGetApp().m_channel_noise = m_ckboxChannelNoise->GetValue();
-    updateChannelNoiseState();
-}
-
-
 void OptionsDlg::OnChooseVoiceKeyerWaveFilePath(wxCommandEvent&) {
     wxDirDialog pathDialog(
                                 this,
-                                wxT("Voice Keyer file location"),
+                                _("Voice Keyer file location"),
                                 wxGetApp().appConfiguration.voiceKeyerWaveFilePath
                                 );
                                 
-    if(pathDialog.ShowModal() == wxID_CANCEL) {
+    wxString path;
+    if(ShowPathDialog(pathDialog, path) == wxID_CANCEL) {
         return;     // the user changed their mind...
     }
     
-    m_txtCtrlVoiceKeyerWaveFilePath->SetValue(pathDialog.GetPath());
+    m_txtCtrlVoiceKeyerWaveFilePath->SetValue(path);
 }
 
 void OptionsDlg::OnChooseQuickRecordPath(wxCommandEvent& event) {
@@ -1538,42 +2290,40 @@ void OptionsDlg::OnChooseQuickRecordPath(wxCommandEvent& event) {
         wxGetApp().appConfiguration.quickRecordDecodedPath;
      wxDirDialog pathDialog(
                                  this,
-                                 wxT("Choose Quick Record save location"),
+                                 _("Choose Quick Record save location"),
                                  defaultLocation
                                  );
-     if(pathDialog.ShowModal() == wxID_CANCEL) {
+     wxString path;
+     if(ShowPathDialog(pathDialog, path) == wxID_CANCEL) {
          return;     // the user changed their mind...
      }
 
      if (event.GetEventObject() == m_buttonChooseQuickRecordRawPath)
      {
-        m_txtCtrlQuickRecordRawPath->SetValue(pathDialog.GetPath());
+        m_txtCtrlQuickRecordRawPath->SetValue(path);
      }
      else
      {
-        m_txtCtrlQuickRecordDecodedPath->SetValue(pathDialog.GetPath());
+        m_txtCtrlQuickRecordDecodedPath->SetValue(path);
      }
 }
 
 void OptionsDlg::OnChooseCsvLogFilePath(wxCommandEvent&) {
     wxFileDialog fileDialog(
         this,
-        wxT("Choose CSV log file location"),
+        _("Choose CSV log file location"),
         wxPathOnly(m_txtCtrlCsvLogFilePath->GetValue()),
         wxFileNameFromPath(m_txtCtrlCsvLogFilePath->GetValue()),
-        wxT("CSV files (*.csv)|*.csv|All files (*.*)|*.*"),
+        _("CSV files (*.csv)") + wxT("|*.csv|") + _("All files (*.*)") + wxT("|*.*"),
         wxFD_SAVE | wxFD_OVERWRITE_PROMPT
     );
 
-    if (fileDialog.ShowModal() == wxID_CANCEL) {
+    wxString path;
+    if (ShowPathDialog(fileDialog, path) == wxID_CANCEL) {
         return;
     }
 
-    m_txtCtrlCsvLogFilePath->SetValue(fileDialog.GetPath());
-}
-
-void OptionsDlg::OnFreeDV700txClip(wxScrollEvent&) {
-    wxGetApp().appConfiguration.freedv700Clip = m_ckboxFreeDV700txClip->GetValue();
+    m_txtCtrlCsvLogFilePath->SetValue(path);
 }
 
 void OptionsDlg::OnDebugConsole(wxScrollEvent&) {
@@ -1596,6 +2346,8 @@ void OptionsDlg::OnFifoReset(wxCommandEvent&)
     g_outfifo1_empty.store(0, std::memory_order_relaxed);
     g_infifo2_full.store(0, std::memory_order_relaxed);
     g_outfifo2_empty.store(0, std::memory_order_relaxed);
+    g_infifo1_empty.store(0, std::memory_order_relaxed);
+    g_infifo2_empty.store(0, std::memory_order_relaxed);
     for (int i=0; i<4; i++) {
         g_AEstatus1[i].store(0, std::memory_order_relaxed);
         g_AEstatus2[i].store(0, std::memory_order_relaxed);
@@ -1604,7 +2356,8 @@ void OptionsDlg::OnFifoReset(wxCommandEvent&)
 
 void OptionsDlg::updateReportingState()
 {    
-    if (!sessionActive_)
+    // All of these can be changed while FreeDV is running too: the reporters
+    // reconnect with the new settings once they're applied.
     {
         m_ckbox_use_utc_time->Enable(true);
         m_ckboxReportingEnable->Enable(true);
@@ -1614,7 +2367,6 @@ void OptionsDlg::updateReportingState()
 
         if (m_ckboxReportingEnable->GetValue())
         {
-            m_txtCtrlCallSign->Enable(false);
             m_txt_callsign->Enable(true);
             m_txt_grid_square->Enable(true);
             m_ckboxManualFrequencyReporting->Enable(true);
@@ -1650,7 +2402,6 @@ void OptionsDlg::updateReportingState()
         }
         else
         {
-            m_txtCtrlCallSign->Enable(true);
             m_txt_callsign->Enable(false);
             m_txt_grid_square->Enable(false);
             m_ckboxPskReporterEnable->Enable(false);
@@ -1666,40 +2417,6 @@ void OptionsDlg::updateReportingState()
             m_ckboxUDPBroadcastEnable->Enable(false);
         }
     }
-    else
-    {
-        // Txt Msg/Reporter options cannot be modified during a session.
-        m_ckboxReportingEnable->Enable(false);
-        m_txtCtrlCallSign->Enable(false);
-        m_txt_callsign->Enable(false);
-        m_txt_grid_square->Enable(false);
-        m_ckboxManualFrequencyReporting->Enable(false);
-        m_ckboxPskReporterEnable->Enable(false);
-        m_ckboxFreeDVReporterEnable->Enable(false);
-        m_useMetricDistances->Enable(false);
-        m_freedvReporterHostname->Enable(false);
-        m_ckboxFreeDVReporterUseTls->Enable(false);
-        m_ckboxFreeDVReporterForceReceiveOnly->Enable(false);
-        m_useCardinalDirections->Enable(false);
-        m_udpHostname->Enable(false);
-        m_udpPort->Enable(false);
-        m_ckboxUDPReportingEnable->Enable(false);
-        m_udpBroadcastAddress->Enable(false);
-        m_udpBroadcastPort->Enable(false);
-        m_ckboxUDPBroadcastEnable->Enable(false);
-
-        m_ckbox_use_utc_time->Enable(false);
-    }
-}
-
-void OptionsDlg::updateChannelNoiseState()
-{
-    m_txtNoiseSNR->Enable(m_ckboxChannelNoise->GetValue());
-}
-
-void OptionsDlg::updateAttnCarrierState()
-{
-    m_txtAttnCarrier->Enable(m_ckboxAttnCarrierEn->GetValue());
 }
 
 void OptionsDlg::updateToneState()
@@ -1708,42 +2425,113 @@ void OptionsDlg::updateToneState()
     m_txtToneAmplitude->Enable(m_ckboxTone->GetValue());
 }
 
-void OptionsDlg::updateMultipleRxState()
-{
-    if (!sessionActive_)
-    {
-        m_ckboxMultipleRx->Enable(true);
-        m_ckboxSingleRxThread->Enable(m_ckboxMultipleRx->GetValue());
-    }
-    else
-    {
-        // Multi-RX settings cannot be updated during a session.
-        m_ckboxMultipleRx->Enable(false);
-        m_ckboxSingleRxThread->Enable(false);
-    }
-}
-
 void OptionsDlg::updateRigControlState()
 {
-    if (!sessionActive_)
+    // These can be changed while FreeDV is running too: the radio is
+    // reconnected with them once they're applied.
+    m_ckboxEnableFreqModeChanges->Enable(true);
+    m_ckboxEnableFreqChangesOnly->Enable(true);
+    m_ckboxNoFreqModeChanges->Enable(true);
+    m_ckboxUseAnalogModes->Enable(m_ckboxEnableFreqModeChanges->GetValue());
+    m_ckboxSaveRestoreFrequency->Enable(!m_ckboxNoFreqModeChanges->GetValue());
+}
+
+void OptionsDlg::setSessionActive(bool active)
+{
+    sessionActive_ = active;
+
+    updateReportingState();
+    updateRigControlState();
+
+    for (auto& entry : runningNotes_)
     {
-        m_ckboxEnableFreqModeChanges->Enable(true);
-        m_ckboxEnableFreqChangesOnly->Enable(true);
-        m_ckboxNoFreqModeChanges->Enable(true);
-        m_ckboxEnableSpacebarForPTT->Enable(true);
-        m_txtTxRxDelayMilliseconds->Enable(true);
-        m_ckboxUseAnalogModes->Enable(m_ckboxEnableFreqModeChanges->GetValue());
+        if (active)
+        {
+            wrapRunningNote_(entry);
+        }
+        entry.note->Show(active);
+        entry.note->GetParent()->Layout();
+        // (And how far it scrolls.)
+        if (auto page = wxDynamicCast(entry.note->GetParent(), wxScrolledWindow))
+        {
+            page->FitInside();
+        }
     }
-    else
+
+    // A note makes its page taller than the window was fitted to (with the
+    // notes hidden), which would leave the Radio tab's Test PTT button, at
+    // the bottom of it, out of sight. So the window grows to fit, where the
+    // screen has room (and keeps that size afterwards, which leaves room to
+    // spare rather than too little); where it hasn't, the page scrolls.
+    fitNotebookToPages_();
+    InvalidateBestSize();
+    wxSize fit = GetSizer()->ComputeFittingWindowSize(this);
+    wxSize current = GetSize();
+    wxSize wanted(std::max(current.GetWidth(), fit.GetWidth()), std::max(current.GetHeight(), fit.GetHeight()));
+    if (wanted != current)
     {
-        // Rig control settings cannot be updated during a session.
-        m_ckboxUseAnalogModes->Enable(false);
-        m_ckboxEnableFreqModeChanges->Enable(false);
-        m_ckboxEnableFreqChangesOnly->Enable(false);
-        m_ckboxNoFreqModeChanges->Enable(false);
-        m_ckboxEnableSpacebarForPTT->Enable(false);
-        m_txtTxRxDelayMilliseconds->Enable(false);
+        SetSize(wanted);
     }
+    Layout();
+}
+
+// Wrapped to the page it's on, so that it stays on one line wherever it fits,
+// and wraps rather than being cut off where it doesn't (e.g. in a longer
+// translation).
+void OptionsDlg::wrapRunningNote_(RunningNote& entry)
+{
+    int width = entry.note->GetParent()->GetClientSize().GetWidth() - 2 * RUNNING_NOTE_BORDER;
+    if (width <= 0 || width == entry.wrappedWidth)
+    {
+        return;
+    }
+
+    entry.wrappedWidth = width;
+    entry.note->SetLabel(entry.text);
+    entry.note->Wrap(width);
+}
+
+// The pages scroll, so they don't ask for room for what's on them: the
+// notebook's made big enough for the biggest of them instead, which the
+// window's then fitted to as it would be without scrolling.
+void OptionsDlg::fitNotebookToPages_()
+{
+    wxSize biggest;
+    for (size_t index = 0; index < m_notebook->GetPageCount(); index++)
+    {
+        auto page = m_notebook->GetPage(index);
+        if (page->GetSizer() != nullptr)
+        {
+            biggest.IncTo(page->GetSizer()->GetMinSize());
+        }
+    }
+    m_notebook->SetMinSize(wxDefaultSize);
+    m_notebook->SetMinSize(m_notebook->CalcSizeFromPage(biggest));
+    m_notebook->InvalidateBestSize();
+}
+
+wxStaticText* OptionsDlg::addRunningNote_(wxWindow* page, wxString const& text, const char* name)
+{
+    auto note = new wxStaticText(page, wxID_ANY, text);
+    note->SetName(wxString("settings.") + name);
+    note->Hide();
+    runningNotes_.push_back({ note, text, -1 });
+
+    // GTK only gives the pages their sizes once the window is shown, and a
+    // page that's never been looked at not even then; until it does, a page
+    // is a few dozen pixels wide, which a note wrapped then would be held
+    // to, a word per line. So each note is wrapped again whenever its page
+    // is resized. (By index: runningNotes_ moves as it grows.)
+    size_t index = runningNotes_.size() - 1;
+    page->Bind(wxEVT_SIZE, [this, index](wxSizeEvent& event) {
+        event.Skip(); // the page still lays itself out afterwards
+        auto& entry = runningNotes_[index];
+        if (entry.note->IsShown())
+        {
+            wrapRunningNote_(entry);
+        }
+    });
+    return note;
 }
     
 void OptionsDlg::OnReportingEnable(wxCommandEvent&)
@@ -1754,11 +2542,6 @@ void OptionsDlg::OnReportingEnable(wxCommandEvent&)
 void OptionsDlg::OnToneStateEnable(wxCommandEvent&)
 {
     updateToneState();
-}
-
-void OptionsDlg::OnMultipleRxEnable(wxCommandEvent&)
-{
-    updateMultipleRxState();
 }
 
 void OptionsDlg::OnFreqModeChangeEnable(wxCommandEvent&)
@@ -1850,7 +2633,7 @@ void OptionsDlg::exitPTTCaptureMode_(bool accept, int keyCode)
 void OptionsDlg::DisplayFifoPACounters() {
     if (IsShownOnScreen())
     {
-        wxString fifo_counters = wxString::Format(wxT("Fifos: infull1: %d outempty1: %d infull2: %d outempty2: %d"), g_infifo1_full.load(std::memory_order_relaxed), g_outfifo1_empty.load(std::memory_order_relaxed), g_infifo2_full.load(std::memory_order_relaxed), g_outfifo2_empty.load(std::memory_order_relaxed));
+        wxString fifo_counters = wxString::Format(wxT("Fifos: infull1: %d outempty1: %d infull2: %d outempty2: %d inempty1: %d inempty2: %d"), g_infifo1_full.load(std::memory_order_relaxed), g_outfifo1_empty.load(std::memory_order_relaxed), g_infifo2_full.load(std::memory_order_relaxed), g_outfifo2_empty.load(std::memory_order_relaxed), g_infifo1_empty.load(std::memory_order_relaxed), g_infifo2_empty.load(std::memory_order_relaxed));
         m_textFifos->SetLabel(fifo_counters);
 
         // input: underflow overflow output: underflow overflow
@@ -1883,61 +2666,58 @@ void OptionsDlg::OnReportingFreqTextChange(wxCommandEvent&)
     bool listable = !ReportingConfiguration::ListedFrequency(
         m_txtCtrlNewFrequency->GetValue(), wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz).IsEmpty();
 
-    auto idx = m_freqList->FindString(m_txtCtrlNewFrequency->GetValue());
+    auto idx = findFrequency_(m_txtCtrlNewFrequency->GetValue());
     if (idx != wxNOT_FOUND)
     {
         m_freqListAdd->Enable(false);
         m_freqListRemove->Enable(true);
-        
-        if (idx == 0)
-        {
-            m_freqListMoveUp->Enable(false);
-            m_freqListMoveDown->Enable(true);
-        }
-        else if ((unsigned)idx == m_freqList->GetCount() - 1)
-        {
-            m_freqListMoveUp->Enable(true);
-            m_freqListMoveDown->Enable(false);
-        }
-        else
-        {
-            m_freqListMoveUp->Enable(true);
-            m_freqListMoveDown->Enable(true);
-        }
     }
     else if (listable)
     {
         m_freqListAdd->Enable(true);
         m_freqListRemove->Enable(false);
-        m_freqListMoveUp->Enable(false);
-        m_freqListMoveDown->Enable(false);
     }
     else
     {
         m_freqListAdd->Enable(false);
         m_freqListRemove->Enable(false);
-        m_freqListMoveUp->Enable(false);
-        m_freqListMoveDown->Enable(false);
     }
 }
 
 void OptionsDlg::OnReportingFreqAdd(wxCommandEvent&)
 {
     // (Only a frequency the list can show goes into it, whatever got here.)
-    wxString val = ReportingConfiguration::ListedFrequency(
-        m_txtCtrlNewFrequency->GetValue(), wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
+    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    wxString val = ReportingConfiguration::ListedFrequency(m_txtCtrlNewFrequency->GetValue(), asKhz);
     if (val.IsEmpty())
     {
         return;
     }
 
-    m_freqList->Append(val);
+    uint64_t hz = ReportingConfiguration::DisplayedFrequencyToHz(val, asKhz);
+    double dVal = asKhz ? hz / 1000.0 : hz / 1000000.0;
+    // Keep the list in ascending order: a new entry goes straight into its
+    // place rather than at the end.
+    auto strings = m_freqList->GetStrings();
+    std::vector<wxString> list(strings.begin(), strings.end());
+    m_freqList->Insert(val, ReportingConfiguration::SortedFrequencyIndex(list, dVal));
     m_txtCtrlNewFrequency->SetValue("");
+}
+
+int OptionsDlg::findFrequency_(wxString const& text) const
+{
+    // By its value, written as Add would list it: everything in the list is
+    // written that way (by Add, or by the configuration as it loads the
+    // list), so "10.136" finds the "10.1360" there -- as does "10.13604",
+    // which would be listed as that too.
+    wxString shown = ReportingConfiguration::ListedFrequency(
+        text, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
+    return shown.IsEmpty() ? wxNOT_FOUND : m_freqList->FindString(shown);
 }
 
 void OptionsDlg::OnReportingFreqRemove(wxCommandEvent&)
 {
-    auto idx = m_freqList->FindString(m_txtCtrlNewFrequency->GetValue());
+    auto idx = findFrequency_(m_txtCtrlNewFrequency->GetValue());
     if (idx >= 0)
     {
         m_freqList->Delete(idx);
@@ -1945,32 +2725,930 @@ void OptionsDlg::OnReportingFreqRemove(wxCommandEvent&)
     m_txtCtrlNewFrequency->SetValue("");
 }
 
-void OptionsDlg::OnReportingFreqMoveUp(wxCommandEvent&)
+//-------------------------------------------------------------------------
+// Radio tab helper methods
+//-------------------------------------------------------------------------
+
+void OptionsDlg::populateBaudRateList(int min, int max)
 {
-    auto prevStr = m_txtCtrlNewFrequency->GetValue();
-    auto idx = m_freqList->FindString(m_txtCtrlNewFrequency->GetValue());
-    if (idx != wxNOT_FOUND && idx > 0)
-    {
-        m_freqList->Delete(idx);
-        m_freqList->Insert(prevStr, idx - 1);
-        m_freqList->SetSelection(idx - 1);
+    wxString serialRates[] = {"default", "300", "1200", "2400", "4800", "9600", "19200", "38400", "57600", "115200", "230400", "460800", "500000", "576000", "921600", "1000000", "1152000", "1500000", "2000000"};
+
+    auto prevSelection = m_cbSerialRate->GetCurrentSelection();
+    int oldBaud = 0;
+    if (prevSelection > 0)
+        oldBaud = wxAtoi(serialRates[prevSelection]);
+    m_cbSerialRate->Clear();
+
+    for (unsigned int i = 0; i < WXSIZEOF(serialRates); i++) {
+        auto rateAsInt = wxAtoi(serialRates[i]);
+        if (i > 0 && min > 0 && max > 0) {
+            if (min > rateAsInt || rateAsInt > max)
+                continue;
+        }
+        m_cbSerialRate->Append(serialRates[i]);
+        if (rateAsInt == oldBaud)
+            m_cbSerialRate->SetSelection(m_cbSerialRate->GetCount() - 1);
+        else if (i == 0 && prevSelection == 0)
+            m_cbSerialRate->SetSelection(0);
     }
-    
-    // Refresh button status
-    m_txtCtrlNewFrequency->SetValue(prevStr);
 }
 
-void OptionsDlg::OnReportingFreqMoveDown(wxCommandEvent&)
+void OptionsDlg::populatePortList()
 {
-    auto prevStr = m_txtCtrlNewFrequency->GetValue();
-    auto idx = m_freqList->FindString(m_txtCtrlNewFrequency->GetValue());
-    if (idx != wxNOT_FOUND && (unsigned int)idx < m_freqList->GetCount() - 1)
+    populateBaudRateList();
+    m_cbSerialPort->Clear();
+    m_cbCtlDevicePath->Clear();
+    m_cbPttSerialPort->Clear();
+    m_cbCtlDevicePathPttIn->Clear();
+
+    std::vector<wxString> portList;
+
+#ifdef __WXMSW__
+    wxRegKey key(wxRegKey::HKLM, _T("HARDWARE\\DEVICEMAP\\SERIALCOMM"));
+    if (key.Exists() && key.Open(wxRegKey::Read))
     {
-        m_freqList->Delete(idx);
-        m_freqList->Insert(prevStr, idx + 1);
-        m_freqList->SetSelection(idx + 1);
+        size_t subkeys, values;
+        if (key.GetKeyInfo(&subkeys, NULL, &values, NULL) && key.HasValues())
+        {
+            wxString key_name;
+            long el = 1;
+            key.GetFirstValue(key_name, el);
+            for (unsigned int i = 0; i < values; i++)
+            {
+                wxString key_data;
+                key.QueryValue(key_name, key_data);
+                portList.push_back(key_data);
+                key.GetNextValue(key_name, el);
+            }
+        }
     }
-    
-    // Refresh button status
-    m_txtCtrlNewFrequency->SetValue(prevStr);
+#endif
+#if defined(__WXGTK__) || defined(__WXOSX__)
+#if defined(__FreeBSD__) || defined(__WXOSX__)
+    glob_t gl;
+#if defined(__FreeBSD__)
+    if (glob("/dev/tty*", GLOB_MARK, NULL, &gl) == 0 ||
+#else
+    if (glob("/dev/tty.*", GLOB_MARK, NULL, &gl) == 0 || // NOLINT
+#endif
+        glob("/dev/cu.*", GLOB_MARK, NULL, &gl) == 0) { // NOLINT
+        for (unsigned int i = 0; i < gl.gl_pathc; i++) {
+            if (gl.gl_pathv[i][strlen(gl.gl_pathv[i])-1] == '/')
+                continue;
+#if defined(__FreeBSD__)
+            if (gl.gl_pathv[i][8] >= 'l' && gl.gl_pathv[i][8] <= 's') continue;
+            if (gl.gl_pathv[i][8] >= 'L' && gl.gl_pathv[i][8] <= 'S') continue;
+            if (gl.gl_pathv[i][8] == 'v') continue;
+#else
+            if (!strcmp("/dev/cu.wlan-debug", gl.gl_pathv[i])) continue;
+#endif
+#ifndef __WXOSX__
+            if (strchr(gl.gl_pathv[i], '.') != NULL) continue;
+#endif
+            portList.push_back(gl.gl_pathv[i]);
+        }
+        globfree(&gl);
+    }
+#else
+    glob_t gl;
+    // The GCOVR_EXCL_BR_LINE below: whether these entries exist is a property
+    // of the machine, and the coverage job makes sure two of them do.
+    if (glob("/sys/class/tty/*/device/driver", GLOB_MARK, NULL, &gl) == 0) // NOLINT GCOVR_EXCL_BR_LINE
+    {
+        wxRegEx pathRegex("/sys/class/tty/([^/]+)");
+        for (unsigned int i = 0; i < gl.gl_pathc; i++) {
+            wxString path = gl.gl_pathv[i];
+            if (pathRegex.Matches(path)) // GCOVR_EXCL_BR_LINE: see the globs above
+                portList.push_back("/dev/" + pathRegex.GetMatch(path, 1));
+        }
+        globfree(&gl);
+    }
+    if (glob("/dev/serial/by-id/*", GLOB_MARK, NULL, &gl) == 0) // NOLINT GCOVR_EXCL_BR_LINE
+    {
+        for (unsigned int i = 0; i < gl.gl_pathc; i++)
+            portList.push_back(gl.gl_pathv[i]);
+        globfree(&gl);
+    }
+    if (glob("/dev/rfcomm*", GLOB_MARK, NULL, &gl) == 0) // NOLINT GCOVR_EXCL_BR_LINE
+    {
+        for (unsigned int i = 0; i < gl.gl_pathc; i++)
+            portList.push_back(gl.gl_pathv[i]);
+        globfree(&gl);
+    }
+#endif
+#endif
+
+    std::sort(portList.begin(), portList.end(), [](const wxString& first, const wxString& second) {
+        wxRegEx portRegex("^([^0-9]+)([0-9]+)$");
+        wxString firstName, firstNumber, secondName, secondNumber;
+        int firstNum = 0, secondNum = 0;
+        if (portRegex.Matches(first)) {
+            firstName = portRegex.GetMatch(first, 1);
+            firstNumber = portRegex.GetMatch(first, 2);
+            firstNum = atoi(firstNumber.c_str());
+        } else { firstName = first; }
+        if (portRegex.Matches(second)) {
+            secondName = portRegex.GetMatch(second, 1);
+            secondNumber = portRegex.GetMatch(second, 2);
+            secondNum = atoi(secondNumber.c_str());
+        } else { secondName = second; }
+        return (firstName < secondName) || (firstName == secondName && firstNum < secondNum);
+    });
+
+    for (wxString& port : portList) {
+        m_cbSerialPort->Append(port);
+        m_cbPttSerialPort->Append(port);
+        m_cbCtlDevicePath->Append(port);
+        m_cbCtlDevicePathPttIn->Append(port);
+    }
+}
+
+void OptionsDlg::resetIcomCIVStatus()
+{
+    auto curSel = m_cbRigName->GetCurrentSelection();
+    std::string rigName = curSel >= 0 ? m_cbRigName->GetString(curSel).ToStdString() : "";
+    if (rigName.find("Icom") == 0) {
+        m_stIcomCIVHex->Show();
+        m_tcIcomCIVHex->Show();
+    } else {
+        m_stIcomCIVHex->Hide();
+        m_tcIcomCIVHex->Hide();
+    }
+    Layout();
+}
+
+void OptionsDlg::updateRadioControlState()
+{
+    m_ckLeftChannelVoxTone->Enable(!isTesting_);
+    m_ckUseHamlibPTT->Enable(!isTesting_);
+    m_ckUseSerialPTT->Enable(!isTesting_);
+    m_ckUsePTTInput->Enable(!isTesting_);
+#if defined(WIN32)
+    m_ckUseOmniRig->Enable(!isTesting_);
+#endif
+
+    m_cbRigName->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+    m_cbSerialPort->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+    m_cbSerialRate->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+    m_cbSerialHandshake->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+    m_tcIcomCIVHex->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+    m_cbPttMethod->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+    m_cbPttSerialPort->Enable(!isTesting_ && m_ckUseHamlibPTT->GetValue());
+
+    m_cbCtlDevicePath->Enable(!isTesting_ && m_ckUseSerialPTT->GetValue());
+    m_rbUseDTR->Enable(!isTesting_ && m_ckUseSerialPTT->GetValue());
+    m_ckRTSPos->Enable(!isTesting_ && m_ckUseSerialPTT->GetValue());
+    m_rbUseRTS->Enable(!isTesting_ && m_ckUseSerialPTT->GetValue());
+    m_ckDTRPos->Enable(!isTesting_ && m_ckUseSerialPTT->GetValue());
+
+    m_cbCtlDevicePathPttIn->Enable(!isTesting_ && m_ckUsePTTInput->GetValue());
+    m_ckCTSPos->Enable(!isTesting_ && m_ckUsePTTInput->GetValue());
+
+#if defined(WIN32)
+    m_cbOmniRigRigId->Enable(!isTesting_ && m_ckUseOmniRig->GetValue());
+#endif
+
+    m_buttonTestPTT->Enable(!isTesting_ && (m_ckUseHamlibPTT->GetValue() || m_ckUseSerialPTT->GetValue()
+#if defined(WIN32)
+        || m_ckUseOmniRig->GetValue()
+#endif
+    ));
+    m_sdbSizer5OK->Enable(!isTesting_);
+    m_sdbSizer5Cancel->Enable(!isTesting_);
+    m_sdbSizer5Apply->Enable(!isTesting_);
+
+    // A separate serial device for PTT only applies when keying with RTS or DTR.
+    if (m_cbPttMethod->GetSelection() != HamlibRigController::PTT_VIA_RTS && m_cbPttMethod->GetSelection() != HamlibRigController::PTT_VIA_DTR)
+        m_cbPttSerialPort->Enable(false);
+}
+
+void OptionsDlg::PTTUseHamLibClicked(wxCommandEvent&)
+{
+    m_ckUseSerialPTT->SetValue(false);
+#if defined(WIN32)
+    m_ckUseOmniRig->SetValue(false);
+#endif
+    updateRadioControlState();
+}
+
+void OptionsDlg::PTTUseSerialClicked(wxCommandEvent&)
+{
+    m_ckUseHamlibPTT->SetValue(false);
+    updateRadioControlState();
+}
+
+void OptionsDlg::PTTUseSerialInputClicked(wxCommandEvent&)
+{
+    updateRadioControlState();
+}
+
+#if defined(WIN32)
+void OptionsDlg::PTTUseOmniRigClicked(wxCommandEvent&)
+{
+    m_ckUseHamlibPTT->SetValue(false);
+    updateRadioControlState();
+}
+#endif
+
+void OptionsDlg::HamlibRigNameChanged(wxCommandEvent&)
+{
+    resetIcomCIVStatus();
+    auto selected = m_cbRigName->GetCurrentSelection();
+    if (selected >= 0) {
+        auto minBaud = HamlibRigController::GetMinimumSerialBaudRate(selected);
+        auto maxBaud = HamlibRigController::GetMaximumSerialBaudRate(selected);
+        populateBaudRateList(minBaud, maxBaud);
+    } else {
+        populateBaudRateList();
+    }
+}
+
+void OptionsDlg::OnHamlibSerialPortChanged(wxCommandEvent&)
+{
+    if (m_cbPttMethod->GetSelection() == HamlibRigController::PTT_VIA_CAT)
+        m_cbPttSerialPort->SetValue(m_cbSerialPort->GetValue());
+}
+
+void OptionsDlg::OnHamlibPttMethodChanged(wxCommandEvent&)
+{
+    updateRadioControlState();
+}
+
+// The Radio tab's settings that say how the radio is keyed, as one string.
+wxString OptionsDlg::radioPttSettings_()
+{
+    wxString settings;
+    auto add = [&settings](wxString const& value) { settings += value + wxT("\n"); };
+    auto addFlag = [&add](bool value) { add(value ? wxT("1") : wxT("0")); };
+
+    addFlag(m_ckUseHamlibPTT->GetValue());
+    add(wxString::Format(wxT("%d"), m_cbRigName->GetSelection()));
+    add(m_cbSerialPort->GetValue());
+    add(m_cbSerialRate->GetValue());
+    add(m_tcIcomCIVHex->GetValue());
+    add(wxString::Format(wxT("%d"), m_cbSerialHandshake->GetSelection()));
+    add(wxString::Format(wxT("%d"), m_cbPttMethod->GetSelection()));
+    add(m_cbPttSerialPort->GetValue());
+    addFlag(m_ckForceRTSOn->GetValue());
+    addFlag(m_ckForceDTROn->GetValue());
+
+    addFlag(m_ckUseSerialPTT->GetValue());
+    add(m_cbCtlDevicePath->GetValue());
+    addFlag(m_rbUseRTS->GetValue());
+    addFlag(m_ckRTSPos->GetValue());
+    addFlag(m_rbUseDTR->GetValue());
+    addFlag(m_ckDTRPos->GetValue());
+
+#if defined(WIN32)
+    addFlag(m_ckUseOmniRig->GetValue());
+    add(wxString::Format(wxT("%d"), m_cbOmniRigRigId->GetCurrentSelection()));
+#endif // defined(WIN32)
+    return settings;
+}
+
+void OptionsDlg::testPttWithRunningRadio_()
+{
+    if (radioPttSettings_() != appliedRadioPttSettings_)
+    {
+        wxMessageBox(
+            _("FreeDV is running, so Test PTT uses its connection to the radio. Apply the changes on this page first; the radio is then reconnected with them, and Test PTT tests them."),
+            _("Test PTT"), wxOK | wxICON_INFORMATION, this);
+        return;
+    }
+    if (g_tx.load(std::memory_order_acquire))
+    {
+        wxMessageBox(_("FreeDV is transmitting. Test PTT once it's back to receiving."),
+            _("Test PTT"), wxOK | wxICON_INFORMATION, this);
+        return;
+    }
+
+    auto controller = snapshotRigPttController();
+    if (controller == nullptr || !controller->isConnected())
+    {
+        wxMessageBox(_("FreeDV is running but isn't connected to the radio for PTT. Check the connection, or stop FreeDV and test again."),
+            _("Error"), wxOK | wxICON_ERROR, this);
+        return;
+    }
+
+    if (m_testPttThread.joinable()) m_testPttThread.join();
+
+    // As OnTestPTT() does, so that closing the dialog ends the wait and sees
+    // the thread out.
+    m_testPttMtx = std::make_shared<std::mutex>();
+    m_testPttCv = std::make_shared<std::condition_variable>();
+    m_testPttFinished = std::make_shared<bool>(false);
+    auto mtx = m_testPttMtx;
+    auto cv = m_testPttCv;
+    auto finished = m_testPttFinished;
+    auto gate = m_testPttGate;
+
+    isTesting_ = true;
+    updateRadioControlState();
+
+    // Keyed for a second, as with a connection of its own. FreeDV itself
+    // only acts on its radio going back to receive while it's waiting for
+    // that after a transmission (see MainFrame::onRigPttChange_()).
+    m_testPttThread = std::thread([this, controller, mtx, cv, finished, gate]() {
+        controller->ptt(true);
+        {
+            std::unique_lock<std::mutex> lk(*mtx);
+            cv->wait_for(lk, 1s, [finished]() { return *finished; });
+        }
+        // Unless FreeDV's started transmitting meanwhile (e.g. from the
+        // space bar in the main window): the radio's its to let go of then.
+        if (!g_tx.load(std::memory_order_acquire))
+        {
+            controller->ptt(false);
+        }
+        gate->run([this]() {
+            CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
+        });
+    });
+}
+
+void OptionsDlg::OnTestPTT(wxCommandEvent&)
+{
+    if (sessionActive_)
+    {
+        testPttWithRunningRadio_();
+        return;
+    }
+
+    // The previous test's thread has run out by the time the button can be
+    // pressed again (its controller is gone, too: see releaseController
+    // below), but it still has to be collected before a new one starts.
+    if (m_testPttThread.joinable()) m_testPttThread.join();
+
+    m_testPttMtx = std::make_shared<std::mutex>();
+    m_testPttCv = std::make_shared<std::condition_variable>();
+
+    // Says the test is over. Kept track of, rather than only signalled: a
+    // port that can't be opened says so before the thread below has
+    // started waiting for it, and that thread would otherwise wait forever.
+    // Held by the dialog so that closing it can say the same thing.
+    m_testPttFinished = std::make_shared<bool>(false);
+
+    auto mtx = m_testPttMtx;
+    auto cv = m_testPttCv;
+    auto finished = m_testPttFinished;
+    auto finish = [mtx, cv, finished]() {
+        {
+            std::unique_lock<std::mutex> lk(*mtx);
+            *finished = true;
+        }
+        cv->notify_one();
+    };
+
+    // Lets go of a controller off to the side -- its destructor waits for
+    // the disconnection, which can be long against an unresponsive radio,
+    // and the test's thread is joined when the dialog closes -- and only
+    // then lets Test PTT be clicked again. (A new connection made while
+    // rigctld is closing the old one can be dropped by it, and a serial port
+    // still open can't be opened again.) The dialog may be gone by then.
+    auto gate = m_testPttGate;
+    auto releaseController = [this, gate](std::shared_ptr<IRigController> controller) {
+        std::thread([this, gate, controller = std::move(controller)]() mutable {
+            controller = nullptr;
+            gate->run([this]() {
+                CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
+            });
+        }).detach();
+    };
+
+    if (m_ckLeftChannelVoxTone->GetValue()) {
+        wxMessageBox(_("Testing of tone based PTT not supported; try PTT after pressing Start on main window"),
+                     _("Error"), wxOK | wxICON_ERROR, this);
+    }
+
+    isTesting_ = true;
+    updateRadioControlState();
+
+    if (m_ckUseHamlibPTT->GetValue()) {
+        int rig = m_cbRigName->GetSelection();
+        wxString port = m_cbSerialPort->GetValue();
+        wxString pttPort = m_cbPttSerialPort->GetValue();
+        // As they'd be saved (see ExchangeData()), except that what isn't a
+        // rate or an address is tried as Hamlib's own (0).
+        int serial_rate = 0;
+        {
+            wxString s = m_cbSerialRate->GetValue();
+            long long tmp;
+            if (s != "default" && ReadWholeNumber(s, tmp) && tmp > 0 && tmp <= 4000000) {
+                serial_rate = (int)tmp;
+            }
+        }
+        long hexAddress = 0;
+        {
+            long long tmp;
+            if (ReadWholeNumber(m_tcIcomCIVHex->GetValue(), tmp, 16) && tmp >= 0 && tmp <= 0xFF) {
+                hexAddress = (long)tmp;
+            }
+        }
+        auto pttType = (HamlibRigController::PttType)m_cbPttMethod->GetSelection();
+
+        if (wxGetApp().CanAccessSerialPort((const char*)port.ToUTF8())) {
+            std::shared_ptr<HamlibRigController> hamlib =
+                std::make_shared<HamlibRigController>(
+                    rig, (const char*)port.mb_str(wxConvUTF8), serial_rate, hexAddress, pttType,
+                    (pttType == HamlibRigController::PTT_VIA_CAT) ? (const char*)port.mb_str(wxConvUTF8) : (const char*)pttPort.mb_str(wxConvUTF8),
+                    false, false,
+                    m_ckForceRTSOn->GetValue(),
+                    m_ckForceDTROn->GetValue(),
+                    HamlibRigController::SerialHandshakeValue(m_cbSerialHandshake->GetSelection()));
+
+            hamlib->onRigError += [=, this](IRigController*, std::string const& error) {
+                gate->run([&]() {
+                    CallAfter([=, this]() {
+                        // TRANSLATORS: %s is the error message returned by Hamlib.
+                        wxMessageBox(wxString::Format(_("Couldn't connect to Radio with Hamlib (%s). Make sure the Hamlib serial Device, Rate, and Params match your radio"), error),
+                            _("Error"), wxOK | wxICON_ERROR, this);
+                    });
+                });
+                finish();
+            };
+            // These handlers are held by the controller itself, so they mustn't
+            // hold it back: that's a cycle, and the controller's own thread is
+            // only joined by its destructor, so a test would leave a thread and
+            // a controller running for as long as the program does.
+            std::weak_ptr<HamlibRigController> weakHamlib = hamlib;
+            hamlib->onRigConnected += [=](IRigController*) {
+                if (auto rig = weakHamlib.lock()) rig->ptt(true);
+            };
+            hamlib->onPttChange += [=](IRigController*, bool state) {
+                if (state) { std::this_thread::sleep_for(1s); if (auto rig = weakHamlib.lock()) rig->ptt(false); }
+                else        { finish(); }
+            };
+
+            m_testPttThread = std::thread([=]() mutable {
+                hamlib->connect();
+                {
+                    std::unique_lock<std::mutex> lk(*mtx);
+                    cv->wait(lk, [finished]() { return *finished; });
+                }
+                // Let go of the radio: disconnect() only asks for it, and it's
+                // the controller's destructor that waits until it's done.
+                hamlib->disconnect();
+                releaseController(std::move(hamlib));
+            });
+        } else {
+            isTesting_ = false;
+            updateRadioControlState();
+        }
+    } else if (m_ckUseSerialPTT->IsChecked()) {
+        wxString ctrlport = m_cbCtlDevicePath->GetValue();
+        if (wxGetApp().CanAccessSerialPort((const char*)ctrlport.ToUTF8())) {
+            std::shared_ptr<SerialPortOutRigController> serialPort =
+                std::make_shared<SerialPortOutRigController>(
+                    (const char*)ctrlport.c_str(),
+                    m_rbUseRTS->GetValue(), m_ckRTSPos->IsChecked(),
+                    m_rbUseDTR->GetValue(), m_ckDTRPos->IsChecked());
+
+            serialPort->onRigError += [=, this](IRigController*, std::string const& error) {
+                gate->run([&]() {
+                    CallAfter([=, this]() {
+                        // TRANSLATORS: The first %s is the serial port and the second is the error message returned by the operating system.
+                        wxMessageBox(wxString::Format(_("Couldn't open serial port %s (%s). This is likely due to not having permission to access the chosen port."), ctrlport, error),
+                            _("Error"), wxOK | wxICON_ERROR, this);
+                    });
+                });
+                finish();
+            };
+            serialPort->onRigConnected += [=](IRigController*) { finish(); };
+
+            m_testPttThread = std::thread([=]() mutable {
+                serialPort->connect();
+                {
+                    std::unique_lock<std::mutex> lk(*mtx);
+                    cv->wait(lk, [finished]() { return *finished; });
+                }
+                if (serialPort->isConnected()) {
+                    serialPort->ptt(true);
+                    wxSleep(1);
+                    serialPort->ptt(false);
+                    serialPort->disconnect();
+                }
+                // ptt() and disconnect() only queue the work; the controller's
+                // destructor waits for it.
+                releaseController(std::move(serialPort));
+            });
+        } else {
+            isTesting_ = false;
+            updateRadioControlState();
+        }
+    }
+#if defined(WIN32)
+    else if (m_ckUseOmniRig->IsChecked()) {
+        std::shared_ptr<OmniRigController> omniRig =
+            std::make_shared<OmniRigController>(m_cbOmniRigRigId->GetCurrentSelection());
+
+        omniRig->onRigError += [=, this](IRigController*, std::string error) {
+            gate->run([&]() {
+                CallAfter([=, this]() {
+                    // TRANSLATORS: %s is the error message returned by OmniRig.
+                    wxMessageBox(wxString::Format(_("Couldn't connect to Radio with OmniRig (%s). Make sure the rig ID and OmniRig configuration is correct."), error),
+                        _("Error"), wxOK | wxICON_ERROR, this);
+                });
+            });
+            finish();
+        };
+        // (As above: the handlers the controller holds mustn't hold it back.)
+        std::weak_ptr<OmniRigController> weakOmniRig = omniRig;
+        omniRig->onRigConnected += [=](IRigController*) {
+            if (auto rig = weakOmniRig.lock()) rig->ptt(true);
+        };
+        omniRig->onPttChange += [=](IRigController*, bool state) {
+            if (state) { std::this_thread::sleep_for(1s); if (auto rig = weakOmniRig.lock()) rig->ptt(false); }
+            else        { finish(); }
+        };
+
+        m_testPttThread = std::thread([=]() mutable {
+            omniRig->connect();
+            {
+                std::unique_lock<std::mutex> lk(*mtx);
+                cv->wait(lk, [finished]() { return *finished; });
+            }
+            // (As above: let go of the radio.)
+            omniRig->disconnect();
+            releaseController(std::move(omniRig));
+        });
+    }
+#endif
+}
+
+//-------------------------------------------------------------------------
+// populateAudioDeviceList()
+//-------------------------------------------------------------------------
+void OptionsDlg::populateAudioDeviceList(wxListCtrl* list, IAudioEngine::AudioDirection direction)
+{
+    list->ClearAll();
+
+    wxListItem col;
+    col.SetAlign(wxLIST_FORMAT_LEFT);
+    col.SetText(_("Device"));
+    list->InsertColumn(0, col);
+
+    col.SetAlign(wxLIST_FORMAT_LEFT);
+    col.SetText(_("API"));
+    list->InsertColumn(1, col);
+
+    col.SetAlign(wxLIST_FORMAT_CENTRE);
+    col.SetText(_("Default Sample Rate"));
+    list->InsertColumn(2, col);
+
+    auto engine = AudioEngineFactory::GetAudioEngine();
+    engine->start();
+    auto devList = engine->getAudioDeviceList(direction);
+    engine->stop();
+
+    auto& names = audioDeviceNames_[list];
+    names.clear();
+    for (auto& dev : devList)
+    {
+        long idx = list->InsertItem(list->GetItemCount(), dev.getDisplayName());
+        list->SetItem(idx, 1, dev.apiName);
+        list->SetItem(idx, 2, wxString::Format("%d Hz", dev.defaultSampleRate));
+        names.push_back(dev.name);
+    }
+    // TRANSLATORS: Shown in the audio device lists to indicate that no device is selected.
+    list->InsertItem(list->GetItemCount(), _("none"));
+    names.push_back("none");
+
+    list->SetColumnWidth(0, wxLIST_AUTOSIZE_USEHEADER);
+    list->SetColumnWidth(1, wxLIST_AUTOSIZE_USEHEADER);
+    list->SetColumnWidth(2, wxLIST_AUTOSIZE_USEHEADER);
+
+    // Resize column 0 to use remaining space
+    auto spaceUsed = list->GetColumnWidth(1) + list->GetColumnWidth(2);
+    auto spaceAvailable = list->GetClientSize().GetWidth() - 50; // to ensure scrollbar doesn't appear
+    auto spaceNeeded = spaceAvailable - spaceUsed;
+    if (list->GetColumnWidth(0) < spaceNeeded)
+    {
+        list->SetColumnWidth(0, spaceNeeded);
+    }
+}
+
+//-------------------------------------------------------------------------
+// selectListDevice()
+//-------------------------------------------------------------------------
+void OptionsDlg::selectListDevice(wxListCtrl* list, wxTextCtrl* tc, const wxString& devName)
+{
+    wxString target = devName.IsEmpty() ? wxString("none") : devName;
+    auto& names = audioDeviceNames_[list];
+    for (long i = 0; i < list->GetItemCount() && i < (long)names.size(); i++)
+    {
+        if (names[i].IsSameAs(target))
+        {
+            list->SetItemState(i, wxLIST_STATE_SELECTED | wxLIST_STATE_FOCUSED,
+                                  wxLIST_STATE_SELECTED | wxLIST_STATE_FOCUSED);
+            list->EnsureVisible(i);
+            onAudioDeviceSelected(list, tc, i);
+            return;
+        }
+    }
+    tc->SetValue(wxEmptyString);
+    tc->SetClientObject(nullptr);
+}
+
+//-------------------------------------------------------------------------
+// onAudioDeviceSelected() - shows the user-friendly name of the selected
+// device while retaining its internal name for saving to the config.
+//-------------------------------------------------------------------------
+void OptionsDlg::onAudioDeviceSelected(wxListCtrl* list, wxTextCtrl* tc, long index)
+{
+    auto& names = audioDeviceNames_[list];
+    tc->SetValue(list->GetItemText(index, 0));
+    tc->SetClientObject(index < (long)names.size() ? new wxStringClientData(names[index]) : nullptr);
+}
+
+wxString OptionsDlg::getSelectedAudioDeviceName(wxTextCtrl* tc)
+{
+    auto data = static_cast<wxStringClientData*>(tc->GetClientObject());
+    return data != nullptr ? data->GetData() : wxString(wxEmptyString);
+}
+
+void OptionsDlg::OnSoundCard1InDeviceSelect(wxListEvent& evt)
+{
+    onAudioDeviceSelected(m_lcSoundCard1InDevice, m_tcSoundCard1InDevice, evt.GetIndex());
+}
+
+void OptionsDlg::OnSoundCard1OutDeviceSelect(wxListEvent& evt)
+{
+    onAudioDeviceSelected(m_lcSoundCard1OutDevice, m_tcSoundCard1OutDevice, evt.GetIndex());
+}
+
+void OptionsDlg::OnSoundCard2InDeviceSelect(wxListEvent& evt)
+{
+    onAudioDeviceSelected(m_lcSoundCard2InDevice, m_tcSoundCard2InDevice, evt.GetIndex());
+}
+
+void OptionsDlg::OnSoundCard2OutDeviceSelect(wxListEvent& evt)
+{
+    onAudioDeviceSelected(m_lcSoundCard2OutDevice, m_tcSoundCard2OutDevice, evt.GetIndex());
+}
+
+void OptionsDlg::OnTxReceiveOnlyChanged(wxCommandEvent&)
+{
+    bool rxOnly = m_ckTxReceiveOnly->GetValue();
+    m_lcSoundCard2InDevice->Enable(!rxOnly);
+    m_tcSoundCard2InDevice->Enable(!rxOnly);
+    m_lcSoundCard2OutDevice->Enable(!rxOnly);
+    m_tcSoundCard2OutDevice->Enable(!rxOnly);
+    m_btnSoundCard2InTest->Enable(!rxOnly);
+    m_btnSoundCard2OutTest->Enable(!rxOnly);
+}
+
+void OptionsDlg::OnRefreshAudioDevices(wxCommandEvent&)
+{
+    // Preserve the user's current selections so they survive the repopulation
+    wxString sel1In  = getSelectedAudioDeviceName(m_tcSoundCard1InDevice);
+    wxString sel1Out = getSelectedAudioDeviceName(m_tcSoundCard1OutDevice);
+    wxString sel2In  = getSelectedAudioDeviceName(m_tcSoundCard2InDevice);
+    wxString sel2Out = getSelectedAudioDeviceName(m_tcSoundCard2OutDevice);
+
+    // Restart engine so it re-enumerates available devices
+    auto engine = AudioEngineFactory::GetAudioEngine();
+    engine->stop();
+    engine->start();
+
+    // Repopulate all four lists with fresh device data
+    populateAudioDeviceList(m_lcSoundCard1InDevice,  IAudioEngine::AUDIO_ENGINE_IN);
+    populateAudioDeviceList(m_lcSoundCard1OutDevice, IAudioEngine::AUDIO_ENGINE_OUT);
+    populateAudioDeviceList(m_lcSoundCard2InDevice,  IAudioEngine::AUDIO_ENGINE_IN);
+    populateAudioDeviceList(m_lcSoundCard2OutDevice, IAudioEngine::AUDIO_ENGINE_OUT);
+
+    // Reselect previously chosen devices (falls back to empty if device disappeared)
+    selectListDevice(m_lcSoundCard1InDevice,  m_tcSoundCard1InDevice,  sel1In);
+    selectListDevice(m_lcSoundCard1OutDevice, m_tcSoundCard1OutDevice, sel1Out);
+    selectListDevice(m_lcSoundCard2InDevice,  m_tcSoundCard2InDevice,  sel2In);
+    selectListDevice(m_lcSoundCard2OutDevice, m_tcSoundCard2OutDevice, sel2Out);
+}
+
+//-------------------------------------------------------------------------
+// disableAllAudioTestButtons() / enableAllAudioTestButtons() - helpers
+//-------------------------------------------------------------------------
+static void setAudioTestButtonsEnabled(bool enabled,
+    wxButton* b1in, wxButton* b1out, wxButton* b2in, wxButton* b2out)
+{
+    b1in->Enable(enabled);
+    b1out->Enable(enabled);
+    b2in->Enable(enabled);
+    b2out->Enable(enabled);
+}
+
+//-------------------------------------------------------------------------
+// testAudioOutput() - plays a 400 Hz sine wave on the selected output device
+//-------------------------------------------------------------------------
+void OptionsDlg::testAudioOutput(const wxString& devName, wxButton* btn)
+{
+    if (devName.IsEmpty() || devName == "none")
+    {
+        wxMessageBox(_("Please select an audio output device first."), _("Audio Test"), wxOK | wxICON_INFORMATION, this);
+        return;
+    }
+
+    setAudioTestButtonsEnabled(false, m_btnSoundCard1InTest, m_btnSoundCard1OutTest, m_btnSoundCard2InTest, m_btnSoundCard2OutTest);
+    btn->SetLabel(_("Playing"));
+
+    m_audioPlotThread = new std::thread([&](wxString const& devName, wxButton* btn) {
+        auto engine = AudioEngineFactory::GetAudioEngine();
+        engine->start();
+        auto devList = engine->getAudioDeviceList(IAudioEngine::AUDIO_ENGINE_OUT);
+        for (auto& devInfo : devList)
+        {
+            if (devInfo.name.IsSameAs(devName))
+            {
+                int n = 0;
+                auto device = engine->getAudioDevice(devInfo.name, IAudioEngine::AUDIO_ENGINE_OUT, devInfo.defaultSampleRate, 1);
+                if (device)
+                {
+                    device->setOnAudioData([](IAudioDevice& dev, void* data, size_t numSamples, void* state) FREEDV_NONBLOCKING {
+                        int* np = static_cast<int*>(state);
+                        if (data != nullptr)
+                        {
+                            short* out = static_cast<short*>(data);
+                            for (size_t j = 0; j < numSamples; j++, (*np)++)
+                            {
+                                out[j] = (short)(2000.0 * cos(6.2832 * (*np) * 400.0 / dev.getSampleRate()));
+                            }
+                        }
+                    }, &n);
+                    device->setDescription("Options Audio Output Test");
+                    device->start();
+                    std::this_thread::sleep_for(std::chrono::seconds(OPTIONS_AUDIO_TEST_DURATION_SECS));
+                    device->stop();
+                }
+                break;
+            }
+        }
+        engine->stop();
+
+        CallAfter([&, btn]() {
+            m_audioPlotThread->join();
+            delete m_audioPlotThread;
+            m_audioPlotThread = nullptr;
+            btn->SetLabel(_("Test"));
+            setAudioTestButtonsEnabled(true, m_btnSoundCard1InTest, m_btnSoundCard1OutTest, m_btnSoundCard2InTest, m_btnSoundCard2OutTest);
+        });
+    }, devName, btn);
+}
+
+//-------------------------------------------------------------------------
+// testAudioInput() - records 5 s on the input device then plays back on output
+//-------------------------------------------------------------------------
+void OptionsDlg::testAudioInput(const wxString& inDevName, const wxString& outDevName, wxButton* btn)
+{
+    if (inDevName.IsEmpty() || inDevName == "none")
+    {
+        wxMessageBox(_("Please select an audio input device first."), _("Audio Test"), wxOK | wxICON_INFORMATION, this);
+        return;
+    }
+
+    setAudioTestButtonsEnabled(false, m_btnSoundCard1InTest, m_btnSoundCard1OutTest, m_btnSoundCard2InTest, m_btnSoundCard2OutTest);
+    btn->SetLabel(_("Recording"));
+
+    m_audioPlotThread = new std::thread([&](wxString const& inDev, wxString const& outDev, wxButton* btn) {
+        auto engine = AudioEngineFactory::GetAudioEngine();
+        engine->start();
+        auto inDevList = engine->getAudioDeviceList(IAudioEngine::AUDIO_ENGINE_IN);
+        for (auto& devInfo : inDevList)
+        {
+            if (!devInfo.name.IsSameAs(inDev))
+                continue;
+
+            int inSampleRate = devInfo.defaultSampleRate;
+            int inTotalSamples = inSampleRate * OPTIONS_AUDIO_RECORD_DURATION_SECS;
+            std::vector<short> recordBuf(inTotalSamples, 0);
+
+            struct RecordState { std::vector<short>* buf; int pos; };
+            RecordState recState = { &recordBuf, 0 };
+
+            auto inDevice = engine->getAudioDevice(devInfo.name, IAudioEngine::AUDIO_ENGINE_IN, inSampleRate, 1);
+            if (inDevice)
+            {
+                inDevice->setOnAudioData([](IAudioDevice&, void* data, size_t numSamples, void* state) FREEDV_NONBLOCKING {
+                    auto* s = static_cast<RecordState*>(state);
+                    if (data != nullptr)
+                    {
+                        const short* in = static_cast<const short*>(data);
+                        for (size_t j = 0; j < numSamples && s->pos < (int)s->buf->size(); j++)
+                            (*s->buf)[s->pos++] = in[j];
+                    }
+                }, &recState);
+                inDevice->setDescription("Options Audio Input Test");
+                inDevice->start();
+                std::this_thread::sleep_for(std::chrono::seconds(OPTIONS_AUDIO_RECORD_DURATION_SECS));
+                inDevice->stop();
+
+                CallAfter([btn]() { btn->SetLabel(_("Playing")); });
+
+                // Play back the recording on the output device
+                if (!outDev.IsEmpty() && outDev != "none")
+                {
+                    auto outDevList = engine->getAudioDeviceList(IAudioEngine::AUDIO_ENGINE_OUT);
+                    for (auto& outDevInfo : outDevList)
+                    {
+                        if (!outDevInfo.name.IsSameAs(outDev))
+                            continue;
+
+                        int outSampleRate = outDevInfo.defaultSampleRate;
+
+                        // Resample recorded buffer if input and output rates differ
+                        std::vector<short> resampledBuf;
+                        const std::vector<short>* playBuf = &recordBuf;
+
+                        if (outSampleRate != inSampleRate)
+                        {
+                            std::vector<float> floatIn(recordBuf.size());
+                            src_short_to_float_array(recordBuf.data(), floatIn.data(), (int)recordBuf.size());
+
+                            int outSamples = (int)((double)inTotalSamples * outSampleRate / inSampleRate) + 1;
+                            std::vector<float> floatOut(outSamples);
+
+                            SRC_DATA srcData = {};
+                            srcData.data_in      = floatIn.data();
+                            srcData.data_out     = floatOut.data();
+                            srcData.input_frames = (long)recordBuf.size();
+                            srcData.output_frames = (long)outSamples;
+                            srcData.end_of_input  = 1;
+                            srcData.src_ratio     = (double)outSampleRate / (double)inSampleRate;
+
+                            if (src_simple(&srcData, SRC_SINC_MEDIUM_QUALITY, 1) == 0)
+                            {
+                                resampledBuf.resize(srcData.output_frames_gen);
+                                src_float_to_short_array(floatOut.data(), resampledBuf.data(), (int)srcData.output_frames_gen);
+                                playBuf = &resampledBuf;
+                            }
+                        }
+
+                        struct PlayState { const std::vector<short>* buf; int pos; };
+                        PlayState playState = { playBuf, 0 };
+
+                        auto outDevice = engine->getAudioDevice(outDevInfo.name, IAudioEngine::AUDIO_ENGINE_OUT, outSampleRate, 1);
+                        if (outDevice)
+                        {
+                            outDevice->setOnAudioData([](IAudioDevice&, void* data, size_t numSamples, void* state) FREEDV_NONBLOCKING {
+                                auto* s = static_cast<PlayState*>(state);
+                                if (data != nullptr)
+                                {
+                                    short* out = static_cast<short*>(data);
+                                    for (size_t j = 0; j < numSamples; j++)
+                                        out[j] = (s->pos < (int)s->buf->size()) ? (*s->buf)[s->pos++] : 0;
+                                }
+                            }, &playState);
+                            outDevice->setDescription("Options Audio Input Playback");
+                            outDevice->start();
+                            std::this_thread::sleep_for(std::chrono::seconds(OPTIONS_AUDIO_RECORD_DURATION_SECS));
+                            outDevice->stop();
+                        }
+                        break;
+                    }
+                }
+            }
+            break;
+        }
+        engine->stop();
+
+        CallAfter([&, btn]() {
+            m_audioPlotThread->join();
+            delete m_audioPlotThread;
+            m_audioPlotThread = nullptr;
+            btn->SetLabel(_("Test"));
+            setAudioTestButtonsEnabled(true, m_btnSoundCard1InTest, m_btnSoundCard1OutTest, m_btnSoundCard2InTest, m_btnSoundCard2OutTest);
+        });
+    }, inDevName, outDevName, btn);
+}
+
+//-------------------------------------------------------------------------
+// OnSoundCard1InTest()
+//-------------------------------------------------------------------------
+void OptionsDlg::OnSoundCard1InTest(wxCommandEvent&)
+{
+    // What's recorded is played back through the speaker/headphones (which,
+    // in this window, is always the first output device) so that it can be heard.
+    testAudioInput(getSelectedAudioDeviceName(m_tcSoundCard1InDevice), getSelectedAudioDeviceName(m_tcSoundCard1OutDevice), m_btnSoundCard1InTest);
+}
+
+//-------------------------------------------------------------------------
+// OnSoundCard1OutTest()
+//-------------------------------------------------------------------------
+void OptionsDlg::OnSoundCard1OutTest(wxCommandEvent&)
+{
+    testAudioOutput(getSelectedAudioDeviceName(m_tcSoundCard1OutDevice), m_btnSoundCard1OutTest);
+}
+
+//-------------------------------------------------------------------------
+// OnSoundCard2InTest()
+//-------------------------------------------------------------------------
+void OptionsDlg::OnSoundCard2InTest(wxCommandEvent&)
+{
+    // Played back through the speaker/headphones, not the radio.
+    testAudioInput(getSelectedAudioDeviceName(m_tcSoundCard2InDevice), getSelectedAudioDeviceName(m_tcSoundCard1OutDevice), m_btnSoundCard2InTest);
+}
+
+//-------------------------------------------------------------------------
+// OnSoundCard2OutTest()
+//-------------------------------------------------------------------------
+void OptionsDlg::OnSoundCard2OutTest(wxCommandEvent&)
+{
+    testAudioOutput(getSelectedAudioDeviceName(m_tcSoundCard2OutDevice), m_btnSoundCard2OutTest);
 }

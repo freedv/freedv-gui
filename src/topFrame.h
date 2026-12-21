@@ -12,7 +12,7 @@
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
 //  You should have received a copy of the GNU Lesser General Public License
@@ -36,6 +36,7 @@
 #include <wx/colour.h>
 #include <wx/settings.h>
 #include <wx/gauge.h>
+#include "gui/controls/LevelMeterLed.h"
 #include <wx/textctrl.h>
 #include <wx/sizer.h>
 #include <wx/statbox.h>
@@ -59,8 +60,7 @@
 #include <wx/combo.h>
 
 #include "gui/util/wxListViewComboPopup.h"
-
-#include "freedv_api.h" // for FREEDV_MODE_*
+#include "gui/controls/MsgListPopup.h"
 
 ///////////////////////////////////////////////////////////////////////////
 
@@ -96,12 +96,13 @@ class TopFrame : public wxFrame
         wxMenuBar* m_menubarMain;
         wxMenu* file;
         wxMenu* edit;
+        wxMenu* settings;
         wxMenu* tools;
         wxMenu* help;
         wxGauge* m_gaugeSNR;
         wxStaticText* m_textSNR;
         wxCheckBox* m_ckboxSNR;
-        wxGauge* m_gaugeLevel;
+        LevelMeterLed* m_gaugeLevel;
 
         wxButton*     m_BtnCallSignReset;
         wxTextCtrl*   m_txtCtrlCallSign;
@@ -119,9 +120,6 @@ class TopFrame : public wxFrame
         wxSlider* m_sliderMicSpkrLevel;
         wxStaticText* m_txtMicSpkrLevelNum;
         
-        wxSlider* m_sliderSQ;        
-        wxCheckBox* m_ckboxSQ;
-        wxStaticText* m_textSQ;
         wxStatusBar* m_statusBar1;
 
         wxStaticBox* statsBox;
@@ -137,17 +135,11 @@ class TopFrame : public wxFrame
         wxStaticText  *m_textCodec2Var;
 
         wxStaticText  *m_textSync;
-        wxButton      *m_BtnReSync;
         wxButton      *m_btnCenterRx;
         
         wxToggleButton      *m_audioRecord;
         
         wxButton*     m_logQSO;
-
-        wxRadioButton *m_rbRADE;
-        wxRadioButton *m_rb700d;
-        wxRadioButton *m_rb700e;
-        wxRadioButton *m_rb1600;
 
         wxSizer* rightSizer;
 
@@ -169,21 +161,17 @@ class TopFrame : public wxFrame
 
         virtual void OnExit( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnTop( wxCommandEvent& event ) { event.Skip(); }
-        virtual void OnToolsEasySetup( wxCommandEvent& event ) { event.Skip(); }
-        virtual void OnToolsEasySetupUI( wxUpdateUIEvent& event ) { event.Skip(); }
         virtual void OnToolsFreeDVReporter( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnToolsFreeDVReporterUI( wxUpdateUIEvent& event ) { event.Skip(); }
-        virtual void OnToolsAudio( wxCommandEvent& event ) { event.Skip(); }
-        virtual void OnToolsAudioUI( wxUpdateUIEvent& event ) { event.Skip(); }
         virtual void OnToolsFilter( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnToolsFilterUI( wxUpdateUIEvent& event ) { event.Skip(); }
+        virtual void OnToolsSetupWizard( wxCommandEvent& event ) { event.Skip(); }
+        virtual void OnToolsSetupWizardUI( wxUpdateUIEvent& event ) { event.Skip(); }
         virtual void OnToolsOptions( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnCenterRx( wxCommandEvent& event ) { event.Skip(); }
 
         virtual void OnToolsUDP( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnToolsOptionsUI( wxUpdateUIEvent& event ) { event.Skip(); }
-        virtual void OnToolsComCfg( wxCommandEvent& event ) { event.Skip(); }
-        virtual void OnToolsComCfgUI( wxUpdateUIEvent& event ) { event.Skip(); }
         virtual void OnPlayFileFromRadio( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnToolsExportConfig( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnToolsExportConfigUI( wxUpdateUIEvent& event ) { event.Skip(); }
@@ -196,12 +184,8 @@ class TopFrame : public wxFrame
         virtual void OnHelpCheckUpdatesUI( wxUpdateUIEvent& event ) { event.Skip(); }
         virtual void OnHelpAbout( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnHelpManual( wxCommandEvent& event ) { event.Skip(); }
-        virtual void OnCmdSliderScroll( wxScrollEvent& event ) { event.Skip(); }
-        virtual void OnCheckSQClick( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnCheckSNRClick( wxCommandEvent& event ) { event.Skip(); }
 
-        virtual void OnTogBtnLoopRx( wxCommandEvent& event ) { event.Skip(); }
-        virtual void OnTogBtnLoopTx( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnTogBtnOnOff( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnTogBtnAnalogClick( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnTogBtnVoiceKeyerClick( wxCommandEvent& event ) { event.Skip(); }
@@ -224,7 +208,6 @@ class TopFrame : public wxFrame
 
         virtual void OnCallSignReset( wxCommandEvent& event ) { event.Skip(); }
         virtual void OnBerReset( wxCommandEvent& event ) { event.Skip(); }
-        virtual void OnReSync( wxCommandEvent& event ) { event.Skip(); }
         
         virtual void OnChangeTxMode( wxCommandEvent& event ) { event.Skip(); }
         
@@ -243,6 +226,10 @@ class TopFrame : public wxFrame
                 
         virtual void OnReportFrequencySetFocus(wxFocusEvent& event) { event.Skip(); }
         virtual void OnReportFrequencyKillFocus(wxFocusEvent& event) { event.Skip(); }
+        virtual void OnReportFrequencyContextMenu(wxContextMenuEvent& event) { event.Skip(); }
+        virtual void OnReportFrequencyItemMenu(int) { }
+        virtual void OnReportFrequencyItemDelete(int) { }
+        virtual wxString ReportFrequencyItemToolTip(int) { return wxEmptyString; }
 
         virtual void OnSystemColorChanged(wxSysColourChangedEvent& event) { event.Skip(); }
                 
@@ -266,9 +253,9 @@ class TopFrame : public wxFrame
         wxToggleButton* m_btnTogPTT;
         wxToggleButton* m_btnTogTune;
         wxAuiNotebook* m_auiNbookCtrl;
-        wxComboBox*   m_cboReportFrequency;
+        wxComboCtrl*  m_cboReportFrequency;
+        MsgListPopup* m_reportFrequencyList;   // m_cboReportFrequency's drop-down list
         wxStaticBox*  m_freqBox;
-        wxStaticBox*  squelchBox;
         wxStaticBox*  m_txLevelBox;
         wxStaticBox* micSpeakerBox;
 
@@ -281,7 +268,6 @@ class TopFrame : public wxFrame
 class TabFreeAuiNotebook : public wxAuiNotebook
 {
 public:
-    TabFreeAuiNotebook();
     TabFreeAuiNotebook(wxWindow *parent, wxWindowID id=wxID_ANY, const wxPoint &pos=wxDefaultPosition, const wxSize &size=wxDefaultSize, long style=wxAUI_NB_DEFAULT_STYLE);
     virtual ~TabFreeAuiNotebook() = default;
 

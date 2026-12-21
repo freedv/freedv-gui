@@ -7,25 +7,31 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
 #include <string.h>
 #include <algorithm>
-#include "plot.h"
+
+#include <wx/wx.h>
+#include <wx/app.h>
 #include <wx/graphics.h>
 #if defined(_WIN32)
 #include <wx/rawbmp.h>
 #include <wx/msw/wrapwin.h>
 #endif // defined(_WIN32)
+
+#include "defines.h"
+
+#include "plot.h"
 
 #if defined(__APPLE__)
 extern void GivePlotOwnLayer(wxWindow* window); // plot_osx.mm
@@ -54,11 +60,8 @@ END_EVENT_TABLE()
 //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=--=-=-=-=
 PlotPanel::PlotPanel(wxWindow* parent, const char* plotName) : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL, plotName)
 {
-    // XXX - FreeDV only supports English but makes a best effort to at least use regional formatting
-    // for e.g. numbers. Thus, we only need to override layout direction.
-    SetLayoutDirection(wxLayout_LeftToRight);
+    WXWIDGETS_SET_LAYOUT_DIRECTION;
     
-    m_zoomFactor        = 1.0;
     m_firstPass         = true;
     m_line_color        = 0;
     m_newdata           = false;
@@ -67,6 +70,7 @@ PlotPanel::PlotPanel(wxWindow* parent, const char* plotName) : wxPanel(parent, w
     m_rubberBand        = false;
     m_mouseDown         = false;
     sync_               = false;
+    mistuneState_       = MistuneState::UNKNOWN;
     m_penShortDash      = wxPen(wxColor(0xA0, 0xA0, 0xA0), 1, wxPENSTYLE_SHORT_DASH);
     m_penDotDash        = wxPen(wxColor(0xD0, 0xD0, 0xD0), 1, wxPENSTYLE_DOT_DASH);
     m_penSolid          = wxPen(wxColor(0x00, 0x00, 0x00), 1, wxPENSTYLE_SOLID);
@@ -79,18 +83,74 @@ PlotPanel::PlotPanel(wxWindow* parent, const char* plotName) : wxPanel(parent, w
 }
 
 //-------------------------------------------------------------------------
+// drawTuningIndicator_()
+//-------------------------------------------------------------------------
+void PlotPanel::drawTuningIndicator_(wxGraphicsContext* ctx, float rxFreqHz, float freqHzToPx, int dataX0)
+{
+    float verticalBarLength = PLOT_BORDER + YBOTTOM_TEXT_OFFSET + 5;
+
+    float sum = 0.0;
+    for (auto& f : rxOffsets_)
+    {
+        sum += f;
+    }
+    float averageOffset = rxOffsets_.size() == 0 ? 0 : sum / rxOffsets_.size();
+
+    // get average offset and draw sync tuning line
+    ctx->SetPen(wxPen(sync_ ? GREEN_COLOR : ORANGE_COLOR, 3));
+    int x = (rxFreqHz + averageOffset) * freqHzToPx;
+    x += dataX0;
+    ctx->StrokeLine(x, 0, x, verticalBarLength);
+
+    // If too high/low, draw the respective symbol next to the tuning line.
+    wxString tuneSymbol;
+    bool shiftLeft = false;
+
+    switch (mistuneState_)
+    {
+        case MistuneState::TOO_HIGH:
+            tuneSymbol = ">>>";
+            shiftLeft = true;
+            break;
+        case MistuneState::TOO_LOW:
+            tuneSymbol = "<<<";
+            x += 10;
+            break;
+        default:
+            break;
+    }
+
+    if (tuneSymbol != "")
+    {
+        // (CreateFont allocates, so only do it when something's drawn.)
+        ctx->SetFont(ctx->CreateFont(GetFont(), sync_ ? GREEN_COLOR : ORANGE_COLOR));
+
+        if (shiftLeft)
+        {
+            // Make sure symbol doesn't overlap the tuning line
+            wxDouble width = 0;
+            wxDouble height = 0;
+            wxDouble descent = 0;
+            wxDouble externalLeading = 0;
+            ctx->GetTextExtent(tuneSymbol, &width, &height, &descent, &externalLeading);
+            x -= 10 + width;
+        }
+
+        ctx->DrawText(tuneSymbol, x, 0);
+    }
+
+    // red rx tuning line
+    ctx->SetPen(wxPen(RED_COLOR, 3));
+    x = rxFreqHz * freqHzToPx;
+    x += dataX0;
+    ctx->StrokeLine(x, 0, x, 2 * verticalBarLength / 3);
+}
+
+//-------------------------------------------------------------------------
 // ~PlotPanel()
 //-------------------------------------------------------------------------
 PlotPanel::~PlotPanel()
 {
-}
-
-//-------------------------------------------------------------------------
-// GetLabelSize()
-//-------------------------------------------------------------------------
-double PlotPanel::GetLabelSize()
-{
-    return m_label_size;
 }
 
 //-------------------------------------------------------------------------
@@ -107,14 +167,6 @@ void PlotPanel::SetLabelSize(double size)
 void PlotPanel::OnShow(wxShowEvent&)
 {
     this->Refresh();
-}
-
-//-------------------------------------------------------------------------
-// OnErase()
-//-------------------------------------------------------------------------
-void PlotPanel::OnErase(wxEraseEvent& event)
-{
-    event.Skip();
 }
 
 //-------------------------------------------------------------------------
@@ -155,67 +207,6 @@ void PlotPanel::OnMouseWheelMoved(wxMouseEvent&)
 void PlotPanel::OnMouseLeftUp(wxMouseEvent&)
 {
     m_mouseDown = false;
-}
-
-//-------------------------------------------------------------------------
-// SetZoomFactor()
-//-------------------------------------------------------------------------
-double PlotPanel::SetZoomFactor(double zf)
-{
-    if((zf > 0) && (zf < 5.0))
-    {
-        m_zoomFactor = zf;
-    }
-    return zf;
-}
-
-//-------------------------------------------------------------------------
-// GetZoomFactor()
-//-------------------------------------------------------------------------
-double PlotPanel::GetZoomFactor(double)
-{
-    return m_zoomFactor;
-}
-
-//-------------------------------------------------------------------------
-// drawGraticule()
-//-------------------------------------------------------------------------
-void PlotPanel::drawGraticule(wxGraphicsContext* ctx)
-{
-    const int STR_LENGTH = 15;
-    
-    int p;
-    char buf[STR_LENGTH];
-
-    wxGraphicsFont tmpFont = ctx->CreateFont(GetFont(), GetForegroundColour());
-    ctx->SetFont(tmpFont);
-    
-    // Vertical gridlines
-    ctx->SetPen(m_penShortDash);
-    for(p = (PLOT_BORDER + XLEFT_OFFSET + GRID_INCREMENT); p < ((m_rGrid.GetWidth() - XLEFT_OFFSET) + GRID_INCREMENT); p += GRID_INCREMENT)
-    {
-        ctx->StrokeLine(p, (m_rGrid.GetHeight() + PLOT_BORDER), p, PLOT_BORDER);
-    }
-    // Horizontal gridlines
-    ctx->SetPen(m_penDotDash);
-    for(p = (m_rGrid.GetHeight() - GRID_INCREMENT); p > PLOT_BORDER; p -= GRID_INCREMENT)
-    {
-        ctx->StrokeLine(PLOT_BORDER + XLEFT_OFFSET, (p + PLOT_BORDER), (m_rGrid.GetWidth() + PLOT_BORDER + XLEFT_OFFSET), (p + PLOT_BORDER));
-    }
-    // Label the X-Axis
-    ctx->SetPen(wxPen(GREY_COLOR, 1));
-    for(p = GRID_INCREMENT; p < (m_rGrid.GetWidth() - YBOTTOM_OFFSET); p += GRID_INCREMENT)
-    {
-        snprintf(buf, STR_LENGTH, "%1.1f Hz",(double)(p / 10));
-        ctx->DrawText(buf, p - PLOT_BORDER + XLEFT_OFFSET, m_rGrid.GetHeight() + YBOTTOM_OFFSET/2);
-    }
-    // Label the Y-Axis
-    //for(p = GRID_INCREMENT; p < (h - YBOTTOM_OFFSET); p += GRID_INCREMENT)
-    for(p = (m_rGrid.GetHeight() - GRID_INCREMENT); p > PLOT_BORDER; p -= GRID_INCREMENT)
-    {
-        snprintf(buf, STR_LENGTH, "%1.0f", (double)((m_rGrid.GetHeight() - p) * -10));
-        ctx->DrawText(buf, XLEFT_TEXT_OFFSET, p);
-    }
 }
 
 //-------------------------------------------------------------------------

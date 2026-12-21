@@ -8,20 +8,22 @@
 //  All rights reserved.
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //=========================================================================
 
 #include "WASAPIAudioDevice.h"
+#include "WASAPIRealtimeWait.h"
 
+#include <cassert>
 #include <sstream>
 #include <chrono>
 #include <thread>
@@ -212,6 +214,12 @@ void WASAPIAudioDevice::start()
             WAVEFORMATEXTENSIBLE* extFormat = (WAVEFORMATEXTENSIBLE*)streamFormatPtr;
             containerBits_ = streamFormatPtr->wBitsPerSample;
             validBits_ = extFormat->Samples.wValidBitsPerSample;
+            // 0 means "the whole container" (WAVEFORMATEXTENSIBLE); as 0 it
+            // makes the conversions shift by the container's width.
+            if (validBits_ == 0)
+            {
+                validBits_ = streamFormatPtr->wBitsPerSample;
+            }
             if (extFormat->SubFormat == KSDATAFORMAT_SUBTYPE_PCM)
             {
                 isFloatingPoint_ = false;
@@ -456,17 +464,10 @@ void WASAPIAudioDevice::start()
         }
 
         // Create a high-resolution waitable timer for the debt-compensated
-        // wait in stopRealTimeWork(), so that wait isn't limited to
-        // WaitForSingleObject's millisecond-granular timeout. The high-res
-        // flag requires Windows 10 1803+; fall back to a regular (still
-        // usable, just lower-resolution) waitable timer if unavailable.
+        // wait in stopRealTimeWork() (see CreateRealtimeWaitTimer()).
         if (highResTimer_ == nullptr)
         {
-            highResTimer_ = CreateWaitableTimerEx(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, TIMER_ALL_ACCESS);
-        }
-        if (highResTimer_ == nullptr)
-        {
-            highResTimer_ = CreateWaitableTimerEx(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
+            highResTimer_ = CreateRealtimeWaitTimer();
         }
         if (highResTimer_ == nullptr)
         {
@@ -718,20 +719,10 @@ void WASAPIAudioDevice::stopRealTimeWork(bool fastMode)
         return;
     }
 
-    // Wait on a high-resolution one-shot timer for the compensated duration
-    // (negative = relative time, in 100ns units) alongside the semaphore, so
-    // the wait isn't limited to WaitForSingleObject's millisecond-granular
-    // timeout. This blocks for the whole wait: spinning through the last
-    // timer tick instead burned 1-2 ms of CPU per cycle on each audio thread.
-    LARGE_INTEGER dueTime;
-    dueTime.QuadPart = -hns;
-    SetWaitableTimer(highResTimer_, &dueTime, 0, nullptr, nullptr, FALSE);
-
+    // Wait on the high-resolution timer for the compensated duration,
+    // alongside the semaphore so stop() ends it early.
     auto waitStartTime = std::chrono::steady_clock::now();
-    HANDLE waitHandles[2] = { semaphore_, highResTimer_ };
-    DWORD result = WaitForMultipleObjects(2, waitHandles, FALSE, INFINITE);
-
-    if (result != WAIT_OBJECT_0 && result != WAIT_OBJECT_0 + 1)
+    if (RealtimeWaitForPeriod(semaphore_, highResTimer_, hns) == RealtimeWaitResult::Failed)
     {
         // Fallback to a simple sleep.
         IAudioDevice::stopRealTimeWork(fastMode);

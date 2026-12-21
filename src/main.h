@@ -8,14 +8,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -67,17 +67,15 @@
 #include <intrin.h>
 #endif
 
-#include "codec2.h"
-#include "codec2_fifo.h"
-#include "modem_stats.h"
+#include "pipeline/modem_stats.h"
 
 #include "topFrame.h"
 #include "gui/dialogs/filter_frequency.h"
 #include "gui/dialogs/tot_warning.h"
 #include "gui/controls/plot.h"
 #include "gui/controls/plot_scalar.h"
-#include "gui/controls/plot_scatter.h"
 #include "gui/controls/plot_waterfall.h"
+#include "comp.h"
 #include "gui/controls/plot_spectrum.h"
 #include "sndfile.h"
 #include "sox_biquad.h"
@@ -85,6 +83,7 @@
 #include "rig_control/HamlibRigController.h"
 #include "rig_control/SerialPortOutRigController.h"
 #include "rig_control/SerialPortInRigController.h"
+#include "rig_control/CallbackGate.h"
 #include "reporting/IReporter.h"
 #include "reporting/FreeDVReporter.h"
 #include "freedv_interface.h"
@@ -96,10 +95,12 @@
 #include "pipeline/LinkStep.h"
 #include "freedv_sanitizers.h"
 #include "gui/util/wxMessageBoxWrapper.h"
+#include "gui/util/PopupMenuWrapper.h"
+#include "gui/util/PathDialogWrapper.h"
+#include "gui/util/BrowserWrapper.h"
 #include "voicekeyer_cache.h"
 
 #define _USE_TIMER              1
-#define _USE_ONIDLE             1
 #define _DUMMY_DATA             1
 //#define _AUDIO_PASSTHROUGH    1
 #define _REFRESH_TIMER_PERIOD   (DT*1000)
@@ -115,6 +116,7 @@ enum {
         ID_TIMER_WATERFALL,
         ID_TIMER_SPECTRUM,
         ID_TIMER_SPEECH_IN,
+        ID_TIMER_LEVEL_METER_TX,
         ID_TIMER_SPEECH_OUT,
         ID_TIMER_DEMOD_IN,
         ID_TIMER_SNR,
@@ -170,6 +172,7 @@ void      clearLastUsedConfigPath();
 class MainFrame;
 class FilterDlg;
 class FreeDVReporterDialog;
+class TestAgent;
 
 //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=--=-=-=-=
 // Class MainApp
@@ -234,26 +237,68 @@ class MainApp : public wxApp
         std::shared_ptr<FreeDVReporter> m_sharedReporterObject;
         
         std::vector<std::shared_ptr<IReporter> > m_reporters;
+
+        // The sideband of the station FreeDV last went to (by double-clicking
+        // it in FreeDV Reporter, or accepting its QSY request), if it said:
+        // the radio's put on that sideband while it stays on that station's
+        // frequency, rather than the one usual there (see
+        // GetModeForSideband()). Once FreeDV's somewhere else, it's forgotten
+        // (see forgetFollowedSidebandUnlessAt()), so coming back later to the
+        // same frequency is on the usual sideband again.
+        void followSideband(uint64_t frequencyHz, IReporter::Sideband sideband)
+        {
+            m_followedSidebandFrequency = roundToFrequencyStep_(frequencyHz);
+            m_followedSideband = sideband;
+        }
+
+        // Called whenever FreeDV's frequency changes (typed or chosen in, or
+        // from the radio): forgets the followed sideband unless that's still
+        // its frequency.
+        void forgetFollowedSidebandUnlessAt(uint64_t frequencyHz)
+        {
+            if (m_followedSidebandFrequency != 0 && roundToFrequencyStep_(frequencyHz) != m_followedSidebandFrequency)
+            {
+                m_followedSidebandFrequency = 0;
+                m_followedSideband = IReporter::Sideband::UNKNOWN;
+            }
+        }
+
+        IReporter::Sideband followedSidebandAt(uint64_t frequencyHz) const
+        {
+            return (m_followedSidebandFrequency != 0 && roundToFrequencyStep_(frequencyHz) == m_followedSidebandFrequency) ?
+                m_followedSideband : IReporter::Sideband::UNKNOWN;
+        }
         
+        // RADE V2's centre frequency, above the dial (V2 is USB only).
+        static constexpr int64_t RADE_V2_CENTRE_OFFSET_HZ = 1500;
+
+        // What's added to a dial frequency to show it in the GUI: the centre
+        // offset when centre frequencies are to be shown, except in analog,
+        // where the radio's SSB dial frequency is shown. Display only: FreeDV
+        // keeps, sends and logs dial frequencies.
+        int64_t frequencyDisplayOffsetHz();
+
+        // Whether the GUI's showing centre frequencies right now.
+        bool showingCentreFrequency() { return frequencyDisplayOffsetHz() != 0; }
+
+        // A dial frequency as the GUI shows it.
+        wxString dialToDisplayedFrequency(uint64_t dialHz);
+
         bool                loadConfig();
         bool                saveConfig();
 
-        // misc
+    private:
+        // To the 100 Hz FreeDV keeps its own frequency to.
+        static uint64_t roundToFrequencyStep_(uint64_t frequencyHz) { return (frequencyHz + 50) / 100 * 100; }
+        uint64_t m_followedSidebandFrequency = 0;
+        IReporter::Sideband m_followedSideband = IReporter::Sideband::UNKNOWN;
+    public:
 
-        bool       m_testFrames;
-        bool       m_channel_noise;
+        // misc
         float      m_channel_snr_dB;
 
         int        FilterEvent(wxEvent& event);
         MainFrame *frame;
-
-        // 700 options
-        bool       m_FreeDV700Combine;
-
-        // carrier attenuation
-
-        bool       m_attn_carrier_en;
-        int        m_attn_carrier;
 
         // tone interferer simulation
 
@@ -263,7 +308,6 @@ class MainApp : public wxApp
 
         // debugging 700D audio break up
 
-        bool       m_txRxThreadHighPriority;
 
         int        m_prevMode;
         
@@ -276,6 +320,9 @@ class MainApp : public wxApp
         int m_reportCounter;
     protected:
     private:
+        // Lets a GUI test script drive FreeDV (see test_agent.h).
+        std::shared_ptr<TestAgent> testAgent_;
+
         void UnitTest_();
 };
 
@@ -314,6 +361,10 @@ class MainFrame : public TopFrame
         virtual ~MainFrame();
 
         FilterDlg*              m_filterDialog;
+
+        // Updates the speaker level control to match the configuration.
+        void syncSpeakerLevelWithConfiguration();
+
         FreeDVReporterDialog*   m_reporterDialog;
         PlotSpectrum*           m_panelSpectrum;
         PlotWaterfall*          m_panelWaterfall;
@@ -321,6 +372,7 @@ class MainFrame : public TopFrame
         PlotScalar*             m_panelSpeechOut;
         PlotScalar*             m_panelDemodIn;
         PlotScalar*             m_panelSNR;
+        PlotScalar*             m_panelAgcGain; // evaluation aid, see AGC_GAIN_PLOT_* in defines.h
 
         // Set by startRxStream()/stopRxStream(), mostly on the thread that
         // starts and stops FreeDV (see OnTogBtnOnOff()), and read all over
@@ -349,6 +401,7 @@ class MainFrame : public TopFrame
         wxTimer                 m_plotSpectrumTimer;
         wxTimer                 m_plotScatterTimer;
         wxTimer                 m_plotSpeechInTimer;
+        wxTimer                 m_levelMeterTxTimer;
         wxTimer                 m_plotSpeechOutTimer;
         wxTimer                 m_plotDemodInTimer;
 
@@ -398,11 +451,10 @@ class MainFrame : public TopFrame
 
     void togglePTT(void);
 
-    bool                    m_schedule_restore;
 
     // Voice Keyer state machine
 
-    int                     vk_state;
+    std::atomic<int>        vk_state;
     void VoiceKeyerProcessEvent(int vk_event);
 
         void StopPlayFileToMicIn(void);
@@ -411,8 +463,14 @@ class MainFrame : public TopFrame
         void StopRecFileFromDecoder();
         void StopRecFileFromMic();
         
+        // Whether FreeDV Reporter is told this station only receives: with one
+        // sound card, or "Force RX Only reporting" on. Transmitting is still
+        // possible in the latter case; it just isn't reported there.
         bool isReceiveOnly();
-        
+
+        // Whether this station can transmit (it has the second sound card).
+        bool canTransmit();
+
     protected:
 
         void setsnrBeta(bool snrSlow);
@@ -420,9 +478,7 @@ class MainFrame : public TopFrame
         // protected event handlers
         virtual void topFrame_OnSize( wxSizeEvent& event ) override;
         virtual void topFrame_OnClose( wxCloseEvent& event ) override;
-        virtual void OnCloseFrame(wxCloseEvent& event);
         virtual void OnActivateWindow(wxActivateEvent& event) override;
-        void OnExitClick(wxCommandEvent& event);
 
         void startTxStream();
         void startRxStream();
@@ -434,15 +490,11 @@ class MainFrame : public TopFrame
         void OnTop(wxCommandEvent& event) override;
         void OnExit( wxCommandEvent& event ) override;
 
-        void OnToolsEasySetup( wxCommandEvent& event ) override;
-        void OnToolsEasySetupUI( wxUpdateUIEvent& event ) override;
         void OnToolsFreeDVReporter( wxCommandEvent& event ) override;
         void OnToolsFreeDVReporterUI( wxUpdateUIEvent& event ) override;
-        void OnToolsAudio( wxCommandEvent& event ) override;
-        void OnToolsAudioUI( wxUpdateUIEvent& event ) override;
-        void OnToolsComCfg( wxCommandEvent& event ) override;
-        void OnToolsComCfgUI( wxUpdateUIEvent& event ) override;
         void OnToolsFilter( wxCommandEvent& event ) override;
+        void OnToolsSetupWizard(wxCommandEvent& event) override;
+        void OnToolsSetupWizardUI(wxUpdateUIEvent& event) override;
         void OnToolsOptions(wxCommandEvent& event) override;
         void OnToolsOptionsUI(wxUpdateUIEvent& event) override;
 
@@ -460,8 +512,6 @@ class MainFrame : public TopFrame
         void OnHelpCheckUpdatesUI( wxUpdateUIEvent& event ) override;
         void OnHelpAbout( wxCommandEvent& event ) override;
         void OnHelpManual( wxCommandEvent& event ) override;
-        void OnCmdSliderScroll( wxScrollEvent& event ) override;
-        void OnCheckSQClick( wxCommandEvent& event ) override;
         void OnCheckSNRClick( wxCommandEvent& event ) override;
 
         // Toggle Buttons
@@ -487,24 +537,20 @@ class MainFrame : public TopFrame
         
         void OnCallSignReset( wxCommandEvent& event ) override;
         void OnBerReset( wxCommandEvent& event ) override;
-        void OnReSync( wxCommandEvent& event ) override;
 
         //System Events
-        void OnPaint(wxPaintEvent& event);
         void OnSize( wxSizeEvent& event );
         void OnUpdateUI( wxUpdateUIEvent& event );
         void OnDeleteConfig(wxCommandEvent&);
         void OnDeleteConfigUI( wxUpdateUIEvent& event );
 #ifdef _USE_TIMER
         void OnTimer(wxTimerEvent &evt);
-#endif
-#ifdef _USE_ONIDLE
-        void OnIdle(wxIdleEvent &evt);
+
+        // The demodulator's tuning verdict for the spectrum and waterfall.
+        MistuneState plotMistuneState_();
 #endif
 
         int VoiceKeyerStartTx(void);
-
-        void OnChangeTxMode( wxCommandEvent& event ) override;
         
         void applyTxLevel();
         void OnTxLevelDecrBig( wxCommandEvent& event ) override;
@@ -525,6 +571,10 @@ class MainFrame : public TopFrame
         
         void OnReportFrequencySetFocus(wxFocusEvent& event) override;
         void OnReportFrequencyKillFocus(wxFocusEvent& event) override;
+        void OnReportFrequencyContextMenu(wxContextMenuEvent& event) override;
+        void OnReportFrequencyItemMenu(int item) override;
+        void OnReportFrequencyItemDelete(int item) override;
+        wxString ReportFrequencyItemToolTip(int item) override;
 
         void OnSystemColorChanged(wxSysColourChangedEvent& event) override;
         
@@ -536,6 +586,7 @@ class MainFrame : public TopFrame
         void OnPttKeyPollTimer(wxTimerEvent& evt);
         void playTotBeep_();
         void stopTotBeep_();
+        void applyTotSettingsMidTx_();
         
         void OnSetMonitorVKAudio( wxCommandEvent& event );
         void OnSetMonitorTxAudio( wxCommandEvent& event );
@@ -587,11 +638,15 @@ class MainFrame : public TopFrame
         std::shared_ptr<IAudioDevice> rxOutSoundDevice;
         std::shared_ptr<IAudioDevice> txInSoundDevice;
         std::shared_ptr<IAudioDevice> txOutSoundDevice;
+
+        // Clears all four (with takeSoundDevice(), at the end of this
+        // file), then releases them after unlocking, as tearing a device
+        // down can take a while.
+        void releaseSoundDevices_();
         
         unsigned int         m_timeSinceSyncLoss;
         bool        m_useMemory;
         wxTextCtrl* m_tc;
-        int         m_zoom;
         float       m_snrBeta;
 
         // Callsign/text messaging
@@ -603,7 +658,8 @@ class MainFrame : public TopFrame
         class OptionsDlg *optionsDlg;
 
         // level Gauge
-        float       m_maxLevel;
+        float       m_maxLevel;      // RX: linear peak amplitude
+        float       m_maxLevelDbTx;  // TX: peak level in dBFS
 
         // flags to indicate when new EQ filters need to be designed
 
@@ -620,7 +676,18 @@ class MainFrame : public TopFrame
         float      vk_rx_time;
         float      vk_rx_sync_time;
         bool suppressFreqModeUpdates_;
+
+        // Whether the frequency box's text was written in kHz, and what was
+        // added to the dial frequency for it (the centre's offset, if the
+        // centre frequency was shown): see setReportFrequencyBoxText_(). It's
+        // read as it was written.
+        bool reportFrequencyBoxAsKhz_;
+        int64_t reportFrequencyBoxOffsetHz_;
         bool firstFreqUpdateOnConnect_;
+
+        // The sideband last told to the reporters (see reportSideband_()).
+        IReporter::Sideband reportedSideband_;
+        void reportSideband_(IReporter::Sideband sideband);
         FilterFrequency lastBand_;
         // Restore-point: the TX/tune level that was active when we entered the
         // current band (or when Enable was first clicked for that band). Restore
@@ -647,6 +714,22 @@ class MainFrame : public TopFrame
         bool realigned_; // used to inhibit resize hack once already done
         bool syncState_; // GUI copy of current sync state
 
+        // The callsign last reported to the reporting services, and on what
+        // frequency: a decode of the same callsign on the same frequency
+        // isn't reported to them again during the same over (PSK Reporter
+        // gets one report per callsign and frequency per over). Kept here
+        // rather than read back from the "stations heard" controls, which
+        // the user can change or clear. Reset when sync is lost (the over
+        // has ended) and when the modem starts.
+        std::string lastReportedCallsign_;
+        int64_t lastReportedFrequency_;
+
+        // The callsign decoded since sync was last gained, if any: what's
+        // reported as being received while there's sync but no new callsign.
+        // Cleared on losing sync, so another station synced to later isn't
+        // reported under this one's callsign.
+        std::string syncedCallsign_;
+
         // Signalled once the detached rig PTT/frequency controller disconnect
         // threads (see performFreeDVOff_()) finish tearing down. Only waited on,
         // with a bounded timeout, when terminating_ is set -- lets a responsive
@@ -655,6 +738,14 @@ class MainFrame : public TopFrame
         // unresponsive one.
         std::future<void> rigPttDisconnectFuture_;
         std::future<void> rigFreqDisconnectFuture_;
+
+        // Every handler this window gives a rig controller runs through this,
+        // and it's closed before the window goes away: a controller can still
+        // be disconnecting then, and its teardown runs those handlers.
+        std::shared_ptr<CallbackGate> rigCallbackGate_ = std::make_shared<CallbackGate>();
+
+        // Waits up to 3 seconds for both of the above.
+        void waitForRigDisconnect_();
 
         // Caches appConfiguration.experimentalFeatures as of the last tab layout load
         // attempt, so exit-time save uses that instead of a possibly-since-toggled live
@@ -674,10 +765,63 @@ class MainFrame : public TopFrame
         
         void performFreeDVOn_();
         void performFreeDVOff_();
-        
+
+        // Parts of Start and Stop, also used to apply settings changed while
+        // FreeDV is running (see applySettingsWhileRunning_()). startModem_()
+        // and the *SessionTimers_() ones run on the UI thread, the rest on a
+        // Start, Stop or apply worker.
+        void startModem_();
+        void stopModem_();
+        void startReporting_();
+        void stopReporting_();
+        void openRigControllers_();
+        void closeRigControllers_();
+        void startSessionTimers_();
+        void stopSessionTimers_();
+
+        // Has RADE send the callsign being reported, in its end-of-over text.
+        // On the UI thread, with the modem started.
+        void setReliableTextCallsign_();
+
+        // What the settings changed while running still need to take effect
+        // (ConfigChange::Effect flags), from FreeDVConfiguration::onChanged.
+        // UI thread only, like applyingSettings_.
+        uint32_t pendingChangeEffects_ = 0;
+        bool applyingSettings_ = false;
+
+        void onSettingsChanged_(uint32_t effects);
+
+        // Updates the running audio's copies of settings it keeps (see
+        // ConfigChange::UPDATES_RUNNING_AUDIO), unless it's being started,
+        // stopped or restarted: those copy them themselves, and this is done
+        // again once they're done.
+        void updateRunningAudio_();
+
+        // True while transmitting, or while something is under way that a
+        // restart would cut off (the voice keyer, Tune, a recording for the
+        // voice keyer).
+        bool isTransmitBusy_();
+
+        // Applies settings saved while running, now if FreeDV is receiving
+        // and nothing else is being started, stopped or applied, and
+        // otherwise as soon as it is.
+        void tryApplyPendingSettings_();
+        void applySettingsWhileRunning_(uint32_t effects);
+        void updateTransmitControls_();
+
+        // Whether a reporter is told when this station transmits.
+        bool reportsTransmitTo_(std::shared_ptr<IReporter> const& reporter);
+
         void executeOnUiThreadAndWait_(std::function<void()> fn);
         
         void updateReportingFreqList_();
+        void setReportFrequencyBoxText_(wxString const& text);
+        wxString reportFrequencyListString_(wxString const& text);
+        wxString listDialString_(wxString const& shown);
+        void updateFreqBoxLabel_();
+        void updateFreqBoxTooltip_();
+        void updatePlotFrequencyLabels_();
+        void addReportFrequencyToList_(wxString const& freq);
         
         void initializeFreeDVReporter_();
         void updateVoiceKeyerButtonLabel_();
@@ -717,10 +861,11 @@ class MainFrame : public TopFrame
             std::string callsign;
             uint64_t freqHz;
             std::string message;
+            IReporter::Sideband sideband;
         };
 
         void onReportingRefused_(std::string const& reason);
-        void onQsyRequest_(std::string callsign, uint64_t freqHz, std::string message);
+        void onQsyRequest_(std::string callsign, uint64_t freqHz, std::string message, IReporter::Sideband sideband);
         void onQsyRequestUIThread_(QsyRequestArgs* args);
         
         bool isFrequencyControlEnabled_()
@@ -766,6 +911,28 @@ void my_put_next_rx_char(void *callback_state, char c);
 
 // helper complex freq shift function
 
-void freq_shift_coh(COMP rx_fdm_fcorr[], COMP rx_fdm[], float foff, float Fs, COMP *foff_phase_rect, int nin) FREEDV_NONBLOCKING;
+// Accessors for the shared_ptr handles that the UI thread and the
+// Start/Stop worker threads mutate concurrently (wxGetApp().rigPttController,
+// rigFrequencyController and m_pttInSerialPort, under a mutex in
+// util.cpp). snapshot*() copies the
+// handle, take*() copies and clears the global, publish*() stores a new
+// handle. Never touch those members directly outside these helpers.
+std::shared_ptr<IRigPttController> snapshotRigPttController();
+std::shared_ptr<IRigPttController> takeRigPttController();
+void publishRigPttController(std::shared_ptr<IRigPttController> ptr);
+std::shared_ptr<IRigFrequencyController> snapshotRigFrequencyController();
+std::shared_ptr<IRigFrequencyController> takeRigFrequencyController();
+void publishRigFrequencyController(std::shared_ptr<IRigFrequencyController> ptr);
+std::shared_ptr<SerialPortInRigController> snapshotPTTInSerialPort();
+std::shared_ptr<SerialPortInRigController> takePTTInSerialPort();
+void publishPTTInSerialPort(std::shared_ptr<SerialPortInRigController> ptr);
+
+// The same for MainFrame's rxIn/rxOut/txIn/txOutSoundDevice, which the
+// Start/Stop worker threads set and clear while the UI thread reads them
+// (under a second mutex). Pass the member itself; the lock is held
+// only for the copy, so stop() a taken device after the call, not under it.
+std::shared_ptr<IAudioDevice> snapshotSoundDevice(std::shared_ptr<IAudioDevice> const& device);
+std::shared_ptr<IAudioDevice> takeSoundDevice(std::shared_ptr<IAudioDevice>& device);
+void publishSoundDevice(std::shared_ptr<IAudioDevice>& device, std::shared_ptr<IAudioDevice> ptr);
 
 #endif //__FDMDV2_MAIN__

@@ -24,16 +24,16 @@ std::atomic<bool>                g_playFileToMicIn;
 std::atomic<bool>   g_loopPlayFileToMicIn;
 int                 g_playFileToMicInEventId;
 
-std::atomic<SNDFILE*>         g_sfRecFile;
-std::atomic<bool>             g_recFileFromRadio;
+std::atomic<SNDFILE*> g_sfRecFile{nullptr};
+std::atomic<bool>     g_recFileFromRadio{false};
 std::atomic<unsigned int> g_recFromRadioSamples;
 int                 g_recFileFromRadioEventId;
 
 std::atomic<SNDFILE*> g_sfRecMicFile;
 std::atomic<bool>   g_recFileFromMic;
 
-std::atomic<SNDFILE*> g_sfRecDecoderFile;
-std::atomic<bool> g_recFileFromDecoder;
+std::atomic<SNDFILE*> g_sfRecDecoderFile{nullptr};
+std::atomic<bool>     g_recFileFromDecoder{false};
 int                 g_recFileFromDecoderEventId;
 
 std::atomic<SNDFILE*> g_sfPlayFileFromRadio;
@@ -58,7 +58,7 @@ extern std::atomic<bool> g_tx;
 // extra panel added to file open dialog to add loop checkbox
 MyExtraPlayFilePanel::MyExtraPlayFilePanel(wxWindow *parent): wxPanel(parent)
 {
-    m_cb = new wxCheckBox(this, -1, wxT("Loop"));
+    m_cb = new wxCheckBox(this, -1, _("Loop"));
     m_cb->SetToolTip(_("When checked file will repeat forever"));
     m_cb->SetValue(g_loopPlayFileToMicIn.load(std::memory_order_relaxed));
 
@@ -131,24 +131,23 @@ void MainFrame::OnPlayFileFromRadio(wxCommandEvent& event)
 
         wxFileDialog openFileDialog(
                                     this,
-                                    wxT("Play File - From Radio"),
+                                    _("Play File - From Radio"),
                                     wxGetApp().appConfiguration.playFileFromRadioPath,
                                     wxEmptyString,
-                                    wxT("WAV and RAW files (*.wav;*.raw)|*.wav;*.raw|")
-                                    wxT("All files (*.*)|*.*"),
+                                    _("WAV and RAW files (*.wav;*.raw)") + wxT("|*.wav;*.raw|") +
+                                    _("All files (*.*)") + wxT("|*.*"),
                                     wxFD_OPEN | wxFD_FILE_MUST_EXIST
                                     );
 
         // add the loop check box
         openFileDialog.SetExtraControlCreator(&createMyExtraPlayFilePanel);
 
-        if(openFileDialog.ShowModal() == wxID_CANCEL)
+        if(ShowPathDialog(openFileDialog, soundFile) == wxID_CANCEL)
         {
             return;     // the user changed their mind...
         }
 
         wxString fileName, extension;
-        soundFile = openFileDialog.GetPath();
         wxString tmpString = wxGetApp().appConfiguration.playFileFromRadioPath;
         wxFileName::SplitPath(soundFile, &tmpString, &fileName, &extension);
         sfInfo.format = 0;
@@ -167,7 +166,7 @@ void MainFrame::OnPlayFileFromRadio(wxCommandEvent& event)
         if(tmpPlayFile == NULL)
         {
             wxString strErr = sf_strerror(NULL);
-            wxMessageBox(strErr, wxT("Couldn't open sound file"), wxOK);
+            wxMessageBox(strErr, _("Couldn't open sound file"), wxOK);
             return;
         }
 
@@ -189,15 +188,21 @@ void MainFrame::OnPlayFileFromRadio(wxCommandEvent& event)
         wxWindow * const ctrl = openFileDialog.GetExtraControl();
 
         // Huh?! I just copied wxWidgets-2.9.4/samples/dialogs ....
-        g_loopPlayFileFromRadio.store(static_cast<MyExtraPlayFilePanel*>(ctrl)->getLoopPlayFileToMicIn(), std::memory_order_relaxed);
+        // (There's no extra control if the dialog was never displayed, i.e.
+        // while a GUI test script is choosing the file.)
+        g_loopPlayFileFromRadio.store(
+            ctrl != nullptr ?
+                static_cast<MyExtraPlayFilePanel*>(ctrl)->getLoopPlayFileToMicIn() :
+                (g_pathDialogTestHook && g_pathDialogTestOptions[wxT("loop")]),
+            std::memory_order_relaxed);
 
         wxString statusText = "";
         if(extension == wxT("raw")) {
-            statusText = wxString::Format(wxT("Playing raw file %s as radio input (assuming Fs=%d)"), soundFile, (int)sfInfo.samplerate);
+            statusText = wxString::Format(_("Playing raw file %s as radio input (assuming Fs=%d)"), soundFile, (int)sfInfo.samplerate);
         }
         else
         {
-            statusText = wxString::Format(wxT("Playing file %s as radio input"), soundFile);
+            statusText = wxString::Format(_("Playing file %s as radio input"), soundFile);
         }
         SetStatusText(statusText, 0);
         log_debug("OnPlayFileFromRadio:: Playing File Fs = %d", (int)sfInfo.samplerate);
@@ -279,13 +284,16 @@ void MainFrame::OnTogBtnRecord(wxCommandEvent& event)
 {
     wxUnusedVar(event);
 
-    if (g_sfRecFile.load(std::memory_order_acquire) != nullptr) 
+    if (g_sfRecFile.load(std::memory_order_acquire) != nullptr || g_sfRecDecoderFile.load(std::memory_order_acquire) != nullptr) 
     {
-        StopRecFileFromRadio();
-    }
-    else if (g_sfRecDecoderFile.load(std::memory_order_acquire) != nullptr) 
-    {
-        StopRecFileFromDecoder();
+        if (g_sfRecFile.load(std::memory_order_acquire) != nullptr)
+        {
+            StopRecFileFromRadio();
+        }
+        if (g_sfRecDecoderFile.load(std::memory_order_acquire) != nullptr)
+        {
+            StopRecFileFromDecoder();
+        }
     }
     else 
     {
@@ -308,48 +316,46 @@ void MainFrame::OnTogBtnRecord(wxCommandEvent& event)
         BeginRecordingDialog recordDialog(this, dxCall);
         if (recordDialog.ShowModal() == wxOK)
         {
-            wxString    soundFile;
+            wxString    soundFileRaw;
+            wxString    soundFileDecoded;
             SF_INFO     sfInfo;
-            auto currentTime = wxDateTime::Now().Format(_("%Y%m%d-%H%M%S"));
+            auto currentTime = wxDateTime::Now().Format(wxT("%Y%m%d-%H%M%S"));
 
-            wxString folder;
             wxString filenameSuffix = currentTime;
-            wxString filenamePrefix;
             wxString recordingSuffix = recordDialog.getRecordingSuffix();
             if (recordingSuffix != "")
             {
-                filenameSuffix += wxString::Format(_("_%s"), recordingSuffix);
-            }
-            if (recordDialog.isRawRecording())
-            {
-                folder = wxGetApp().appConfiguration.quickRecordRawPath;
-                filenamePrefix = _("FDV_FromRadio");
-            }
-            else
-            {
-                folder = wxGetApp().appConfiguration.quickRecordDecodedPath;
-                filenamePrefix = _("FDV_FromDecoder");
+                filenameSuffix += wxString::Format(wxT("_%s"), recordingSuffix);
             }
 
             wxString extension;
 #if !defined(SNDFILE_NO_MP3_SUPPORT)
             if (recordDialog.isMp3Format())
             {
-                extension = _("mp3");
+                extension = wxT("mp3");
             }
             else
 #endif // !defined(SNDFILE_NO_MP3_SUPPORT)
             {
-                extension = _("wav");
+                extension = wxT("wav");
             }
 
-            wxFileName filePath(folder, wxString::Format(_("%s_%s.%s"), filenamePrefix, filenameSuffix, extension));
-            soundFile = filePath.GetFullPath();
-
-            log_info("Recording to %s", (const char*)soundFile.ToUTF8());
-            wxString fileName;
-            wxString tmpString;
-            wxFileName::SplitPath(soundFile, &tmpString, &fileName, &extension);
+            if (recordDialog.isRawRecording())
+            {
+                soundFileRaw = wxFileName(
+                    wxGetApp().appConfiguration.quickRecordRawPath,
+                    wxString::Format(wxT("%s_%s.%s"), wxT("FDV_FromRadio"), filenameSuffix, extension))
+                    .GetFullPath();
+                log_info("Recording raw to %s", (const char*)soundFileRaw.ToUTF8());
+            }
+            if (recordDialog.isDecodedRecording())
+            {
+                soundFileDecoded = wxFileName(
+                    wxGetApp().appConfiguration.quickRecordDecodedPath,
+                    wxString::Format(wxT("%s_%s.%s"), wxT("FDV_FromDecoder"), filenameSuffix, extension))
+                    .GetFullPath();
+                log_info("Recording decoded to %s", (const char*)soundFileDecoded.ToUTF8());
+            }
 
 #if !defined(SNDFILE_NO_MP3_SUPPORT)
             if (recordDialog.isMp3Format())
@@ -367,33 +373,18 @@ void MainFrame::OnTogBtnRecord(wxCommandEvent& event)
 
             g_recFromRadioSamples.store(UINT32_MAX, std::memory_order_release); // record until stopped
 
-            if (!recordDialog.isRawRecording())
+            if (recordDialog.isRawRecording())
             {
-                g_sfRecDecoderFile.store(sf_open(soundFile.c_str(), SFM_WRITE, &sfInfo), std::memory_order_release);
-                if(g_sfRecDecoderFile.load(std::memory_order_acquire) == NULL)
+                g_sfRecFile = sf_open(soundFileRaw.c_str(), SFM_WRITE, &sfInfo);
+                if (g_sfRecFile.load(std::memory_order_acquire) == NULL)
                 {
                     wxString strErr = sf_strerror(NULL);
-                    wxMessageBox(strErr, wxT("Couldn't open sound file"), wxOK);
-                    m_audioRecord->SetValue(false);
-                    return;
-                }
-
-                SetStatusText(wxT("Recording file ") + soundFile + wxT(" from decoder"), 0);
-                g_recFileFromDecoder.store(true, std::memory_order_release);
-            }
-            else
-            {
-                g_sfRecFile.store(sf_open(soundFile.c_str(), SFM_WRITE, &sfInfo), std::memory_order_release);
-                if(g_sfRecFile.load(std::memory_order_acquire) == NULL)
-                {
-                    wxString strErr = sf_strerror(NULL);
-                    wxMessageBox(strErr, wxT("Couldn't open sound file"), wxOK);
+                    wxMessageBox(strErr, _("Couldn't open sound file"), wxOK);
                     m_audioRecord->SetValue(false);
                     return;
                 }
             
-                SetStatusText(wxT("Recording file ") + fileName + wxT(" from radio") , 0);
-                g_sfRecFileFromModulator.store(g_sfRecFile.load(std::memory_order_acquire), std::memory_order_release);
+                g_sfRecFileFromModulator = g_sfRecFile.load(std::memory_order_acquire);
             
                 if (!g_tx.load(std::memory_order_acquire))
                 {
@@ -406,6 +397,40 @@ void MainFrame::OnTogBtnRecord(wxCommandEvent& event)
                     g_recFileFromModulator = true;
                 }
             }
+
+            if (recordDialog.isDecodedRecording())
+            {
+                g_sfRecDecoderFile = sf_open(soundFileDecoded.c_str(), SFM_WRITE, &sfInfo);
+                if (g_sfRecDecoderFile.load(std::memory_order_acquire) == NULL)
+                {
+                    wxString strErr = sf_strerror(NULL);
+                    wxMessageBox(strErr, _("Couldn't open sound file"), wxOK);
+                    if (g_sfRecFile.load(std::memory_order_acquire) != nullptr)
+                    {
+                        // Roll back the raw recording opened above.
+                        StopRecFileFromRadio();
+                    }
+                    m_audioRecord->SetValue(false);
+                    return;
+                }
+
+                g_recFileFromDecoder = true;
+            }
+
+            wxString statusText;
+            if (recordDialog.isRawRecording() && recordDialog.isDecodedRecording())
+            {
+                statusText = wxString::Format(_("Recording file %s from radio and file %s from decoder"), soundFileRaw, soundFileDecoded);
+            }
+            else if (recordDialog.isRawRecording())
+            {
+                statusText = wxString::Format(_("Recording file %s from radio"), soundFileRaw);
+            }
+            else
+            {
+                statusText = wxString::Format(_("Recording file %s from decoder"), soundFileDecoded);
+            }
+            SetStatusText(statusText, 0);
 
             m_audioRecord->SetValue(true);
             m_audioRecord->SetBackgroundColour(*wxRED);

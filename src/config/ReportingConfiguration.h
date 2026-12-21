@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -30,9 +30,6 @@ class ReportingConfiguration : public WxWidgetsConfigStore
 public:
     ReportingConfiguration();
     virtual ~ReportingConfiguration() = default;
-    
-    // Old format reporting (FEC-free text field)
-    ConfigurationDataElement<wxString> reportingFreeTextString;
     
     ConfigurationDataElement<bool> reportingEnabled;
     ConfigurationDataElement<wxString> reportingCallsign;
@@ -78,6 +75,10 @@ public:
 
     ConfigurationDataElement<bool> useUTCForReporting;
     
+    // Older versions kept this as /Reporting/FrequencyList, whose frequencies
+    // below 10 MHz (other than 60 m) were LSB dial readings and are now 3 kHz
+    // lower; load() copies one of those over, moved, when nothing is saved
+    // here yet.
     ConfigurationDataElement<std::vector<wxString> > reportingFrequencyList;
 
     ConfigurationDataElement<wxString> freedvReporterTxRowBackgroundColor;
@@ -88,12 +89,21 @@ public:
     ConfigurationDataElement<wxString> freedvReporterMsgRowForegroundColor;
     
     ConfigurationDataElement<bool> reportingFrequencyAsKhz;
+
+    // Show RADE V2 centre frequencies (dial + 1.5kHz, V2 being USB only) in
+    // the GUI instead of dial frequencies. Display only: what's stored, sent
+    // to the radio, the reporters and the logs stays the dial frequency.
+    ConfigurationDataElement<bool> reportingFrequencyAsCentre;
     ConfigurationDataElement<bool> reportingDirectionAsCardinal;
 
     ConfigurationDataElement<wxString> csvLogFilePath;
 
     virtual void load(wxConfigBase* config) override;
     virtual void save(wxConfigBase* config) override;
+
+    // Where a frequency (in the list's units, MHz or kHz) belongs in a
+    // list kept in ascending order: the index of the first entry above it.
+    static size_t SortedFrequencyIndex(std::vector<wxString> const& list, double freq);
 
     // The highest frequency FreeDV takes, in Hz: well past any radio, but
     // short of where a uint64_t of Hz (or a double's precision) runs out.
@@ -106,12 +116,32 @@ public:
     // becomes a frequency, rather than having a made-up one cast out of it.
     static uint64_t DisplayedFrequencyToHz(wxString const& text, bool asKhz);
 
+    // The frequency, in Hz, that a frequency list entry gives as stored in
+    // the configuration -- always MHz in US format ("7.177000"), whatever the
+    // user's locale -- or false if it isn't one.
+    static bool StoredFrequencyToHz(wxString const& text, uint64_t& hz);
+
+    // Where an older version's frequency now is: below 10 MHz, other than
+    // 60 m, it was read off an LSB dial and the same passband is 3 kHz lower
+    // on USB. hz itself where it doesn't move.
+    static uint64_t ShiftedFrequency(uint64_t hz);
+
     // Text typed as a frequency (as for DisplayedFrequencyToHz), written as
     // the predefined frequency list holds it: to the nearest 100 Hz, which is
     // what it shows (four decimals in MHz, one in kHz). Empty if it isn't a
     // frequency, or rounds to none (under 50 Hz), so that the list never has
-    // an entry it shows as "0.0000". Settings adds to the list through this.
+    // an entry it shows as "0.0000" -- one nothing could select to remove.
+    // Settings and the main window both add to the list through this.
     static wxString ListedFrequency(wxString const& text, bool asKhz);
+
+    // A frequency in Hz written as the frequency list writes it (MHz to 4
+    // places, or kHz to 1).
+    static wxString HzToDisplayedFrequency(uint64_t hz, bool asKhz);
+
+    // A frequency as the frequency list writes it, moved by offsetHz (e.g.
+    // between dial and centre), written the same way; empty if it isn't a
+    // frequency, or wouldn't be one after the move.
+    static wxString OffsetDisplayedFrequency(wxString const& text, bool asKhz, int64_t offsetHz);
 };
 
 #endif // REPORTING_CONFIGURATION_H

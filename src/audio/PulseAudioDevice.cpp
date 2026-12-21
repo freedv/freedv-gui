@@ -8,14 +8,14 @@
 //  All rights reserved.
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //=========================================================================
@@ -315,8 +315,10 @@ void PulseAudioDevice::setHelperRealTime()
     DBusConnection* bus = nullptr;
     int result = 0;
 
+    // The GCOVR_EXCL_BR_LINE below: the runners always have a working system
+    // bus, so rtkit's failure arms go untaken.
     dbus_error_init(&error);
-    if (!(bus = dbus_bus_get(DBUS_BUS_SYSTEM, &error)))
+    if (!(bus = dbus_bus_get(DBUS_BUS_SYSTEM, &error))) // GCOVR_EXCL_BR_LINE
     {
         log_warn("Could not connect to system bus: %s", error.message);
     }
@@ -325,7 +327,7 @@ void PulseAudioDevice::setHelperRealTime()
         int minNiceLevel = 0;
         constexpr int ERROR_BUFFER_SIZE = 1024;
         char tmpBuf[ERROR_BUFFER_SIZE];
-        if ((result = rtkit_get_min_nice_level(bus, &minNiceLevel)) < 0)
+        if ((result = rtkit_get_min_nice_level(bus, &minNiceLevel)) < 0) // GCOVR_EXCL_BR_LINE
         {
 #if (_POSIX_C_SOURCE >= 200112L) && !_GNU_SOURCE
             auto rv = strerror_r(-result, tmpBuf, ERROR_BUFFER_SIZE);
@@ -336,7 +338,7 @@ void PulseAudioDevice::setHelperRealTime()
             log_warn("rtkit could not get minimum nice level: %s", tmpBuf);
 #else
             auto ptr = strerror_r(-result, tmpBuf, ERROR_BUFFER_SIZE);
-            if (ptr == nullptr)
+            if (ptr == nullptr) // GCOVR_EXCL_BR_LINE
             {
                 strncpy(tmpBuf, "(null)", 7);
             }
@@ -347,7 +349,7 @@ void PulseAudioDevice::setHelperRealTime()
             log_warn("rtkit could not get minimum nice level: %s", tmpBuf);
 #endif // (_POSIX_C_SOURCE >= 200112L) && !_GNU_SOURCE
         }
-        else if ((result = rtkit_make_high_priority(bus, 0, minNiceLevel)) < 0)
+        else if ((result = rtkit_make_high_priority(bus, 0, minNiceLevel)) < 0) // GCOVR_EXCL_BR_LINE
         {
 #if (_POSIX_C_SOURCE >= 200112L) && !_GNU_SOURCE
             auto rv = strerror_r(-result, tmpBuf, ERROR_BUFFER_SIZE);
@@ -358,7 +360,7 @@ void PulseAudioDevice::setHelperRealTime()
             log_warn("rtkit could not make high priority: %s", tmpBuf);
 #else
             auto ptr = strerror_r(-result, tmpBuf, ERROR_BUFFER_SIZE);
-            if (ptr == nullptr)
+            if (ptr == nullptr) // GCOVR_EXCL_BR_LINE
             {
                 strncpy(tmpBuf, "(null)", 7);
             }
@@ -371,7 +373,7 @@ void PulseAudioDevice::setHelperRealTime()
         }
     }
     
-    if (bus != nullptr)
+    if (bus != nullptr) // GCOVR_EXCL_BR_LINE: null only if the bus call above failed
     {
         dbus_connection_unref(bus);
     }

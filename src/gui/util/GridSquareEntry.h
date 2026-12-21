@@ -6,14 +6,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public License
 //  for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -24,6 +24,7 @@
 #include <wx/colour.h>
 #include <wx/string.h>
 #include <wx/textctrl.h>
+#include <wx/translation.h>
 
 #include "GridSquare.h"
 
@@ -43,8 +44,8 @@ inline void ShowGridSquareValidity(wxTextCtrl* gridSquareCtrl)
     else
     {
         gridSquareCtrl->SetToolTip(
-            wxT("Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, "
-                "optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."));
+            _("Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, "
+              "optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."));
     }
     gridSquareCtrl->Refresh();
 }

@@ -15,6 +15,17 @@ set(FREEDV_SOURCES
     ${CMAKE_BINARY_DIR}/generated/build_date.cpp
 )
 
+# Lets GUI test scripts (test/gui) drive FreeDV. Not for release builds.
+if(UNITTEST)
+    list(APPEND FREEDV_SOURCES test_agent.cpp)
+    if(APPLE)
+        list(APPEND FREEDV_SOURCES test_agent_osx.mm)
+        # (activateIgnoringOtherApps: is deprecated from macOS 14 on, but
+        # still does what's needed here.)
+        set_source_files_properties(test_agent_osx.mm PROPERTIES COMPILE_OPTIONS -Wno-deprecated-declarations)
+    endif(APPLE)
+endif(UNITTEST)
+
 set(FREEDV_LINK_LIBS_OSX
     "-framework AVFoundation"
 )
@@ -41,10 +52,18 @@ macro(DefineFreeDVUnitTest prefix utName)
     target_link_libraries(${utName} PRIVATE ${ARGN})
     target_compile_options(${utName} PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
 
-    # Needed to find codec2/RADE when they're built as part of FreeDV.
-    set_target_properties(
-        ${utName}
-        PROPERTIES BUILD_RPATH "${CMAKE_BUILD_RPATH};${CODEC2_BUILD_DIR}/src;${rade_BINARY_DIR}/src")
+    # Statically built libraries (e.g. libsndfile on Windows) must be installed
+    # before tests that include their headers are compiled.
+    if(FREEDV_STATIC_DEPS)
+        add_dependencies(${utName} ${FREEDV_STATIC_DEPS})
+    endif(FREEDV_STATIC_DEPS)
+
+    # Needed to find librade when it's built as part of FreeDV.
+    if(rade_BINARY_DIR)
+        set_target_properties(
+            ${utName}
+            PROPERTIES BUILD_RPATH "${CMAKE_BUILD_RPATH};${rade_BINARY_DIR}/src")
+    endif()
 
     add_test(NAME ${prefix}_${utName} COMMAND ${CMAKE_CURRENT_BINARY_DIR}/${utName})
     freedv_set_test_pass_criteria(${prefix}_${utName})
@@ -75,10 +94,10 @@ add_subdirectory(rig_control)
 add_subdirectory(sox)
 
 if(UNITTEST)
-DefineFreeDVUnitTest(gui EqDesignTest fdv_sox fdv_util)
+DefineFreeDVUnitTest(gui EqDesignTest fdv_sox FreeDVBackend::fdv_util)
 target_sources(EqDesignTest PRIVATE eq_design.cpp sox_biquad.c)
 
-DefineFreeDVUnitTest(gui VoiceKeyerFileCacheTest fdv_util ${FREEDV_LINK_LIBS})
+DefineFreeDVUnitTest(gui VoiceKeyerFileCacheTest FreeDVBackend::fdv_util ${FREEDV_LINK_LIBS})
 target_sources(VoiceKeyerFileCacheTest PRIVATE voicekeyer_cache.cpp)
 target_include_directories(VoiceKeyerFileCacheTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 FreeDVUnitTestUsesWxWidgets(VoiceKeyerFileCacheTest)
@@ -87,8 +106,27 @@ endif(UNITTEST)
 # WIN32 is needed for Windows GUI apps and is ignored for UNIX like systems.
 # In addition, there are some required OSX-specific code files for platform specific handling.
 if(APPLE)
-    set(RES_FILES freedv.icns)
-    set_source_files_properties(freedv.icns PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+    # The icon: Assets.car for macOS 11 and later (CFBundleIconName), and
+    # freedv.icns for whatever only reads CFBundleIconFile. Both are made
+    # from contrib/icon/FreeDV.icon by contrib/icon/update-icons.sh.
+    set(RES_FILES freedv.icns Assets.car)
+    set_source_files_properties(freedv.icns Assets.car PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
+
+    # Translations go in Contents/Resources/<lang>.lproj, where wxWidgets
+    # looks for them by default.
+    set(FREEDV_BUNDLE_LOCALIZATIONS "<string>en</string>")
+    foreach(lang ${FREEDV_LINGUAS})
+        string(APPEND FREEDV_BUNDLE_LOCALIZATIONS "\n\t\t<string>${lang}</string>")
+    endforeach(lang)
+    foreach(mo_file ${FREEDV_MO_FILES})
+        get_filename_component(mo_dir ${mo_file} DIRECTORY)
+        get_filename_component(mo_dir ${mo_dir} DIRECTORY)
+        get_filename_component(lang ${mo_dir} NAME)
+        set_source_files_properties(${mo_file} PROPERTIES
+            GENERATED TRUE
+            MACOSX_PACKAGE_LOCATION "Resources/${lang}.lproj")
+        list(APPEND RES_FILES ${mo_file})
+    endforeach(mo_file)
     add_executable(FreeDV MACOSX_BUNDLE ${FREEDV_SOURCES} ${RES_FILES})
     set_target_properties(FreeDV PROPERTIES
         BUNDLE True
@@ -105,12 +143,28 @@ else()
     add_executable(freedv WIN32 ${FREEDV_SOURCES} ${RES_FILES})
 endif(APPLE)
 
+if(UNITTEST)
+    if(APPLE)
+        target_compile_definitions(FreeDV PRIVATE ENABLE_TEST_AGENT)
+    else(APPLE)
+        target_compile_definitions(freedv PRIVATE ENABLE_TEST_AGENT)
+    endif(APPLE)
+endif(UNITTEST)
+
+if(TARGET freedv_translations)
+    if(APPLE)
+        add_dependencies(FreeDV freedv_translations)
+    else(APPLE)
+        add_dependencies(freedv freedv_translations)
+    endif(APPLE)
+endif(TARGET freedv_translations)
+
 if(APPLE)
 target_compile_options(FreeDV PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
-target_link_libraries(FreeDV fdv_audio fdv_audio_pipeline fdv_audio_pipeline_extra fdv_config fdv_gui_controls fdv_gui_dialogs fdv_gui_util fdv_logging fdv_os_wrapper fdv_rig_control fdv_reporting fdv_sox fdv_util codec2 git_version)
+target_link_libraries(FreeDV fdv_audio FreeDVBackend::fdv_audio_pipeline fdv_audio_pipeline_extra fdv_config fdv_gui_controls fdv_gui_dialogs fdv_gui_util fdv_logging FreeDVBackend::fdv_os_wrapper fdv_rig_control FreeDVBackend::fdv_reporting fdv_sox FreeDVBackend::fdv_util git_version)
 else(APPLE)
 target_compile_options(freedv PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
-target_link_libraries(freedv fdv_audio fdv_audio_pipeline fdv_audio_pipeline_extra fdv_config fdv_gui_controls fdv_gui_dialogs fdv_gui_util fdv_logging fdv_os_wrapper fdv_rig_control fdv_reporting fdv_sox fdv_util codec2 git_version)
+target_link_libraries(freedv fdv_audio FreeDVBackend::fdv_audio_pipeline fdv_audio_pipeline_extra fdv_config fdv_gui_controls fdv_gui_dialogs fdv_gui_util fdv_logging FreeDVBackend::fdv_os_wrapper fdv_rig_control FreeDVBackend::fdv_reporting fdv_sox FreeDVBackend::fdv_util git_version)
 endif(APPLE)
 
 # Add dependencies for other statically built libraries, if applicable.
@@ -255,6 +309,10 @@ else(APPLE)
 install(TARGETS freedv
     RUNTIME DESTINATION bin
 )
+# (Set when librade's installed along with FreeDV: see BuildFreeDVBackend.cmake.)
+if(FREEDV_INSTALL_RPATH)
+    set_target_properties(freedv PROPERTIES INSTALL_RPATH "${FREEDV_INSTALL_RPATH}")
+endif()
 endif(APPLE)
 
 # Custom commands to build OSX images.
@@ -280,7 +338,6 @@ if(APPLE)
         set(SANITIZER_LIB_NAME libclang_rt.asan_osx_dynamic.dylib)
     endif()
 
-    # Get folder containing libasan so we don't need to enter it to macdylibbundler.
     execute_process(
         COMMAND ${CMAKE_C_COMPILER} -print-file-name=${SANITIZER_LIB_NAME}
         OUTPUT_VARIABLE CLANG_SANITIZER_FILE
@@ -290,9 +347,9 @@ if(APPLE)
         TARGET FreeDV
         POST_BUILD
         COMMAND rm -rf dist_tmp FreeDV.dmg || true
-        COMMAND DYLD_LIBRARY_PATH=${CODEC2_BUILD_DIR}/src:${portaudio_BINARY_DIR}:${DYLD_LIBRARY_PATH} ${CMAKE_SOURCE_DIR}/macdylibbundler/dylibbundler ARGS -od -b -x FreeDV.app/Contents/MacOS/FreeDV -d FreeDV.app/Contents/libs -p @loader_path/../libs/ -i /usr/lib -s ${CODEC2_BUILD_DIR}/src -s ${CMAKE_BINARY_DIR}/codec2_build/src ${PORTAUDIO_BUNDLE_ARG} -s ${rade_BINARY_DIR}/src -s `dirname ${CLANG_SANITIZER_FILE}` -ns
+        COMMAND DYLD_LIBRARY_PATH=${portaudio_BINARY_DIR}:${DYLD_LIBRARY_PATH} ${CMAKE_SOURCE_DIR}/macdylibbundler/dylibbundler ARGS -od -b -x FreeDV.app/Contents/MacOS/FreeDV -d FreeDV.app/Contents/libs -p @loader_path/../libs/ -i /usr/lib ${PORTAUDIO_BUNDLE_ARG} -s ${rade_BINARY_DIR}/src -s `dirname ${CLANG_SANITIZER_FILE}` -ns
         COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/clean-duplicate-rpaths.sh FreeDV.app/
-        COMMAND cp ARGS ${CMAKE_CURRENT_SOURCE_DIR}/freedv.icns FreeDV.app/Contents/Resources
+        COMMAND cp ARGS ${CMAKE_CURRENT_SOURCE_DIR}/freedv.icns ${CMAKE_CURRENT_SOURCE_DIR}/Assets.car FreeDV.app/Contents/Resources
         COMMAND rm ARGS -rf FreeDV.app/Contents/Frameworks
         COMMAND mkdir ARGS FreeDV.app/Contents/Frameworks
         
@@ -305,7 +362,7 @@ if(APPLE)
         add_custom_target(release
             COMMAND ${CMAKE_SOURCE_DIR}/cmake/macos_build_dmg.sh ${CMAKE_CURRENT_BINARY_DIR}/FreeDV.app
             COMMAND codesign --timestamp -i org.freedv.freedv --sign ${MACOS_CODESIGN_IDENTITY} FreeDV.dmg
-            COMMAND xcrun notarytool submit ./FreeDV.dmg --keychain-profile ${MACOS_CODESIGN_KEYCHAIN_PROFILE} --wait 
+            COMMAND ${CMAKE_SOURCE_DIR}/cmake/macos_notarize.sh ./FreeDV.dmg ${MACOS_CODESIGN_KEYCHAIN_PROFILE}
             COMMAND xcrun stapler staple ./FreeDV.dmg
             DEPENDS FreeDV)
     else(MACOS_CODESIGN_KEYCHAIN_PROFILE)

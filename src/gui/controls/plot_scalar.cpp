@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -32,6 +32,8 @@
 #include <map>
 #include <memory>
 #include <vector>
+
+#include "defines.h"
 
 #include "plot_scalar.h"
 
@@ -113,6 +115,8 @@ static const int DOT_DASH_PATTERN[] = { 3, 1, 1, 1 };
 // GDI+ draws both end points of a 1 px line, so a run of n pixels is a line n - 1 long;
 // it draws nothing for a line with no length, though, so single pixels go into dots
 // as 1x1 squares to fill instead.
+// GCOVR_EXCL_START: only called when CACHE_GRID_PATHS, which is true only on
+// Windows; the coverage job runs the tests on Linux.
 static void addDashedLine_(wxGraphicsPath& path, wxGraphicsPath& dots,
                            wxDouble x1, wxDouble y1, wxDouble x2, wxDouble y2,
                            const int* pattern, int patternLength)
@@ -142,6 +146,7 @@ static void addDashedLine_(wxGraphicsPath& path, wxGraphicsPath& dots,
         pos = end;
     }
 }
+// GCOVR_EXCL_STOP
 
 #if defined(_WIN32)
 // Everything drawn directly is opaque and unantialiased, so copying pixels gives the same
@@ -163,23 +168,19 @@ PlotScalar::PlotScalar(wxWindow* parent,
                        float  graticule_t_step,   // time step of x (time) axis graticule in seconds
                        float  graticule_a_step,   // step of amplitude axis graticule
                        const char a_fmt[],        // printf format string for amplitude axis labels
-                       int    mini,               // true for mini-plot - don't draw graticule
                        const char* plotName,
                        bool halfPlot,
-                       float defaultVal,
-                       bool disableFirstLastLabels)
+                       float defaultVal)
     : PlotPanel(parent, plotName)
 {
-    // XXX - FreeDV only supports English but makes a best effort to at least use regional formatting
-    // for e.g. numbers. Thus, we only need to override layout direction.
-    SetLayoutDirection(wxLayout_LeftToRight);
+    WXWIDGETS_SET_LAYOUT_DIRECTION;
     
     plotArea_ = nullptr;
     plotLines_ = nullptr;
     plotSurface_ = nullptr;
     addedPoints_ = 0;
     halfPlot_ = halfPlot;
-    disableFirstLastLabels_ = disableFirstLastLabels;
+    lineWidth_ = 1;
 
     int i;
 
@@ -195,9 +196,6 @@ PlotScalar::PlotScalar(wxWindow* parent,
     assert(strlen(a_fmt) < 15);
     memset(m_a_fmt, 0, sizeof(m_a_fmt));
     strncpy(m_a_fmt, a_fmt, sizeof(m_a_fmt) - 1);
-    m_mini = mini;
-    m_bar_graph = 0;
-    m_logy = 0;
     leftOffset_ = 0;
     bottomOffset_ = 0;
 
@@ -252,22 +250,6 @@ void PlotScalar::add_new_sample(float sample)
 }
 
 //----------------------------------------------------------------
-// add_new_samples()
-//----------------------------------------------------------------
-void  PlotScalar::add_new_samples(float samples[], int length)
-{
-    int i;
-
-    for(i = 0; i < m_samples-length; i++)
-        m_mem[i] = m_mem[i+length];
-    
-    for(i = m_samples-length; i < m_samples; i++)
-        m_mem[i] = *samples++;
-
-    addedPoints_ += length;
-}
-
-//----------------------------------------------------------------
 // add_new_short_samples()
 //----------------------------------------------------------------
 void  PlotScalar::add_new_short_samples(short samples[], int length, float scale_factor)
@@ -294,8 +276,6 @@ void  PlotScalar::add_new_short_samples(short samples[], int length, float scale
 
 bool PlotScalar::repaintAll_(wxPaintEvent&)
 {
-    if (m_mini) return true;
-
     wxRect plotRegion(
         PLOT_BORDER + leftOffset_, 
         PLOT_BORDER,
@@ -316,19 +296,12 @@ bool PlotScalar::repaintAll_(wxPaintEvent&)
 
 void PlotScalar::refreshData()
 {
-    if (!m_mini)
-    {
-        wxRect plotRegion(
-            PLOT_BORDER + leftOffset_, 
-            PLOT_BORDER,
-            m_rGrid.GetWidth(),
-            m_rGrid.GetHeight());
-        RefreshRect(plotRegion);
-    }
-    else
-    {
-        Refresh();
-    }
+    wxRect plotRegion(
+        PLOT_BORDER + leftOffset_, 
+        PLOT_BORDER,
+        m_rGrid.GetWidth(),
+        m_rGrid.GetHeight());
+    RefreshRect(plotRegion);
 }
 
 //----------------------------------------------------------------
@@ -343,16 +316,10 @@ void PlotScalar::draw(wxGraphicsContext* ctx, bool repaintDataOnly)
 
     m_rCtrl = GetClientRect();
     m_rGrid = m_rCtrl;
-    if (!m_mini)
-        m_rGrid = m_rGrid.Deflate(PLOT_BORDER + (leftOffset_/2), (PLOT_BORDER + (bottomOffset_/2)));
+    m_rGrid = m_rGrid.Deflate(PLOT_BORDER + (leftOffset_/2), (PLOT_BORDER + (bottomOffset_/2)));
 
     // black background
-    int plotX = 0, plotY = 0, plotWidth = 0, plotHeight = 0;
-    if (!m_mini)
-    {
-        plotX = PLOT_BORDER + leftOffset_;
-        plotY = PLOT_BORDER;
-    }
+    int plotX = PLOT_BORDER + leftOffset_, plotY = PLOT_BORDER, plotWidth = 0, plotHeight = 0;
 
     plotWidth = m_rGrid.GetWidth();
     plotHeight = m_rGrid.GetHeight();
@@ -486,7 +453,7 @@ void PlotScalar::draw(wxGraphicsContext* ctx, bool repaintDataOnly)
 
     wxPen pen;
     pen.SetColour(DARK_GREEN_COLOR);
-    pen.SetWidth(1);
+    pen.SetWidth(lineWidth_);
     if (!DRAW_DIRECTLY && !useSurface)
     {
         plotAreaDC_->SetPen(pen);
@@ -523,59 +490,23 @@ void PlotScalar::draw(wxGraphicsContext* ctx, bool repaintDataOnly)
 
         x = index_to_px * i;
 
-        // put inside plot window
+        // put inside plot window. The first sample too: when the plot has
+        // more pixels than samples, the pixels before the second sample would
+        // otherwise keep INT_MAX/INT_MIN, a point far outside the plot that
+        // stopped the whole trace being drawn on macOS.
 
-        if (m_bar_graph) {
+        for (int x2 = x; x2 <= std::ceil(index_to_px * (i + 1)) && x2 < plotWidth; x2++)
+        {
+            auto item = &lineMap_[x2];
+            item->y1 = std::min(item->y1, y);
 
-            if (m_logy) {
-
-                // can't take log(0)
-
-                assert(m_a_min > 0.0); 
-                assert(m_a_max > 0.0);
-
-                float norm = (log10(a) - log10(m_a_min))/(log10(m_a_max) - log10(m_a_min));
-                y = plotHeight*(1.0 - norm);
-            } else {
-                y = plotHeight - a_to_py * a + m_a_min*a_to_py;
-            }
-
-            // use points to make a bar graph
-
-            int x1, x2, y1;
-
-            x1 = index_to_px * ((float)i - 0.5);
-            x2 = index_to_px * ((float)i + 0.5);
-            y1 = plotHeight;
-            x1 += PLOT_BORDER + leftOffset_; x2 += PLOT_BORDER + leftOffset_;
-            y1 += PLOT_BORDER;
-
-            wxGraphicsPath path = ctx->CreatePath();
-            path.MoveToPoint(x1, y1);
-            path.AddLineToPoint(x1, y);
-            path.AddLineToPoint(x2, y);
-            path.AddLineToPoint(x2, y1);
-            ctx->StrokePath(path);
-        }
-        else {
-            // The first sample too: when the plot has more pixels than
-            // samples, the pixels before the second sample would otherwise
-            // keep INT_MAX/INT_MIN, a point far outside the plot that stopped
-            // the whole trace being drawn on macOS.
-            for (int x2 = x; x2 <= std::ceil(index_to_px * (i + 1)) && x2 < plotWidth; x2++)
+            if (!halfPlot_)
             {
-                auto item = &lineMap_[x2];
-                item->y1 = std::min(item->y1, y);
-
-                if (!halfPlot_)
-                {
-                    item->y2 = std::max(item->y2, y);
-                }
+                item->y2 = std::max(item->y2, y);
             }
         }
     }
 
-    if (!m_bar_graph)
     {
         wxGraphicsContext* plotCtx = nullptr;
         if (DRAW_DIRECTLY)
@@ -795,33 +726,23 @@ void PlotScalar::drawGraticuleFast(wxGraphicsContext* ctx, bool repaintDataOnly)
     for(t=0; t<=m_t_secs; t+=m_graticule_t_step)
     {
         x = t*sec_to_px;
-        if (m_mini && drawPlotLines) 
+        if (drawPlotLines) strokeGridLine(verticalLines, x, plotHeight, x, 0);
+        x += PLOT_BORDER + leftOffset_;
+        if (!repaintDataOnly) 
         {
-            strokeGridLine(verticalLines, x, plotHeight, x, 0);
-        }
-        else 
-        {
-            if (drawPlotLines) strokeGridLine(verticalLines, x, plotHeight, x, 0);
-            x += PLOT_BORDER + leftOffset_;
-            if (!repaintDataOnly) 
+            snprintf(buf, STR_LENGTH, "%2.0fs", (m_t_secs - t));
+            GetTextExtent(buf, &text_w, &text_h);
+            int left = x - text_w/2;
+            if (t == 0)
             {
-                snprintf(buf, STR_LENGTH, "%2.0fs", (m_t_secs - t));
-                GetTextExtent(buf, &text_w, &text_h);
-                int left = x - text_w/2;
-                if (t == 0)
-                {
-                    left += text_w/2;
-                }
-                else if (t == m_t_secs)
-                {
-                    left -= text_w/2;
-                }
-                
-                if (!disableFirstLastLabels_ || (t > 0 && t < m_t_secs))
-                {
-                    ctx->DrawText(buf, left, plotHeight + PLOT_BORDER + YBOTTOM_TEXT_OFFSET);
-                }
+                left += text_w/2;
             }
+            else if (t == m_t_secs)
+            {
+                left -= text_w/2;
+            }
+
+            ctx->DrawText(buf, left, plotHeight + PLOT_BORDER + YBOTTOM_TEXT_OFFSET);
         }
     }
 
@@ -830,53 +751,26 @@ void PlotScalar::drawGraticuleFast(wxGraphicsContext* ctx, bool repaintDataOnly)
     if (drawPlotLines && !DRAW_DIRECTLY) plotCtx->SetPen(m_penDotDash);
     for(a=m_a_min; a<=m_a_max; ) 
     {
-        if (m_logy) 
+        y = plotHeight - a*a_to_py + m_a_min*a_to_py;
+        if (drawPlotLines) strokeGridLine(horizontalLines, 0, y, plotWidth, y);
+        y += PLOT_BORDER;
+        if (!repaintDataOnly)
         {
-            float norm = (log10(a) - log10(m_a_min))/(log10(m_a_max) - log10(m_a_min));
-            y = plotHeight*(1.0 - norm);
-        }
-        else 
-        {
-            y = plotHeight - a*a_to_py + m_a_min*a_to_py;
-        }
-        if (m_mini && drawPlotLines) 
-        {
-            strokeGridLine(horizontalLines, 0, y, plotWidth, y);
-        }
-        else 
-        {
-            if (drawPlotLines) strokeGridLine(horizontalLines, 0, y, plotWidth, y);
-            y += PLOT_BORDER;
-            if (!repaintDataOnly)
-            {
-                // Avoid "-0.0" from floating point drift when accumulating
-                // m_graticule_a_step from m_a_min (e.g. -1.0 + 0.2*5 != 0.0).
-                float labelValue = (fabsf(a) < m_graticule_a_step * 0.001f) ? 0.0f : a;
-                snprintf(buf, STR_LENGTH, m_a_fmt, labelValue);
-                GetTextExtent(buf, &text_w, &text_h);
-                auto top = y - text_h/2;
+            // Avoid "-0.0" from floating point drift when accumulating
+            // m_graticule_a_step from m_a_min (e.g. -1.0 + 0.2*5 != 0.0).
+            float labelValue = (fabsf(a) < m_graticule_a_step * 0.001f) ? 0.0f : a;
+            snprintf(buf, STR_LENGTH, m_a_fmt, labelValue);
+            GetTextExtent(buf, &text_w, &text_h);
+            auto top = y - text_h/2;
 
-                if (!disableFirstLastLabels_ || (a > m_a_min && a < m_a_max))
-                {
-                    ctx->DrawText(buf, PLOT_BORDER + leftOffset_ - text_w - XLEFT_TEXT_OFFSET, top);
-                }
-            }
+            ctx->DrawText(buf, PLOT_BORDER + leftOffset_ - text_w - XLEFT_TEXT_OFFSET, top);
         }
  
-        if (m_logy) 
-        {
-            // m_graticule_a_step ==  0.1 means 10 steps/decade
-            float log10_step_size = floor(log10(a));
-            a += pow(10,log10_step_size);
-        }
-        else 
-        {
-            a += m_graticule_a_step;
-        }
+        a += m_graticule_a_step;
    }
 
-   int plotX = m_mini ? 0 : PLOT_BORDER + leftOffset_;
-   int plotY = m_mini ? 0 : PLOT_BORDER;
+   int plotX = PLOT_BORDER + leftOffset_;
+   int plotY = PLOT_BORDER;
 
    if (DRAW_DIRECTLY)
    {
@@ -947,11 +841,6 @@ void PlotScalar::drawGraticuleFast(wxGraphicsContext* ctx, bool repaintDataOnly)
    ctx->DrawBitmap(plotLinesBMP_, plotX, plotY, plotWidth, plotHeight);
 }
 
-void PlotScalar::clearSamples()
-{
-    memset(m_mem, 0, sizeof(float) * m_samples);
-}
-
 //----------------------------------------------------------------
 // OnSize()
 //----------------------------------------------------------------
@@ -968,22 +857,12 @@ void PlotScalar::OnSize(wxSizeEvent&)
         leftOffset_ = std::max(leftOffset_, text_w);
         bottomOffset_ = std::max(bottomOffset_, text_h);
 
-        if (m_logy)
-        {
-            // m_graticule_a_step ==  0.1 means 10 steps/decade
-            float log10_step_size = floor(log10(a));
-            a += pow(10,log10_step_size);
-        }
-        else
-        {
-            a += m_graticule_a_step;
-        }
+        a += m_graticule_a_step;
     }
 
     m_rCtrl = GetClientRect();
     m_rGrid = m_rCtrl;
-    if (!m_mini)
-        m_rGrid = m_rGrid.Deflate(PLOT_BORDER + (leftOffset_/2), (PLOT_BORDER + (bottomOffset_/2)));
+    m_rGrid = m_rGrid.Deflate(PLOT_BORDER + (leftOffset_/2), (PLOT_BORDER + (bottomOffset_/2)));
 
     if (plotArea_ != nullptr)
     {

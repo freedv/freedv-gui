@@ -23,41 +23,29 @@ bugfixes required for an unsupported platform may be deferred or rejected, espec
 if there is impact to supported platforms. Requests for official support of new platforms 
 should go through our existing [Feature Request process](https://github.com/freedv/freedv-gui/issues/new?template=feature_request.yml).
 
-## Easy Setup
+## Setup Wizard
 
-Upon starting FreeDV for the first time, the Easy Setup dialog will appear. This
+Upon starting FreeDV for the first time, the Setup Wizard dialog will appear. This
 is a streamlined setup process for FreeDV optimized for hardware commonly used
-by amateur radio operators and is divided into three sections:
+by amateur radio operators and is divided into four sections:
 
-1. Sound card configuration,
+1. Receive audio,
+2. Transmit audio,
 2. CAT/PTT control, and
 3. Reporting.
 
-These sections are shown below:
-
-![Easy Setup dialog](contrib/easy_setup.png)
-
-Note that you can always return to this dialog by going to *Tools - Easy Setup*.
+Note that you can always return to this dialog by going to *Settings->Setup Wizard*.
 
 ### Sound Card Configuration
 
-To configure your sound card(s) using Easy Setup, simply select the sound device 
+To configure your sound card(s) using the Setup Wizard, simply select the sound device(s)
 associated with your radio and the microphone and speaker devices you wish to use
 to hear decoded audio as well as to transmit audio. If you're setting up a receive-only
-station, you can choose "None" for the transmit audio device.
-
-Additionally, if you are using a Flex 6000 series radio on the Windows platform, 
-FreeDV will automatically select the DAX TX sound device. It is necessary only to 
-select the correct "slice" for the radio sound device and the two devices to use for 
-analog receive and transmit (e.g. your computer's built in microphone and speaker devices).
-
-Note that some configurations (for example, SDR setups involving multiple radio sound
-devices) may not be able to be configured with Easy Setup. For those, you can choose
-the "Advanced" button and proceed to "Advanced Setup" below.
+station, you can check "Receive only" when prompted.
 
 ### CAT/PTT control
 
-Easy Setup supports three methods of radio control:
+Setup Wizard supports three methods of radio control:
 
 1. No radio control (e.g. using a VOX audio device such as SignaLink),
 2. Hamlib or OmniRig CAT control, and
@@ -68,11 +56,6 @@ appear. For Hamlib, these are typically the type of radio you're using as well a
 serial port it's connected to (or TCP/IP hostname:port). Serial port PTT control requires 
 the serial port your radio is using as well as whether your radio's PTT is triggered
 via the RTS or DTR pin (and the required polarity for either).
-
-If required, the "Advanced" button in this section will allow you to configure PTT input
-(e.g. for a footswitch) and additional VOX related options. The "Test" button will
-emit a constant carrier on the selected radio sound device as well as enable PTT to allow
-you to adjust your radio sound levels (see "Sound Card Levels" below).
 
 ### Reporting
 
@@ -100,13 +83,12 @@ For more information about the reporting feature, see the "FreeDV Reporting" sec
 For this setup, you just need the basic sound hardware in your computer, 
 for example a microphone/speaker on your computer.
 
-1. Open the *Tools - Audio Config* Dialog
-1. At the bottom select *Receive* Tab
+1. Open the *Setings - Edit Settings* Dialog
+1. At the bottom select *RX Audio* Tab
 1. In *Input To Computer From Radio* select your default sound input device (usually at the top)
 1. In the *Output From Computer To Speaker/Headphones* window select your default sound output device (usually at the top)
-1. At the bottom select *Transmit* Tab
-1. In *Input From Microphone To Computer* window select *none*
-1. In *Output From Computer To Radio* window select *none*
+1. At the bottom select *TX Audio* Tab
+1. Check "Receive only"
 1. Press OK to close the dialog
 
 When you press Start FreeDV will start decoding any incoming signals
@@ -199,6 +181,17 @@ Hamlib comes with a default serial rate for each radio.  If your radio
 has a different serial rate change the Serial Rate drop down box to
 match your radio.
 
+Hamlib also chooses how the serial port's flow control is handled, which
+for some radios means waiting for a CTS line that never comes: USB to
+serial interfaces often carry only the TX, RX and ground wires.  If FreeDV
+times out while connecting to a radio that works with other programs,
+change the Serial Handshake drop down box to "None".  "Default" leaves
+whatever Hamlib has for the radio in place.  Importing settings from WSJT-X
+(or WS, JTDX or JS8Call) in the Setup Wizard brings its handshake setting
+across too.  With "None" or "XONXOFF", FreeDV also turns the serial port's
+RTS line off, as some radios transmit while it's on; check "Force RTS"
+if your interface needs it (for example, to power it).
+
 When **Test** is pressed, the "Serial Params" field is populated and
 displayed.  This will help track down any mismatches between Hamlib
 and your radio.
@@ -258,10 +251,10 @@ generate 0.2dB steps whilst hovering anywhere over the TX Attenuation
 control area. Values below 0 dB attenuate the transmit signal.
 
 When FreeDV is running, you can observe the sound card signals in the
-main window tabs (From Radio, From Mic, To Speaker).
+main window tabs (From Radio, From Mic, To Mod, To Speaker).
 
 1. On receive, FreeDV is not very sensitive to the **From Radio**
-level, adjust so it is mid-range and not clipping.  FreeDV uses phase
+level, adjust so that the Level meter is around 75% scale and not clipping.  FreeDV uses phase
 shift keying (PSK) so is not sensitive to amplitude.
 
 1. The transmit level from your computer to your radio is important.
@@ -292,10 +285,16 @@ a poor SNR at the receiver.  This is a very common problem.
    frequency entry) and load any saved attenuation value for the new band.
    When a band is left the current values for that band are saved immediately.
    
- 1. FreeDV 700D and 700E can drive your transmitter at an average power of 40% of its peak power rating.  For example 40W RMS for a 100W PEP radio. Make sure your transmitter can handle continuous power output at these levels, and reduce the power if necessary.
+1. RADE can drive your transmitter at an average power of 45 to 55% of its peak power rating.  For example 45W RMS for a 100W PEP radio. Make sure your transmitter can handle continuous power output at these levels, and reduce the power if necessary. More information can be found in the "Operator Tips" section of the [RADE introduction document](https://github.com/drowe67/radae/blob/main/doc/rade_intro_waveform.pdf).
 
-1. Adjust the microphone audio so the peaks are not clipping, and the
-average is about half the maximum.
+1. Adjust the microphone audio using your operating system's volume settings so the peaks are not clipping, 
+and the average is about 75% of max scale on the Level meter. If additional adjustments are needed, the "Mic Level"
+slider on the right hand side of the main window will allow you to adjust audio levels +/- 20 dB. The "From Mic" tab 
+will show audio after Mic Level adjustments, but before AGC (if enabled). If additional adjustments are performed,
+the peaks in this plot should not exceed approximately +/- 0.5.  
+
+1. AGC is enabled by default and is recommended that it remain on. If desired, it can be disabled by going to Tools->Filters.
+The "To Mod" plot shows the audio that will ultimately be transmitted out over the air, after AGC (if enabled) processing.
 
 ## Audio Processing
 
@@ -314,22 +313,40 @@ demodulator.
 
 ## USB or LSB?
 
-FreeDV currently follows the same conventions for upper and lower sideband as are used for amateur SSB. As an aid to this, FreeDV will show the current mode on the bottom of the window upon pressing the Start button if Hamlib is enabled and your radio supports retrieving frequency and mode information over CAT. If your radio is using an unexpected mode (e.g. LSB on 20 meters), it will display that mode on the bottom of the window next to the Clear button in red letters. When a session is not active, Hamlib isn't enabled, or if your radio doesn't support retrieving frequency and mode over CAT, it will remain grayed out with "unk" displaying instead of the mode (for "unknown").
+FreeDV has standardized on upper sideband for RADE, regardless of the location in the band. As an aid to this, FreeDV will show the current mode on the bottom of the window upon pressing the Start button if Hamlib is enabled and your radio supports retrieving frequency and mode information over CAT. If your radio is using an unexpected mode, it will display that mode on the bottom of the window next to the Clear button in red letters. When a session is not active, Hamlib isn't enabled, or if your radio doesn't support retrieving frequency and mode over CAT, it will remain grayed out with "unk" displaying instead of the mode (for "unknown").
+
+Note that if in Analog mode, FreeDV will use the appropriate sideband for the band.  To ensure that the same portion of spectrum is used by both digital and analog modes FreeDV will adjust the radio frequency by +3kHz on the legacy LSB bands. i.e. 40, 80 and 160 meters. (For example, 7177 kHz becomes 7180 kHz when the Analog button is pushed.)
+
+### Dial or Center Frequency
+
+By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 is always on USB, its signal is centered
+1.5kHz above the dial, and some operators prefer to see that center frequency instead. To do this, select "Center" for
+"Show frequencies as" in Settings->Edit Settings->Rig Control. With "Center" selected:
+
+* The frequency box in the main window is labeled "Center Freq." and shows and accepts center frequencies (e.g. 14.2375
+  for a dial of 14.2360). Hovering over it shows the matching dial frequency and the radio's mode, e.g. "14.2360MHz USB
+  dial" (or "LSB" if the radio is on the wrong sideband). Hovering over a frequency in its drop-down list shows that
+  frequency's USB dial in the same way.
+* The Predefined Frequencies list in Settings->Edit Settings->Rig Control shows and accepts center frequencies.
+* The waterfall and spectrum plots are labeled relative to the center of the signal (0 at the center, 1.5kHz above the dial).
+* The frequency column in the Tools->FreeDV Reporter window is titled "Ctr MHz" (or "Ctr kHz") and shows each station's
+  center frequency. Column filters on it take center frequencies.
+
+Hovering over a station's frequency in the FreeDV Reporter window shows the sideband it reports (e.g. "USB"), and with
+"Center" selected its dial frequency too (e.g. "14.2360MHz USB dial"). On Linux this is shown even when the FreeDV
+Reporter window isn't the active one.
+
+Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
+the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
+the same frequencies, and the FreeDV Reporter website continues to show dial frequencies. In Analog mode FreeDV always
+shows the dial frequency.
+
 ## Transceiver Filters
 
 For most FreeDV use, your radio's receive and transmit filters should be set to the widest possible (typically around 3 kHz). 
 This allows easy switching between analog mode as well as the various FreeDV modes. There has not been any testing done to
 definitively confirm whether narrower bandwidths help with reception of FreeDV. Additionally, FreeDV already performs its own 
 transmit filtering, so using additional narrow filtering on the radio will likely have little benefit (again, untested).
-
-For reference, the channel widths of the currently supported modes are below:
-
-| Mode | Width (kHz) |
-| --- | --- |
-| 1600 | 1.125 |
-| 700D | 1.000 |
-| 700E | 1.500 |
-| RADEV1 | 1.500 |
 
 # Voice Keyer
 
@@ -339,12 +356,12 @@ receive to see if anyone is replying.  If you press the space bar or click
 the XMIT button, the voice keyer stops.  If a signal with a valid sync is 
 received for a few seconds the voice keyer also stops.
 
-The Audio tab inside Tools-Options can be used to select the wave file, set 
+The Audio tab inside Settings-Edit Settings can be used to select the wave file, set 
 the RX delay, and number of times the TX/RX cycle repeats.
 
 Additional options are also available if you right-click on the Voice Keyer button:
 
-* "Use another voice keyer file": Allows you to trigger the voice keyer using a different file from the one configured in Tools->Options.
+* "Use another voice keyer file": Allows you to trigger the voice keyer using a different file from the one configured in Settings->Edit Settings.
 * "Record new voice keyer file": Triggers transmit and records your microphone audio to a file that you select. Pushing the Voice Keyer button will stop recording.
 * "Monitor transmitted audio": Allows monitoring of audio while transmitting the voice keyer file. If enabled, a checkmark will appear next to this option.
 
@@ -358,11 +375,28 @@ will appear next to this menu option when enabled.
 # Quick Record
 
 To quickly record incoming signals from the radio, a 'Record' button is provided
-in the main window. Clicking this button will create a file beginning with the
-name "FreeDV_FromRadio" and containing the current date and time. Clicking 'Record'
-again will stop recording.
+in the main window. Clicking this button opens a dialog that lets you choose what
+to record:
 
-The Audio tab inside Tools-Options allows control of where these recordings are
+* "Off Air": records the raw audio coming in from the radio (while transmitting,
+  the modulated audio being sent to the radio instead). Files are named
+  "FDV_FromRadio" followed by the current date and time, plus an optional suffix.
+* "Decoded": records the decoded audio coming out of the demodulator. Files are
+  named "FDV_FromDecoder" in the same way. Decoded recordings can optionally be
+  saved as MP3.
+* "Both": records both of the above at the same time to two separate files, both
+  as 16-bit 48 kHz WAV. Note that the decoded recording only starts once the
+  modem syncs, and lags the off-air recording by the modem's processing delay,
+  so the two files can be aligned in an audio editor. While transmitting in
+  half-duplex mode the decoded recording is silent (or contains the monitored
+  microphone audio if "Monitor transmitted audio" is enabled).
+
+Clicking 'Record' again will stop recording (all active files if "Both" was
+chosen).
+
+All recordings are 16-bit, 48 kHz, mono.
+
+The Audio tab inside Settings-Edit Settings allows control of where these recordings are
 saved. By default, this is inside the current user's Documents folder.
 
 # Multiple Configurations
@@ -416,7 +450,7 @@ appear as follows:
 # FreeDV Reporting
 
 FreeDV has the ability to send FreeDV signal reports to various online spotting services
-by enabling the option in Tools-Options (in the Reporting tab) and specifying your callsign 
+by enabling the option in Settings-Edit Settings (in the Reporting tab) and specifying your callsign 
 and Maidenhead grid square. When enabled, this causes FreeDV to disable the free form **Txt Msg** 
 field and only transmit the **Callsign** field. As this uses a different encoding format 
 from the free-form text field, both sides of the contact must have this enabled for the 
@@ -434,23 +468,37 @@ along with the reporting feature as a whole:
 * [FreeDV Reporter](https://qso.freedv.org/) -- also accessible via the Tools->FreeDV Reporter menu option.
 
 The frequency that FreeDV reports is set by changing the "Report Frequency" drop down box in the main window. This 
-is either in kilohertz (kHz) or megahertz (MHz) (configurable by going to Tools->Options->Rig Control and checking
+is either in kilohertz (kHz) or megahertz (MHz) (configurable by going to Settings->Edit Settings->Rig Control and checking
 or unchecking "Frequency entry in kHz") and will turn red if the entered value is invalid. If Hamlib support is 
 also enabled, this frequency will automatically remain in sync with the current VFO on the radio (i.e. if the 
 frequency is changed in the application, the radio will also change its frequency). Double-clicking on users in 
 the Tools->FreeDV Reporter window will also cause this frequency to change to match the other user.
 
+With Hamlib or OmniRig enabled (and "Manual Frequency Reporting" turned off), FreeDV also reports which sideband 
+(USB or LSB) the radio is on. Other stations' sidebands, where their versions of FreeDV report them, are shown when
+hovering over their frequencies in the Tools->FreeDV Reporter window (e.g. "USB") and on the FreeDV
+Reporter website.
+Double-clicking a station that reports its sideband, or accepting its QSY request, also puts the radio on that 
+sideband (in the radio's data mode, e.g. LSB-D, unless "Use USB instead of DIGU" is checked in Settings) for as long as
+FreeDV stays on that frequency, even if that isn't the sideband usually used on that band (e.g. LSB on 20 meters). A QSY
+request you send tells the other station which sideband you're on.
+
+By default, pushing Start sets the radio to the frequency FreeDV last used, and pushing Stop returns the radio to the
+frequency and mode it had before Start. To leave the radio's frequency alone instead (FreeDV shows the radio's current
+frequency on Start, and the radio stays where it is on Stop), uncheck "Save and restore the frequency on start and stop"
+in Settings->Edit Settings->Rig Control. This applies to both Hamlib and OmniRig.
+
 *Note: in some setups (such as when using ALE), it is not preferred to have the reporting frequency automatically be 
 in sync with the radio. For example, in the case of ALE, the radio's frequency changes multiple times per second while
 waiting for a contact, which is faster than FreeDV can pull the latest from the radio (every five seconds). This can 
-be disabled by enabling "Manual Frequency Reporting" in Tools->Options.*
+be disabled by enabling "Manual Frequency Reporting" in Settings->Edit Settings.*
 
 The FreeDV Reporter window includes a **Message:** field that allows you to broadcast a
 short status message (such as your location, antenna, or current activity) to other FreeDV
 Reporter users. Type a message and click **Send** to broadcast it, or **Clear** to remove
 the current message.
 
-*Note: messages are only broadcast when reporting is enabled in Tools->Options->Reporting
+*Note: messages are only broadcast when reporting is enabled in Settings->Edit Settings->Reporting
 and the **Reporting** toggle button in the main window is on.*
 
 Messages are not saved automatically. To save a message for later reuse, right-click the
@@ -474,7 +522,7 @@ of receipt (i.e. the most recently received callsign will appear at the top of t
 # QSO Logging
 
 FreeDV supports integration with external logging utilities that support the WSJT-X logging protocol (for example,
-[KLog](https://github.com/ea4k/klog). This can be enabled by going to Tools->Options->Reporting and enabling 
+[KLog](https://github.com/ea4k/klog). This can be enabled by going to Settings->Edit Settings->Reporting and enabling 
 the "Enable QSO Logging" option. By default, it sends packets to "localhost" (127.0.0.1) port 2237, but this
 can be changed if the logging computer is elsewhere on the network.
 
@@ -504,7 +552,7 @@ period. By default, this is enabled and set to 180 seconds (3 minutes). Fifteen 
 a window will appear along with a beep in your configured speakers or headset to allow you to either reset the timer
 or finish up your transmission. 
 
-If you desire a different timeout or want to disable the TOT, you can do so by going to Tools->Options->Rig Control
+If you desire a different timeout or want to disable the TOT, you can do so by going to Settings->Edit Settings->Rig Control
 and changing the TOT related options in that tab.
 
 # FreeDV Modes
@@ -515,17 +563,8 @@ analog SSB and Skype as anchors for a rough guide to audio quality:
 Mode | Min SNR | Fading | Latency | Speech Bandwidth | Speech Quality
 --- | :---: | :---: | :---: | :---: | :---:
 SSB | 0 | 8/10 | low | 2600 | 5/10
-1600 (*) | 4 | 3/10 | low | 4000 | 4/10
-700D (*) | -2 | 4/10 | high | 4000 | 3/10
-700E (*) | 1 | 7/10 | medium | 4000 | 3/10
-RADEV1 | -2 | 8/10 | medium | 8000 | 7/10
+RADEV2 | -5 | 8/10 | low | 8000 | 7/10
 Skype | - |- | medium | 8000 | 8/10
-
-(Note: Modes denoted by (*) above are considered "legacy" modes. These 
-modes are hidden by default and RADEV1 automatically selected as RADEV1's 
-speech quality and resillence to band conditions are superior to the
-other modes. However, usage of the legacy modes is still possible by
-going to Tools->Options->Modem and selecting "Enable Legacy Modes.)
 
 The Min SNR is roughly the SNR where you cannot converse without
 repeating yourself.  The numbers above are on channels without fading
@@ -533,64 +572,11 @@ repeating yourself.  The numbers above are on channels without fading
 is a few dB higher. The Fading column shows how robust the mode is to
 HF Fading channels, higher is more robust.
 
-The more advanced 700D and 2020 modes have a high latency due to the
-use of large Forward Error Correction (FEC) codes.  They buffer many
-frames of speech, which combined with PC sound card buffering results
-in end-to-end latencies of 1-2 seconds.  They may take a few seconds to
-sync at the start of an over, especially in fading channels.
-
-## Multiple Mode Support
-
-FreeDV can simultaneously decode the following modes when selected prior to pushing "Start":
-
-* 700D
-* 700E
-* 1600
-
-In addition, FreeDV can allow the user to switch between the above modes for transmit without having to push "Stop" first. 
-These features can be enabled by going to Tools->Options->Modem and checking the "Simultaneously Decode All HF Modes" option. Note that
-this may consume significant additional CPU resources, which can cause decode problems. 
-
-By default, FreeDV will use as many threads/cores in parallel as required to decode all supported HF modes. On some slower systems, it may be
-necessary to enable the "Use single thread for multiple RX operation" option as well. This results in FreeDV decoding each mode in series
-and additionally short circuits the list of modes to be checked when in sync.
-
-Additionally, the squelch setting with simultaneous decode enabled is relative to the mode that supports the weakest signals 
-(currently 700D).  The squelch for other modes will be set to a value higher than the slider (which is calculated by adding the 
-difference between the "Min SNR" of 700D and the mode in question; see "FreeDV Modes" below). For example, the squelch for 700E
-when the squelch slider is set to -2.0 becomes 1.0dB. This is designed to reduce undesired pops and clicks due to false decodes.
-
-## FreeDV 700D
-
-In mid 2018 FreeDV 700D was released, with a new OFDM modem, powerful
-Forward Error Correction (FEC) and optional interleaving.  It uses the
-same 700 bit/s speech codec as the deprecated 700C mode. It operates at SNRs as low as
--2dB, and has good HF channel performance.  It is around 10dB better
-than FreeDV 1600 on fading channels, and is competitive with SSB at
-low SNRs.  The FEC provides some protection from urban HF noise.
-
-FreeDV 700D is sensitive to tuning.  To obtain sync you must be within
-+/- 60Hz of the transmit frequency.  This is straightforward with
-modern radios which are generally accurate to +/-1 Hz, but requires
-skill and practice when used with older, VFO based radios.
-
-## FreeDV 700E
-
-FreeDV 700E was developed in December 2020 using lessons learned from on air operation of 700C and 700D.  A variant of 700D, it uses a shorter frame size (80ms) to reduce latency and sync time.  It is optimized for fast fading channels channels with up to 4Hz Doppler spread and 6ms delay spread.  FreeDV 7000E uses the same 700 bit/s codec as FreeDV 700D.  It requires about 3dB more power than 700D, but can operate reliably on fast fading channels.
-
-The 700E release also includes optional compression (clipping) of the 700D and 700E transmit waveforms to reduce the Peak to Average Power Ratio to about 4dB.  For example a 100W PEP transmitter can be driven to about 40W RMS.  This is an improvement of 6dB over previous releases of FreeDV 700D. Before enabling the clipper make sure your transmitter is capable of handling sustained high average power without damage.  
-
-Clipping can be enabled via Tools-Options.
-
-On good channels with high SNR clipping may actually reduce the SNR of the received signal.  This is intentional - we are adding some pre-distortion in order to increase the RMS power.  Forward error correction (FEC) will clean up any errors introduced by clipping, and on poor channels the benefits of increased signal power outweigh the slight reduction in SNR on good channels.
-
-## FreeDV RADEV1
+## FreeDV RADEV2
 
 RADE is a new mode with state-of-the-art performance, it is a contraction of Radio AutoencoDEr so-named because the modulation encoding uses a Machine-Learning method where the modulation and demodulation are achieved by training on a large number of speech samples over a modelled radio channel with typical propagation disturbances in phase and amplitude as found in HF radio. The speech is synthesised using the FARGAN neural vocoder (Frame-wise Auto-Regressive GAN) where GAN is a Generative Adversarial Network).
 
-Unlike the previous FreeDV modes which all use QPSK modulation, the RADEV1 modulation produces an analog phase-amplitude output without defined constellation points. It has been chosen as it offers a combination of high speech quality together with reduced RF bandwidth and good resistance to fading and multipath HF radio channels.
-
-When using RADEV1, the squelch settings in the main window are ignored. Instead, FreeDV only passes decoded audio if it's able to synchronize with the incoming signal.
+Unlike the previous FreeDV modes which all use QPSK modulation, the RADEV2 modulation produces an analog phase-amplitude output without defined constellation points. It has been chosen as it offers a combination of high speech quality together with reduced RF bandwidth and good resistance to fading and multipath HF radio channels.
 
 # Tools Menu
 
@@ -601,7 +587,6 @@ This section describes features on Tools-Filter.
 Control | Description
  -------------------------- | ------------------------------------------------------------------------ |
 Noise Suppression | Enable noise suppression, de-reverberation, AGC of mic signal using the Speex pre-processor
-700D Auto EQ | Automatic equalization for FreeDV 700D/E Codec input audio
 
 Auto EQ (Automatic Equalization) adjusts the input speech spectrum to best fit the speech codec. It can remove annoying bass artifacts and make the codec speech easier to understand.
 
@@ -612,7 +597,15 @@ this window as well.
 * [Blog Post on Auto EQ Part 1](http://www.rowetel.com/?p=6778)
 * [Blog Post on Auto EQ Part 2](http://www.rowetel.com/?p=6860)
 
-## Tools - Options
+## Settings - Edit Settings
+
+Settings can be changed while FreeDV is running, and take effect when OK or Apply is pressed:
+
+* Changes to the sound devices, or to the FIFO size, briefly restart the audio. Recordings and file playback are stopped, and FreeDV needs to sync again.
+* Changes to CAT control, PTT or frequency/mode control reconnect to the radio. As when FreeDV stops and starts, the radio may first go back to the frequency it had before FreeDV was started, and is then set to FreeDV's frequency.
+* Changes to reporting reconnect to PSK Reporter, FreeDV Reporter and the other reporting services.
+
+While transmitting (or using the voice keyer or Tune), changes like these are saved but only applied once FreeDV is back on receive. The Setup Wizard and the configuration import and reset options remain unavailable until FreeDV is stopped.
 
 ### Modem Options
 
@@ -662,8 +655,7 @@ Errs | Number of bit errors detected
 Resyncs | Number of times the demodulator has resynced
 ClkOff | Estimated sample clock offset in parts per million
 FreqOff | Estimated frequency offset in Hz
-Sync | Sync metric (OFDM modes like 700D/E)
-Var | Speech encoder distortion for 700D (see Auto EQ)
+Sync | Sync metric
 
 The sample clock offset is the estimated difference between the
 modulator (TX) and demodulator (RX) sample clocks.  For example if the
@@ -671,26 +663,14 @@ transmit station sound card is sampling at 44000 Hz and the receive
 station sound card 44001 Hz, the sample clock offset would be
 ((44000-44001)/44000)*1E6 = 22.7 ppm.
 
-## Timing Delta Tab
-
-This indicates the symbol timing estimate of the demodulator, in the
-range of +/- 0.5 of a symbol.  With off air signals this will have a
-sawtooth appearance, as the demod tracks the modulator sample clock.
-The steeper the slope, the greater the sample clock offset.
-
-* [FreeDV 1600 Sample Clock Offset Bug](http://www.rowetel.com/?p=6041)
-* [Testing a FDMDV Modem](http://www.rowetel.com/?p=2433)
-
 ## Sound Card Debug
 
-These features were added for FreeDV 700D, to help diagnose sound card
-issues during development.
+These features were added to help diagnose sound card issues during development.
 
-### Tools - Options dialog:
+### Settings - Edit Settings dialog:
 
 Debug FIFO and PortAudio counters: used for debugging audio
-problems on 700D.  During beta testing there were problems with break
-up in the 700D TX and RX audio on Windows.
+problems.  
 
 The PortAudio counters (PortAudio1 and PortAudio2) should not
 increment when running in TX or RX, as this indicates samples are
@@ -719,9 +699,8 @@ If the PortAudio counters are incrementing on receive try:
   thread in FreeDV which may help the sound driver thread process
   samples.
 
-  The txRXDumpTiming check box dumps timing information to a console
-  that is used for debugging the RX break up problem on 700D.  Each
-  number is how many ms the txRXThread took to run.
+  The txRXDumpTiming check box dumps timing information to a console.
+  Each number is how many ms the txRXThread took to run.
 
   The txRXDumpTiming check box dumps the number of samples free in the
   TX FIFO sending samples to the TX.  If this hits zero, your TX audio
@@ -731,7 +710,7 @@ If the PortAudio counters are incrementing on receive try:
 
 ## Full Duplex Testing with loopback
 
-Tools - Options - Half Duplex check box
+Settings - Edit Settings - Half Duplex check box
 
 FreeDV GUI can operate in full duplex mode which is useful for
 development or listening to your own FreeDV signal as only one PC is
@@ -752,7 +731,7 @@ On Linux, using the ALSA loopback module:
 ## Experimental Features
 
 Occasionally there are some features that may be unstable or otherwise not ready to officially be released.
-To experiment with these features, you can go to Tools->Options->Debugging and enable "Enable Experimental
+To experiment with these features, you can go to Settings->Edit Settings->Debugging and enable "Enable Experimental
 Features". Note that if you have problems after enabling this setting, it is recommended to disable it again to
 verify that an experimental feature is not causing trouble. (Additionally, if you're able to confirm that
 an experimental feature is causing problems, please file a bug report!)
@@ -760,22 +739,21 @@ an experimental feature is causing problems, please file a bug report!)
 # Tips
 
 1. The space bar can be used to toggle PTT.
-1. For modes other than RADEV1, you can left click on the main window to adjust tuning. The vertical red line on the frequency scale will show the current center frequency and FreeDV will automatically track any drift once it syncs.
+1. You can left click on the main window to adjust tuning. The vertical red line on the frequency scale will show the current center frequency and FreeDV will automatically track any drift once it syncs.
 
 # Common Problems
 
 ## FreeDV Sets Radio To Wrong Mode
 
-By default, FreeDV attempts to set the radio's mode to DIGU/USB-D (or LSB equivalent for 40 meters and below). Some radios
-do not support data modes and only have USB and LSB. For these, you can go to Tools->Options->Rig Control and check the
-"Use USB/LSB instead of DIGU/DIGL" option. This will cause FreeDV to use the standard USB and LSB modes for rig control instead.
+By default, FreeDV attempts to set the radio's mode to DIGU/USB-D. Some radios do not support data modes and only have USB. For these, you can go to Settings->Edit Settings->Rig Control and check the
+"Use USB instead of DIGU" option. This will cause FreeDV to use the standard USB mode for rig control instead.
 
-Note that for best results, your radio should have all processing disabled if you're using the standard USB/LSB modes. This
+Note that for best results, your radio should have all processing disabled if you're using the standard USB mode. This
 disabling of processing typically takes place when using data mode.
 
 ## Overdriving Transmit Level
 
-This is a very common problem for first time FreeDV users.  Adjust your transmit levels so the ALC is just being nudged. More power is not better with FreeDV.  An overdriven signal will have poor SNR at the receiver.  For FreeDV 700D/700E operation with the clipper, make sure your transmitter can sustain high average power levels without damage (e.g. 40W RMS on a 100W PEP radio).
+This is a very common problem for first time FreeDV users.  Adjust your transmit levels so the ALC is just being nudged. More power is not better with FreeDV.  An overdriven signal will have poor SNR at the receiver.  
 
 ## I can't set up FreeDV, especially the Sound Cards
 
@@ -873,13 +851,6 @@ Do you have the correct sideband? See USB or LSB section.
 
 Is it a FreeDV signal?  SSTV uses similar frequencies. To understand what FreeDV sounds like, see the Test Wave Files section.
 
-## Trouble getting Sync with 700D
-
-You need to be within +/- 60 Hz on the transmit signal.  It helps if
-both the TX and RX stations tune to known, exact frequencies such as
-exactly 7.177MHz.  On channels with fast fading sync may take a few
-seconds.
-
 ## PTT doesn't work.  It works with Fldigi and other Hamlib applications.
 
 Many people struggle with initial CAT control and PTT setup:
@@ -973,9 +944,43 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 
 # Release Notes
 
-## V2.4.2 TBD 2026
+## V3.0.0 December 2026
 
-1. Bugfixes:
+1. Enhancements:
+    * RADEV2: Standardize mode as USB. (PR #1397, #1454, #1654) - thanks @barjac!
+    * Combine all configuration into Settings->Edit Settings. (PR #1418, #1511)
+    * Rework Easy Setup window into new Setup Wizard. (PR #1418, #1432, #1513)
+    * Add ability to record both the raw and decoded RX audio. (PR #1501)
+    * Linux/PulseAudio: Show friendlier device names in configuration windows. (PR #1508)
+    * Add ability to import configuration from WSJT-X/WS/JTDX/JS8Call. (PR #1513, #1539)
+    * Add dark mode support for Windows. (PR #1518, #1529, #1560)
+    * Add infrastructure for translating FreeDV into other languages. (PR #1526)
+    * Hamlib: only allow selecting a PTT serial device when using RTS or DTR for PTT. (PR #1544)
+    * Improved ease of use when adjusting predefined frequencies. (PR #1570, #1581) - thanks @barjac!
+    * Improved Level metering and AGC for easier input level adjustment. (PR #1532, #1599, #1604) - thanks @barjac!
+    * Hamlib/OmniRig: add option to disable saving and restoring the radio's frequency on start and stop. (PR #1600)
+    * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
+    * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
+    * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649, #1690) - thanks @barjac!
+    * Settings: optionally show frequencies as the center of the signal (dial + 1.5kHz) instead of the radio's dial frequency. (PR #1675) - thanks @barjac!
+    * FreeDV Reporter: report which sideband (USB or LSB) the radio is on. (PR #1644, #1685) - thanks @barjac!
+    * Spectrum and Waterfall: show ">>>" or "<<<" beside the tuning line when a received RADE signal is too far off the frequency FreeDV is tuned to. (PR #1664)
+    * Reporting: take callsigns of up to 32 characters, including prefixes and suffixes, which RADEV2 carries. (Longer callsigns take longer to appear to other stations.) (PR #1664)
+    * Move every Predefined Frequency below 10 MHz down by 3 kHz, except for 60 meters (one time only). (PR #1663)
+    * Hamlib: Add serial flow control option. (PR #1699)
+2. Bugfixes:
+    * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
+    * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)
+    * FreeDV Reporter: show the tip over a station's frequency on macOS, and keep the tip over a long message from closing as soon as the mouse moves on Linux. (PR #1685)
+    * Settings: recognise a frequency that's already in the Predefined Frequencies list however it's typed (e.g. 10.136 for 10.1360), so that it isn't added a second time and can be removed. (PR #1646)
+    * Settings and Setup Wizard: with reporting on, require a callsign and a valid grid square/locator before saving, and show a grid square that isn't one in red. The Setup Wizard says when a grid square imported from another program isn't one, instead of importing it. (PR #1655, #1659)
+    * Settings: let a frequency too small to show, saved by an earlier version, be removed from the list. (PR #1660)
+    * Settings and Setup Wizard: with reporting on, require a callsign FreeDV Reporter accepts, and show one it won't in red. The Setup Wizard says when a callsign imported from another program isn't one, instead of importing it. (PR #1670, #1672)
+    * Various memory safety improvements. (PR #1687)
+    * Hamlib: with Serial Handshake set to None or XONXOFF, turn RTS off so that radios which take it as PTT don't transmit. (PR #1705)
+    * FreeDV Reporter: "Force RX Only reporting" no longer stops FreeDV from transmitting (including with the PTT key); it only keeps transmissions off FreeDV Reporter. (PR #1704)
+    * FreeDV Reporter: fix a crash when the list is sorted by Msg and two or more stations have no message. (PR #1706)
+    * Fix race condition involving frequency unit changes. (PR #1707)
     * FreeDV Reporter: don't select the station under the mouse when the list gains focus without a click. (PR #1611)
     * Fix waterfall going black when the received audio level is very low. (PR #1618)
     * Windows: stop busy-waiting in the audio threads, which increased CPU usage in 2.4.1. (PR #1617)
@@ -1001,16 +1006,37 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Audio Config: fix a crash when the GUI is slow to draw a Test button's plot. (PR #1680) - thanks @sq9fk!
     * Settings: don't list a frequency too small to show. (PR #1660)
     * Rig control: bounds-check the Hamlib model list, and make a second serial connect a no-op. (PR #1661)
-    * Fix PTT input, Reporter queue and Time-Out Timer callbacks that outlive their objects (PR #1668)
+    * Fix PTT input, Reporter queue and Time-Out Timer callbacks that outlive their objects. (PR #1668)
     * Reporting: refuse a callsign that FreeDV Reporter won't accept, and when its server refuses the one FreeDV has, say so and show the other stations instead of an empty list. Received callsigns are only reported when the whole text is one. (PR #1670)
     * OmniRig: don't sometimes ignore the radio's first frequency report after connecting. (PR #1683) - thanks @sq9fk!
     * Play the end of the EOO instead of discarding it when it doesn't fill a whole sound card buffer. (PR #1686) - thanks @sq9fk!
-2. Documentation:
-    * User manual: Update reference to Experimental Features section. (PR #1613)
-    * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
 3. Build system:
+    * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
+    * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)
+    * Various packaging improvements. (PR #1695, #1696, #1697)
     * Build the macOS DMG as ULFO. (PR #1639)
     * Match log message formats to their arguments, so that FreeDV builds when freedv-backend checks them. (PR #1682)
+4. Documentation:
+    * User manual: Update reference to Experimental Features section. (PR #1613)
+    * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
+5. Other:
+    * Remove legacy FreeDV modes (700D/700E/1600). (PR #1407, #1411, #1415)
+    * Add automated tests of the user interface: Setup Wizard, FreeDV Reporter, Settings, main, Log QSO, Start Recording and Filter windows, plots, audio device errors, serial port PTT and rig control. (PR #1544, #1546, #1548, #1550, #1551, #1553, #1554, #1556, #1588, #1595)
+    * Run the automated user interface tests, and report test coverage, as part of CI. (PR #1556)
+    * Run the automated user interface tests on macOS. (PR #1563)
+    * Run the automated user interface tests on Windows. (PR #1566, #1607)
+    * Remove unused plot, main window and FreeDV Reporter code. (PR #1556)
+    * Settings: play back audio input tests through the speaker/headphones instead of the radio. (PR #1548)
+    * Add tests of whole transmissions through the TX/RX threads without sound cards, and diagnostics for rade_loss test failures. (PR #1562)
+    * Add translations for Swedish, Brazilian Portuguese and Latvian. (PR #1615)
+    * Additional data race cleanup. (PR #1616)
+    * Settings: remove the txRxThreadPriority, txRxDumpTiming and APiVerbose debugging options, which had no effect. (PR #1632)
+    * Add tests of audio device and engine thread safety, re-recording a voice keyer message, and Settings' Test PTT. (PR #1625)
+    * Add new FreeDV application icon. (PR #1641)
+    * Add tests covering more of FreeDV Reporter, Settings, the Setup Wizard, the main window and the configuration code, and remove unused plot and main window code. (PR #1646)
+    * Remove RADEV1 in favour of RADEV2, including its sample file (now a RADEV2 one). (PR #1664)
+
+*Note: Legacy FreeDV modes (700D/700E/1600) have been removed due to low use, as has RADEV1 in favour of RADEV2. FreeDV 2.4.x is still available if one wishes to operate these modes.*
 
 ## V2.4.1 October 2026
 
@@ -1034,7 +1060,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * PulseAudio: give each device its own connection. (PR #1523)
     * Fix possible deadlock on playback completion. (PR #1533)
     * Windows: add logic to detect audio device stalls. (PR #1537)
-    * Keep RX muted after TX until the radio confirms PTT off. (PR #1536, #1603, #1605)
+    * Keep RX muted after TX until the radio confirms PTT off. (PR #1536, #1602, #1603, #1605)
     * Fix FreeDV hanging when starting the Voice Keyer with a cloud-backed file. (PR #1534)
     * Fix data races on settings read by the audio threads. (PR #1535)
     * Prevent a closed network connection from terminating FreeDV with SIGPIPE. (PR #1540)
@@ -1170,6 +1196,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Fix Voice Keyer/PTT context menu positioning under native Wayland. (PR #1438) - thanks @barjac!
     * Automatically start decoding on FreeDV startup. (PR #1436)
     * Remove "Clip" indicator from main window to reduce confusion. (PR #1461)
+    * Use log scale for Level meter and take mic level before AGC. (PR #1464)
 3. Build system:
     * Clear CMake deprecation warnings in FreeDV. (PR #1383, #1386)
     * Upgrade Hamlib to 4.7.2. (PR #1413)

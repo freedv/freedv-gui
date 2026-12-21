@@ -7,14 +7,14 @@
 // License:
 //
 //  This program is free software; you can redistribute it and/or modify
-//  it under the terms of the GNU General Public License version 2.1,
+//  it under the terms of the GNU Lesser General Public License version 2.1,
 //  as published by the Free Software Foundation.  This program is
 //  distributed in the hope that it will be useful, but WITHOUT ANY
 //  WARRANTY; without even the implied warranty of MERCHANTABILITY or
-//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public
+//  FITNESS FOR A PARTICULAR PURPOSE.  See the GNU Lesser General Public
 //  License for more details.
 //
-//  You should have received a copy of the GNU General Public License
+//  You should have received a copy of the GNU Lesser General Public License
 //  along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //==========================================================================
@@ -27,8 +27,9 @@
 #include <wx/wx.h>
 #include "os/os_interface.h"
 
+#include "defines.h"
 #include "plot_waterfall.h"
-#include "codec2_fdmdv.h" // for FDMDV_FCENTRE
+#include "waterfall_row.h"
 #include "waterfall_scale.h"
 
 #if defined(__APPLE__)
@@ -74,9 +75,7 @@ END_EVENT_TABLE()
 //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=--=-=-=-=
 PlotWaterfall::PlotWaterfall(wxWindow* parent, float* magDb, bool graticule, int colour): PlotPanel(parent)
 {
-    // XXX - FreeDV only supports English but makes a best effort to at least use regional formatting
-    // for e.g. numbers. Thus, we only need to override layout direction.
-    SetLayoutDirection(wxLayout_LeftToRight);
+    WXWIDGETS_SET_LAYOUT_DIRECTION;
     
     // Note the bound: plotPixelData() clamps intensity to 255 and reaches it whenever a
     // bin sits at the top of the current range, which happens on essentially every frame
@@ -245,6 +244,19 @@ bool PlotWaterfall::repaintAll_(wxPaintEvent&)
     return false;
 }               
     
+void PlotWaterfall::setCentredLabels(bool centred)
+{
+    if (centred != m_centredLabels)
+    {
+        m_centredLabels = centred;
+        // The frequency labels are drawn into the cached graticule bitmap
+        // (drawStaticGraticule_()), so that has to be redrawn too.
+        graticuleLabelsValid_ = false;
+        graticuleBitmapValid_ = false;
+        Refresh();
+    }
+}
+
 void PlotWaterfall::refreshData()
 {
     // Force redraw of entire control if not using RADE. This is determined
@@ -343,7 +355,8 @@ void PlotWaterfall::rebuildGraticuleLabels_()
 
     // Check if small screen size means text will overlap
     int textXStep = STEP_F_HZ * freq_hz_to_px;
-    snprintf(buf, STR_LENGTH, "%.1fk", ((float)MAX_F_HZ - STEP_F_HZ)/1000.0f);
+    // (The widest label: the top one, or the lowest, with its minus sign.)
+    snprintf(buf, STR_LENGTH, "%.1fk", (m_centredLabels ? (float)STEP_F_HZ - CENTRE_F_HZ : (float)MAX_F_HZ - STEP_F_HZ)/1000.0f);
     GetTextExtent(buf, &text_w, &text_h);
     bool overlappedX = (text_w > textXStep);
 
@@ -354,7 +367,15 @@ void PlotWaterfall::rebuildGraticuleLabels_()
             int x = f*freq_hz_to_px;
             x += PLOT_BORDER + leftOffset_;
 
-            snprintf(buf, STR_LENGTH, "%.1fk", f/1000.0f);
+            if (m_centredLabels && f == CENTRE_F_HZ)
+            {
+                // (The centre itself needs no units.)
+                snprintf(buf, STR_LENGTH, "0");
+            }
+            else
+            {
+                snprintf(buf, STR_LENGTH, "%.1fk", (m_centredLabels ? f - CENTRE_F_HZ : f)/1000.0f);
+            }
             GetTextExtent(buf, &text_w, &text_h);
             freqLabels_.push_back({
                 wxString(buf),
@@ -513,29 +534,8 @@ void PlotWaterfall::drawGraticule(wxGraphicsContext* ctx)
     drawDataGridlines_(ctx);
 
     float freq_hz_to_px = (float)m_imgWidth/(MAX_F_HZ-MIN_F_HZ);
-    float verticalBarLength = PLOT_BORDER + YBOTTOM_TEXT_OFFSET + 5;
-    
-    float sum = 0.0;
-    for (auto& f : rxOffsets_)
-    {
-        sum += f;
-    }
-    float averageOffset = rxOffsets_.size() == 0 ? 0 : sum / rxOffsets_.size();
-    
     if (m_rxFreq != 0.0) {
-        int x;
-
-        // get average offset and draw sync tuning line
-        ctx->SetPen(wxPen(sync_ ? GREEN_COLOR : ORANGE_COLOR, 3));
-        x = (m_rxFreq + averageOffset) * freq_hz_to_px;
-        x += PLOT_BORDER + leftOffset_;
-        ctx->StrokeLine(x, 0, x, verticalBarLength);
-    
-        // red rx tuning line
-        ctx->SetPen(wxPen(RED_COLOR, 3));
-        x = m_rxFreq*freq_hz_to_px;
-        x += PLOT_BORDER + leftOffset_;
-        ctx->StrokeLine(x, 0, x, 2 * verticalBarLength / 3);
+        drawTuningIndicator_(ctx, m_rxFreq, freq_hz_to_px, dataX0);
     }
 }
 
@@ -714,27 +714,17 @@ void PlotWaterfall::plotPixelData(wxGraphicsContext* gc)
     int min_fft_bin = scale.firstBin;
     int max_fft_bin = scale.lastBin;
 
-    bool silentRow = true;
-    for(int i=min_fft_bin; i<max_fft_bin; i++) 
+    for(int i=min_fft_bin; i<max_fft_bin; i++)
     {
         if (m_magDb[i] > max_mag)
         {
             max_mag = m_magDb[i];
         }
-        if (m_magDb[i] != (float)MIN_MAG_DB)
-        {
-            silentRow = false;
-        }
     }
 
     // A row with every bin sitting exactly at the display floor is the
     // synthetic "blanked" placeholder fed in during half-duplex TX (see
-    // main.cpp's "Assume zero spectrum to avoid waterfall artifacts"
-    // handling), not real spectrum data -- real RX/RADE spectra essentially
-    // never have every bin sitting exactly at MIN_MAG_DB. (Testing only the
-    // peak against the floor isn't enough: weak but real signals, e.g. with
-    // the radio's audio level turned well down, can peak below MIN_MAG_DB
-    // and must still be drawn.) Render it
+    // IsBlankedWaterfallRow()), not real spectrum data. Render it
     // as plain black and leave the auto-ranging baseline (m_max_mag)
     // untouched, rather than running it through the normal relative
     // intensity scale below, which treats *any* perfectly flat row as "at
@@ -742,6 +732,7 @@ void PlotWaterfall::plotPixelData(wxGraphicsContext* gc)
     // actual absolute level -- confirmed live: filling the placeholder with
     // MIN_MAG_DB alone still produced a colour ramp (green fading to red)
     // as m_max_mag caught up to the new flat level, not the intended blank.
+    bool silentRow = IsBlankedWaterfallRow(m_magDb, min_fft_bin, max_fft_bin, (float)MIN_MAG_DB);
     if (!silentRow)
     {
         m_max_mag = BETA*m_max_mag + (1 - BETA)*max_mag;

@@ -5,7 +5,11 @@
 */
 
 #include "main.h"
-#include "codec2_fdmdv.h"
+
+#include <mutex>
+#include <chrono>
+#include <utility>
+#include "util/logging/ulog.h"
 
 #ifdef _WIN32
 #include <strsafe.h>
@@ -17,6 +21,98 @@ extern std::atomic<float> g_RxFreqOffsetHz;
 extern std::atomic<float> g_TxFreqOffsetHz;
 extern FreeDVInterface freedvInterface;
 extern std::atomic<bool>             g_tx;
+
+// Guard the handles behind the accessors below (see main.h). Defined here
+// (not main.cpp) so the test targets that link util.cpp also get them.
+static std::mutex g_mutexProtectingRigControllers;
+static std::mutex g_mutexProtectingSoundDevices;
+
+namespace
+{
+
+// The one implementation behind the accessors below (see main.h).
+template<typename T>
+std::shared_ptr<T> SnapshotHandle_(std::mutex& mtx, std::shared_ptr<T> const& handle)
+{
+    std::lock_guard<std::mutex> lk(mtx);
+    return handle;
+}
+
+template<typename T>
+std::shared_ptr<T> TakeHandle_(std::mutex& mtx, std::shared_ptr<T>& handle)
+{
+    std::lock_guard<std::mutex> lk(mtx);
+    return std::exchange(handle, nullptr);
+}
+
+template<typename T>
+void PublishHandle_(std::mutex& mtx, std::shared_ptr<T>& handle, std::shared_ptr<T> ptr)
+{
+    std::lock_guard<std::mutex> lk(mtx);
+    handle = std::move(ptr);
+}
+
+}
+
+std::shared_ptr<IRigPttController> snapshotRigPttController()
+{
+    return SnapshotHandle_(g_mutexProtectingRigControllers, wxGetApp().rigPttController);
+}
+
+std::shared_ptr<IRigPttController> takeRigPttController()
+{
+    return TakeHandle_(g_mutexProtectingRigControllers, wxGetApp().rigPttController);
+}
+
+void publishRigPttController(std::shared_ptr<IRigPttController> ptr)
+{
+    PublishHandle_(g_mutexProtectingRigControllers, wxGetApp().rigPttController, std::move(ptr));
+}
+
+std::shared_ptr<IRigFrequencyController> snapshotRigFrequencyController()
+{
+    return SnapshotHandle_(g_mutexProtectingRigControllers, wxGetApp().rigFrequencyController);
+}
+
+std::shared_ptr<IRigFrequencyController> takeRigFrequencyController()
+{
+    return TakeHandle_(g_mutexProtectingRigControllers, wxGetApp().rigFrequencyController);
+}
+
+void publishRigFrequencyController(std::shared_ptr<IRigFrequencyController> ptr)
+{
+    PublishHandle_(g_mutexProtectingRigControllers, wxGetApp().rigFrequencyController, std::move(ptr));
+}
+
+std::shared_ptr<SerialPortInRigController> snapshotPTTInSerialPort()
+{
+    return SnapshotHandle_(g_mutexProtectingRigControllers, wxGetApp().m_pttInSerialPort);
+}
+
+std::shared_ptr<SerialPortInRigController> takePTTInSerialPort()
+{
+    return TakeHandle_(g_mutexProtectingRigControllers, wxGetApp().m_pttInSerialPort);
+}
+
+void publishPTTInSerialPort(std::shared_ptr<SerialPortInRigController> ptr)
+{
+    PublishHandle_(g_mutexProtectingRigControllers, wxGetApp().m_pttInSerialPort, std::move(ptr));
+}
+
+std::shared_ptr<IAudioDevice> snapshotSoundDevice(std::shared_ptr<IAudioDevice> const& device)
+{
+    return SnapshotHandle_(g_mutexProtectingSoundDevices, device);
+}
+
+std::shared_ptr<IAudioDevice> takeSoundDevice(std::shared_ptr<IAudioDevice>& device)
+{
+    return TakeHandle_(g_mutexProtectingSoundDevices, device);
+}
+
+void publishSoundDevice(std::shared_ptr<IAudioDevice>& device, std::shared_ptr<IAudioDevice> ptr)
+{
+    PublishHandle_(g_mutexProtectingSoundDevices, device, std::move(ptr));
+}
 
 void clickTune(float freq) {
 
@@ -79,7 +175,7 @@ bool MainApp::CanAccessSerialPort(std::string const& portName)
             return couldOpen;
         }
         
-		if((com_handle=open(portName.c_str(), O_NONBLOCK|O_RDWR))== COM_HANDLE_INVALID)
+		if((com_handle=open(portName.c_str(), O_NONBLOCK|O_RDWR|O_NOCTTY))== COM_HANDLE_INVALID)
         {
             couldOpen = false;
         }
@@ -92,20 +188,21 @@ bool MainApp::CanAccessSerialPort(std::string const& portName)
     
     if (!couldOpen)
     {
-        std::string errorMessage = "Could not open serial port " + portName + ".";
-        
-        #ifdef _WIN32
-        errorMessage += " Please ensure that no other applications are accessing the port.";
-        #elif __linux
-        errorMessage += " Please ensure that you have permission to access the port. Adding yourself to the 'dialout' group (and logging out/back in) along with reattaching your radio to your PC will typically ensure this.";
-        #else
-        errorMessage += " Please ensure that you have permission to access the port.";
-        #endif
-         
-        CallAfter([&, errorMessage]() {
+        CallAfter([&, portName]() {
+            wxString errorMessage = wxString::Format(_("Could not open serial port %s."), wxString::FromUTF8(portName.c_str()));
+            errorMessage += wxT(" ");
+            
+            #ifdef _WIN32
+            errorMessage += _("Please ensure that no other applications are accessing the port.");
+            #elif __linux
+            errorMessage += _("Please ensure that you have permission to access the port. Adding yourself to the 'dialout' group (and logging out/back in) along with reattaching your radio to your PC will typically ensure this.");
+            #else
+            errorMessage += _("Please ensure that you have permission to access the port.");
+            #endif
+
             wxMessageBox(
                 errorMessage, 
-                wxT("Error"), wxOK | wxICON_ERROR, GetTopWindow());
+                _("Error"), wxOK | wxICON_ERROR, GetTopWindow());
         });
     }
     
@@ -120,7 +217,16 @@ bool MainFrame::isReceiveOnly()
 {
     return 
         wxGetApp().appConfiguration.reportingConfiguration.freedvReporterForceReceiveOnly || 
-        g_nSoundCards.load(std::memory_order_acquire) <= 1;
+        !canTransmit();
+}
+
+//----------------------------------------------------------------
+// canTransmit()
+//----------------------------------------------------------------
+
+bool MainFrame::canTransmit()
+{
+    return g_nSoundCards.load(std::memory_order_acquire) > 1;
 }
 
 //----------------------------------------------------------------
@@ -129,31 +235,41 @@ bool MainFrame::isReceiveOnly()
 
 void MainFrame::OpenSerialPort(void)
 {
-    if(!wxGetApp().appConfiguration.rigControlConfiguration.serialPTTPort->IsEmpty()) 
+    wxString pttPortName = wxGetApp().appConfiguration.rigControlConfiguration.serialPTTPort.get();
+    if(!pttPortName.IsEmpty())
     {
-        if (wxGetApp().CanAccessSerialPort((const char*)wxGetApp().appConfiguration.rigControlConfiguration.serialPTTPort->ToUTF8()))
+        if (wxGetApp().CanAccessSerialPort((const char*)pttPortName.ToUTF8()))
         {
-            wxGetApp().rigPttController = std::make_shared<SerialPortOutRigController>(
-                    (const char*)wxGetApp().appConfiguration.rigControlConfiguration.serialPTTPort->c_str(),
+            auto pttController = std::make_shared<SerialPortOutRigController>(
+                    (const char*)pttPortName.ToUTF8(),
                     wxGetApp().appConfiguration.rigControlConfiguration.serialPTTUseRTS,
                     wxGetApp().appConfiguration.rigControlConfiguration.serialPTTPolarityRTS,
                     wxGetApp().appConfiguration.rigControlConfiguration.serialPTTUseDTR,
                     wxGetApp().appConfiguration.rigControlConfiguration.serialPTTPolarityDTR);
-            wxGetApp().rigFrequencyController = nullptr;
             
-            wxGetApp().rigPttController->onRigError += [&](IRigController*, std::string const& err) {
-                std::string fullErrMsg = "Couldn't open serial port for PTT output: " + err; 
-                CallAfter([&]() 
-                {
-                    wxMessageBox(fullErrMsg, wxT("Error"), wxOK | wxICON_ERROR, this);
+            // (Each through rigCallbackGate_, as the controller can outlive us.)
+            auto gate = rigCallbackGate_;
+            pttController->onRigError += [this, gate](IRigController*, std::string const& err) {
+                gate->run([&]() {
+                    CallAfter([&, err]() 
+                    {
+                        // TRANSLATORS: %s is the error message returned by the operating system.
+                        wxString fullErrMsg = wxString::Format(_("Couldn't open serial port for PTT output: %s"), wxString::FromUTF8(err.c_str()));
+                        wxMessageBox(fullErrMsg, _("Error"), wxOK | wxICON_ERROR, this);
+                    });
                 });
             };
 
-            wxGetApp().rigPttController->onPttChange += [&](IRigPttController*, bool state) {
-                onRigPttChange_(state);
+            pttController->onPttChange += [this, gate](IRigPttController*, bool state) {
+                gate->run([&]() { onRigPttChange_(state); });
             };
 
-            wxGetApp().rigPttController->connect();
+            // Publish once wired, before connecting (as OpenHamlibRig()
+            // does): this runs on either the UI thread (Settings) or the
+            // "TurningOn" worker.
+            publishRigPttController(pttController);
+            publishRigFrequencyController(nullptr);
+            pttController->connect();
         }
     }
 }
@@ -164,36 +280,47 @@ void MainFrame::OpenSerialPort(void)
 
 void MainFrame::OpenPTTInPort(void)
 {
-    if(!wxGetApp().appConfiguration.rigControlConfiguration.serialPTTInputPort->IsEmpty()) 
+    wxString pttInPortName = wxGetApp().appConfiguration.rigControlConfiguration.serialPTTInputPort.get();
+    if(!pttInPortName.IsEmpty())
     {
-        if (wxGetApp().CanAccessSerialPort((const char*)wxGetApp().appConfiguration.rigControlConfiguration.serialPTTInputPort->ToUTF8()))
+        if (wxGetApp().CanAccessSerialPort((const char*)pttInPortName.ToUTF8()))
         {
-            wxGetApp().m_pttInSerialPort = std::make_shared<SerialPortInRigController>(
-                (const char*)wxGetApp().appConfiguration.rigControlConfiguration.serialPTTInputPort->c_str(),
+            auto pttInPort = std::make_shared<SerialPortInRigController>(
+                (const char*)pttInPortName.ToUTF8(),
                 wxGetApp().appConfiguration.rigControlConfiguration.serialPTTInputPolarityCTS);
             
-            wxGetApp().m_pttInSerialPort->onRigError += [&](IRigController*, std::string const& err)
+            // (Each through rigCallbackGate_, as the port can outlive us.)
+            auto gate = rigCallbackGate_;
+            pttInPort->onRigError += [this, gate](IRigController*, std::string const& err)
             {
-                std::string fullErr = "Couldn't open PTT input port: " + err;
-                CallAfter([&]() 
-                {
-                    wxMessageBox(fullErr, wxT("Error"), wxOK | wxICON_ERROR, this);
+                gate->run([&]() {
+                    CallAfter([&, err]() 
+                    {
+                        // TRANSLATORS: %s is the error message returned by the operating system.
+                        wxString fullErr = wxString::Format(_("Couldn't open PTT input port: %s"), wxString::FromUTF8(err.c_str()));
+                        wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+                    });
                 });
             };
 
-            wxGetApp().m_pttInSerialPort->onPttChange += [&](IRigController*, bool pttState)
+            pttInPort->onPttChange += [this, gate](IRigController*, bool pttState)
             {
                 log_info("PTT input state is now %d", pttState);
-                GetEventHandler()->CallAfter([this, pttState]() {
-                    if (pttState != m_btnTogPTT->GetValue())
-                    {
-                        m_btnTogPTT->SetValue(pttState);                        
-                        togglePTT(); 
-                    }
+                gate->run([&]() {
+                    GetEventHandler()->CallAfter([this, pttState]() {
+                        if (pttState != m_btnTogPTT->GetValue())
+                        {
+                            m_btnTogPTT->SetValue(pttState);                        
+                            togglePTT(); 
+                        }
+                    });
                 });
             };
 
-            wxGetApp().m_pttInSerialPort->connect();
+            // Publish under the handle lock (see main.h), before connecting
+            // (as OpenHamlibRig() does).
+            publishPTTInSerialPort(pttInPort);
+            pttInPort->connect();
         }
     }
 }
@@ -205,51 +332,13 @@ void MainFrame::OpenPTTInPort(void)
 
 void MainFrame::ClosePTTInPort(void)
 {
-    if (wxGetApp().m_pttInSerialPort)
+    // Detach under the handle lock (see main.h); the local copy keeps the
+    // controller alive while it disconnects.
+    auto portToClose = takePTTInSerialPort();
+    if (portToClose != nullptr)
     {
-        wxGetApp().m_pttInSerialPort->disconnect();
-        wxGetApp().m_pttInSerialPort = nullptr;
+        portToClose->disconnect();
     }
-}
-
-extern std::atomic<GenericFIFO<short>*> g_txDataInFifo;
-extern std::atomic<GenericFIFO<short>*> g_rxDataOutFifo;
-
-char my_get_next_tx_char(void *) {
-    short ch = 0;
-
-    auto tmpFifo = g_txDataInFifo.load(std::memory_order_acquire);
-    tmpFifo->read(&ch, 1);
-    return (char)ch;
-}
-
-void my_put_next_rx_char(void *, char c) {
-    short ch = (short)((unsigned char)c);
-    auto tmpFifo = g_rxDataOutFifo.load(std::memory_order_acquire);
-    if (tmpFifo != nullptr)
-    {
-        tmpFifo->write(&ch, 1);
-    }
-}
-
-void freq_shift_coh(COMP rx_fdm_fcorr[], COMP rx_fdm[], float foff, float Fs, COMP *foff_phase_rect, int nin) FREEDV_NONBLOCKING
-{
-    COMP  foff_rect;
-    float mag;
-    int   i;
-
-    foff_rect.real = cosf(2.0*M_PI*foff/Fs);
-    foff_rect.imag = sinf(2.0*M_PI*foff/Fs);
-    for(i=0; i<nin; i++) {
-	*foff_phase_rect = cmult(*foff_phase_rect, foff_rect);
-	rx_fdm_fcorr[i] = cmult(rx_fdm[i], *foff_phase_rect);
-    }
-
-    /* normalise digital oscillator as the magnitude can drift over time */
-
-    mag = cabsolute(*foff_phase_rect);
-    foff_phase_rect->real /= mag;
-    foff_phase_rect->imag /= mag;
 }
 
 // Decimates samples using an algorithm that produces nice plots of
@@ -307,9 +396,9 @@ void MainFrame::executeOnUiThreadAndWait_(std::function<void()> fn)
         funcConditionVariable.notify_one();
     });
     
-    // Waited out rather than timed out: CallAfter reports nothing, so
-    // there's no way to learn the work was dropped (a window destroyed with
-    // it still queued, say), and returning while it's still queued would
+    // Waited out rather than timed out: this wx's CallAfter reports nothing,
+    // so there's no way to learn the work was dropped (a window destroyed
+    // with it still queued, say), and returning while it's still queued would
     // pull the ground out from under it -- the work refers to the caller's
     // locals. Say when it's taking that long, which is what such a stall
     // looks like from the outside. Both waits check funcDone: a wait can

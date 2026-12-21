@@ -53,8 +53,9 @@
 // Forward declarations
 class LinkStep;
 class BeepStep;
+class AgcStep;
 
-//#define ENABLE_PROCESSING_STATS
+// (ENABLE_PROCESSING_STATS is set by CMake: -DENABLE_PROCESSING_STATS=ON.)
 
 //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=--=-=-=-=
 // class txRxThread - tx/rx processing thread
@@ -76,6 +77,14 @@ struct TxRxThreadUiHooks
     realtime_fp<float()> toneFreqHz;
     realtime_fp<float()> toneAmplitude;
     realtime_fp<bool()> toneEnabled;
+
+    // Leveler state from the previous session and the loudness target,
+    // read when the thread is created. saveLevelerState is called at the
+    // end of Entry() so the next session resumes from the current gain.
+    float levelerGainDb = 0.0f;
+    float levelerIntegralErrorDb = 0.0f;
+    float levelerTargetLufs = -26.0f;
+    std::function<void(float gainDb, float integralErrorDb)> saveLevelerState;
 };
 
 class TxRxThread
@@ -90,10 +99,13 @@ public:
         , equalizedMicAudioLink_(std::move(micAudioLink))
         , uiHooks_(std::move(uiHooks))
         , beepStep_(nullptr)
+        , agcStep_(nullptr)
         , hasEooBeenSent_(false)
+        , trimmedTxTail_(false)
         , pendingEooCount_(0)
         , helper_(std::move(helper))
         , deferReset_(false)
+        , rxPipelineRuns_(0)
         , reachedMinimumTxInput_(false)
         , coveredInputSamples_(0)
         , totalCoveredInputSamples_(0)
@@ -154,13 +166,24 @@ private:
     std::shared_ptr<LinkStep> equalizedMicAudioLink_;
     TxRxThreadUiHooks uiHooks_;
     BeepStep* beepStep_;
+    // Non-owning (pipeline_ owns it), TX side only. Polled for the AGC
+    // gain plot, and used at the end of Entry() to save the leveler's gain
+    // state to config.
+    AgcStep* agcStep_;
     bool hasEooBeenSent_;
+    bool trimmedTxTail_; // whether this over's queued mic audio has been cut to MAX_TX_TAIL_MS
     std::unique_ptr<short[]> pendingEooSamples_;
     int pendingEooCount_;
     std::shared_ptr<IRealtimeHelper> helper_;
     std::unique_ptr<short[]> inputSamples_;
     std::unique_ptr<short[]> inputSamplesZeros_;
     bool deferReset_;
+    // RX side: counts pipeline_ executions, so the demodulator can tell when
+    // it was switched out for a while (see ResetAfterGapStep). Bumped and read
+    // only on the RX thread -- in rxProcessing_(), and by ResetAfterGapStep
+    // inside the pipeline_->execute() that follows -- so it needs no atomics;
+    // keep it that way.
+    uint64_t rxPipelineRuns_;
     std::thread thread_;
 
     Semaphore readySem_;

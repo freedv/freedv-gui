@@ -1,10 +1,8 @@
 add_library(fdv_gui_dialogs STATIC
     begin_recording.cpp
-    dlg_audiooptions.cpp
-    dlg_easy_setup.cpp
     dlg_filter.cpp
     dlg_options.cpp
-    dlg_ptt.cpp
+    dlg_setup_wizard.cpp
     freedv_reporter.cpp
     log_entry.cpp
     monitor_volume_adj.cpp
@@ -12,7 +10,7 @@ add_library(fdv_gui_dialogs STATIC
 
 target_include_directories(fdv_gui_dialogs PRIVATE ${CODEC2_INCLUDE_DIRS} ${CMAKE_CURRENT_SOURCE_DIR}/../.. ${CMAKE_CURRENT_BINARY_DIR}/../..)
 
-target_link_libraries(fdv_gui_dialogs PUBLIC samplerate fdv_gui_controls fdv_audio_pipeline_extra)
+target_link_libraries(fdv_gui_dialogs PUBLIC FreeDVBackend::samplerate fdv_gui_controls fdv_audio_pipeline_extra)
 
 target_compile_options(fdv_gui_dialogs PRIVATE ${WARNINGS_AS_ERRORS_FLAGS})
 
