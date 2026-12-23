@@ -96,6 +96,21 @@ user by defining the environment variable `USE_NATIVE_AUDIO=0` before running th
 This installs FreeDV, and librade if it was built along with FreeDV (in the
 library directory next to it, which FreeDV is set up to find).
 
+## Building a .deb package
+
+This makes one package that installs on Ubuntu 22.04 and later, Debian 12 and later,
+and distributions based on them (Linux Mint, Raspberry Pi OS, etc.). It needs podman
+or docker, and builds in a container:
+
+  ```
+  $ deb/build_deb_container.sh
+  $ sudo apt install ./dist/freedv_*.deb
+  ```
+
+The package is for the architecture it's built on (e.g. build on a Raspberry Pi for
+`arm64`). It replaces the distribution's own `freedv` package, if installed. To build
+without a container, for the release you're running and later, use `deb/build_deb.sh`.
+
 ## Building packages for Linux distributions
 
 By default, FreeDV builds the [FreeDV backend](https://github.com/freedv/freedv-backend)
