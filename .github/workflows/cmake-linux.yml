@@ -330,9 +330,12 @@ jobs:
         pattern: FreeDV-*-${{ steps.save-arch.outputs.APPIMAGE_ARCH }}.AppImage
         path: ${{github.workspace}}
 
+    # As on a desktop: GTK, and PulseAudio's client library (which FreeDV
+    # also needs from the system to use its GTK, and which desktops have,
+    # PipeWire ones included).
     - name: Install packages
       run: |
-        sudo apt-get install xvfb libgtk-3-0t64
+        sudo apt-get install xvfb libgtk-3-0t64 libpulse0
 
     - name: System with GTK, chosen automatically
       run: |
