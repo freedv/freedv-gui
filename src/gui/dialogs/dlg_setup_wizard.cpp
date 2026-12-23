@@ -932,7 +932,7 @@ void SetupWizard::populateSerialPorts()
         }
     }
 #endif
-#if defined(__WXGTK__) || defined(__WXOSX__)
+#if defined(__WXGTK__) || defined(__WXOSX__) || defined(__WXQT__)
 #if defined(__FreeBSD__) || defined(__WXOSX__)
     glob_t gl;
 #if defined(__FreeBSD__)

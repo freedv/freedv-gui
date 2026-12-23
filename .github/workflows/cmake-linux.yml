@@ -304,6 +304,55 @@ jobs:
         path: ${{github.workspace}}/appimage/${{ steps.appimage-filename.outputs.APPIMAGE_FILENAME }}
         archive: false
 
+  # For testing (#1702): an AppImage built with wxWidgets' Qt port (Qt 5.15,
+  # Ubuntu 22.04's) instead of wxGTK. A plain build, unsigned and untested.
+  build-appimage-wxqt:
+    needs: [scope]
+    if: ${{ needs.scope.outputs.tier != 'none' }}
+    env:
+      LLVM_ARCH: ${{ matrix.os == 'ubuntu-22.04-arm' && 'arm64' || 'amd64' }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04-arm, ubuntu-22.04]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+    - uses: actions/checkout@v6
+
+    - uses: ./.github/actions/install-llvm-apt-pool
+      with:
+        arch: ${{ env.LLVM_ARCH }}
+
+    # Qt5 only (no Qt6, which wxWidgets would pick first): Ubuntu 22.04's Qt6
+    # is 6.2. qtwayland5 has the Wayland platform plugin.
+    - name: Install required packages
+      shell: bash
+      run: |
+           sudo apt-get install libpulse-dev sox git libasound2-dev libao-dev libgsm1-dev libdbus-1-dev python3 python3-dev python3-venv libebur128-dev pkg-config gettext qtbase5-dev libqt5opengl5-dev qtwayland5
+
+    - name: Build freedv-gui
+      shell: bash
+      working-directory: ${{github.workspace}}
+      run: |
+          BUILD_TYPE=Release CC=clang-21 CXX=clang++-21 STATIC_LIBGCC=1 USE_WXQT=1 ./build_linux.sh
+
+    - name: Build AppImage
+      shell: bash
+      working-directory: ${{github.workspace}}/appimage
+      run: |
+          USE_WXQT=1 QMAKE=/usr/lib/qt5/bin/qmake ./make-appimage.sh
+          echo "APPIMAGE_FILENAME=$(echo -n FreeDV*.AppImage)" >> "$GITHUB_ENV"
+
+    - name: Upload AppImage
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ env.APPIMAGE_FILENAME }}
+        path: ${{github.workspace}}/appimage/${{ env.APPIMAGE_FILENAME }}
+        archive: false
+
   # Software-only RADE feature-loss baseline for the RADE loss test and the
   # verification report, per the RADE integration verification procedure. The
   # test jobs have no rade_c build to compute it with themselves.

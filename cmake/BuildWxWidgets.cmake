@@ -6,6 +6,10 @@ set(wxBUILD_SHARED OFF CACHE BOOL "Build wx libraries as shared libs" FORCE)
 set(wxBUILD_PRECOMP ON CACHE STRING "Use precompiled headers" FORCE)
 set(wxBUILD_MONOLITHIC OFF CACHE BOOL "Build a single library" FORCE)
 
+if(USE_WXQT)
+    set(wxBUILD_TOOLKIT "qt" CACHE STRING "Toolkit used by wxWidgets" FORCE)
+endif(USE_WXQT)
+
 # wxWidgets features to enable/disable.
 set(wxUSE_STL OFF CACHE STRING "use C++ STL classes" FORCE)
 set(wxUSE_REGEX "builtin" CACHE STRING "enable support for wxRegEx class" FORCE)

@@ -169,6 +169,14 @@ set(USE_STATIC_SPEEXDSP FALSE CACHE BOOL
     "Download and build static speex instead of the system library.")
 set(BOOTSTRAP_WXWIDGETS FALSE CACHE BOOL
     "Download and build static wxWidgets instead of the system library.")
+# For testing (see #1702): wxWidgets' Qt port instead of wxGTK on Linux. Qt6
+# is used if it's installed, else Qt5. FreeDV's own wxWidgets is built, as a
+# system one is for GTK.
+set(USE_WXQT FALSE CACHE BOOL
+    "Build wxWidgets' Qt port instead of wxGTK (Linux; for testing).")
+if(USE_WXQT)
+    set(BOOTSTRAP_WXWIDGETS TRUE CACHE BOOL "Download and build static wxWidgets instead of the system library." FORCE)
+endif(USE_WXQT)
 set(USE_NATIVE_AUDIO TRUE CACHE BOOL
     "Use native audio code instead of PortAudio for audio I/O. Defaults to true.")
 option(FREEDV_SYSTEM_DEPS
