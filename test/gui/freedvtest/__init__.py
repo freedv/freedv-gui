@@ -472,6 +472,10 @@ class FreeDV:
         """Returns whether a menu item has a check mark."""
         return self.command("menu", path=path, name=window, query=True)["checked"]
 
+    def menu_enabled(self, path, window=None):
+        """Returns whether a menu item can be selected (isn't greyed out)."""
+        return self.command("menu", path=path, name=window, query=True)["enabled"]
+
     def context_menu(self, name, choose=None, item=None):
         """Right-clicks a control (or the given item of a list box) and
         returns the items of the popup menu that results, each with a

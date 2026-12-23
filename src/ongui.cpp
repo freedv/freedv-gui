@@ -24,6 +24,7 @@
 #include "gui/dialogs/monitor_volume_adj.h"
 #include "gui/dialogs/log_entry.h"
 #include "gui/util/FrequencyOps.h"
+#include "gui/util/FrequencyListText.h"
 
 #if defined(WIN32)
 #include "rig_control/omnirig/OmniRigController.h"
@@ -177,6 +178,68 @@ void MainFrame::OnToolsFilter(wxCommandEvent& event)
     }
     
     m_filterDialog->Show();
+}
+
+//-------------------------------------------------------------------------
+// OnToolsRadeVersion(): Tools > RADE Version. Only while stopped (greyed out
+// otherwise).
+//-------------------------------------------------------------------------
+void MainFrame::OnToolsRadeVersion(wxCommandEvent& event)
+{
+    auto version = event.GetId() == ID_RADE_V1 ? FreeDVInterface::RadeVersion::V1 : FreeDVInterface::RadeVersion::V2;
+    if (version == freedvInterface.getRadeVersion() || m_RxRunning.load(std::memory_order_acquire))
+    {
+        return;
+    }
+
+    auto& config = wxGetApp().appConfiguration;
+    uint64_t oldDial = config.reportingConfiguration.reportingFrequency;
+    uint64_t centre = wxGetApp().frequencyDisplay().centreForDial(oldDial);
+
+    // The version's TX levels (by band and otherwise) go with it.
+    autoSaveCurrentBandLevels_();
+    freedvInterface.setRadeVersion(version);
+    config.radeVersion = version == FreeDVInterface::RadeVersion::V1 ? 1 : 2;
+    loadTxAttenForBand_(FreeDVReporterDialog::getFilterForFrequency_(oldDial));
+    applyTxLevel();
+
+    // Going between LSB and USB, the dial moves 3 kHz to stay on the same
+    // signal (in analog, the sideband doesn't change). The radio's put there
+    // on Start.
+    if (oldDial != 0 && g_analog.load(std::memory_order_relaxed) == 0)
+    {
+        uint64_t newDial = wxGetApp().frequencyDisplay().dialForCentre(centre);
+        if (newDial != oldDial)
+        {
+            config.reportingConfiguration.reportingFrequency = newDial;
+            wxGetApp().forgetFollowedSidebandUnlessAt(newDial);
+        }
+    }
+    config.save(pConfig);
+
+    // The list, the box and FreeDV Reporter show frequencies for the version.
+    updateReportingFreqList_();
+    if (m_reporterDialog != nullptr)
+    {
+        m_reporterDialog->refreshLayout();
+    }
+    // (FreeDV Reporter stays connected while stopped. The other reporters are
+    // made on Start.)
+    if (wxGetApp().m_sharedReporterObject)
+    {
+        wxGetApp().m_sharedReporterObject->transmit(freedvInterface.getCurrentTxModeStr(), false);
+        wxGetApp().m_sharedReporterObject->freqChange(config.reportingConfiguration.reportingFrequency);
+    }
+    m_textSync->SetLabel(freedvInterface.getCurrentModeStr());
+    m_textSync->GetParent()->Layout();
+    log_info("RADE version set to %s", freedvInterface.getCurrentModeStr());
+}
+
+void MainFrame::OnToolsRadeVersionUI(wxUpdateUIEvent& event)
+{
+    bool isV1 = freedvInterface.getRadeVersion() == FreeDVInterface::RadeVersion::V1;
+    event.Check((event.GetId() == ID_RADE_V1) == isV1);
+    event.Enable(!m_RxRunning.load(std::memory_order_acquire) && !applyingSettings_ && m_togBtnOnOff->IsEnabled());
 }
 
 //-------------------------------------------------------------------------
@@ -496,7 +559,7 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq, 
         // after going to it), or for digital, either mode on that sideband.
         auto expectedMode = GetModeForSideband(
             newFreq, wxGetApp().followedSidebandAt(newFreq),
-            wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes, g_analog);
+            wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes, g_analog, wxGetApp().frequencyDisplay().radeV1);
         bool isSidebandMode =
             mode == IRigFrequencyController::USB || mode == IRigFrequencyController::DIGU ||
             mode == IRigFrequencyController::LSB || mode == IRigFrequencyController::DIGL;
@@ -882,7 +945,7 @@ void MainFrame::autoSaveCurrentBandLevels_(bool writeConfig)
     if (bandName.IsEmpty())
         return;
     bool changed = false;
-    wxGetApp().appConfiguration.txAttenByBand.update([&](auto& txAtten) {
+    txAttenByBandConfig_().update([&](auto& txAtten) {
         if (txAtten.find(bandName) != txAtten.end())
         {
             txAtten.insert_or_assign(bandName, g_txLevel);
@@ -900,14 +963,38 @@ void MainFrame::autoSaveCurrentBandLevels_(bool writeConfig)
         wxGetApp().appConfiguration.save(pConfig);
 }
 
+// txLevelConfig_(), txAttenByBandConfig_() - where the TX level and the TX
+// attenuation by band are kept for the RADE version in use
+//-------------------------------------------------------------------------
+ConfigurationDataElement<int>& MainFrame::txLevelConfig_()
+{
+    auto& config = wxGetApp().appConfiguration;
+    return freedvInterface.getRadeVersion() == FreeDVInterface::RadeVersion::V1 ? config.transmitLevelV1 : config.transmitLevel;
+}
+
+ConfigurationDataElement<std::map<wxString, int>>& MainFrame::txAttenByBandConfig_()
+{
+    auto& config = wxGetApp().appConfiguration;
+    return freedvInterface.getRadeVersion() == FreeDVInterface::RadeVersion::V1 ? config.txAttenByBandV1 : config.txAttenByBand;
+}
+
+// savedTxLevel_() - the TX level for the RADE version in use. V1 starts out
+// at V2's until it's been set.
+//-------------------------------------------------------------------------
+int MainFrame::savedTxLevel_()
+{
+    int level = txLevelConfig_();
+    return level > TX_ATTENUATION_MAX ? (int)wxGetApp().appConfiguration.transmitLevel : level;
+}
+
 // loadTxAttenForBand_() - load saved TX attenuation for the given band
 //-------------------------------------------------------------------------
 void MainFrame::loadTxAttenForBand_(FilterFrequency band)
 {
     wxString bandName = bandNameForFilter(band);
-    auto atten = wxGetApp().appConfiguration.txAttenByBand.get();
+    auto atten = txAttenByBandConfig_().get();
     auto it = atten.find(bandName);
-    g_txLevel = (it != atten.end()) ? it->second : (int)wxGetApp().appConfiguration.transmitLevel;
+    g_txLevel = (it != atten.end()) ? it->second : savedTxLevel_();
     txLoadedLevel_ = g_txLevel; // snapshot for Restore
     // Caller is responsible for calling applyTxLevel() after all band values are loaded.
 }
@@ -960,9 +1047,9 @@ void MainFrame::applyTxLevel()
     }
     else
     {
-        auto txMap = wxGetApp().appConfiguration.txAttenByBand.get();
+        auto txMap = txAttenByBandConfig_().get();
         if (bandName.IsEmpty() || txMap.find(bandName) == txMap.end())
-            wxGetApp().appConfiguration.transmitLevel = g_txLevel;
+            txLevelConfig_() = g_txLevel;
     }
 }
 
@@ -987,7 +1074,7 @@ void MainFrame::OnTxLevelContextMenu( wxContextMenuEvent& )
     if (bandName.IsEmpty())
         return;
 
-    auto attenMap = wxGetApp().appConfiguration.txAttenByBand.get();
+    auto attenMap = txAttenByBandConfig_().get();
     bool hasSaved = (attenMap.find(bandName) != attenMap.end());
 
     wxMenu menu;
@@ -1003,14 +1090,14 @@ void MainFrame::OnTxLevelContextMenu( wxContextMenuEvent& )
     menu.Bind(wxEVT_MENU, [this, bandName, hasSaved](wxCommandEvent&) {
         if (hasSaved)
         {
-            wxGetApp().appConfiguration.txAttenByBand.update([&](auto& atten) {
+            txAttenByBandConfig_().update([&](auto& atten) {
                 atten.erase(bandName);
             });
         }
         else
         {
             txLoadedLevel_ = g_txLevel; // record restore point at Enable time
-            wxGetApp().appConfiguration.txAttenByBand.update([&](auto& atten) {
+            txAttenByBandConfig_().update([&](auto& atten) {
                 atten.insert_or_assign(bandName, g_txLevel);
             });
         }
@@ -1979,7 +2066,8 @@ HamlibRigController::Mode MainFrame::getCurrentMode_()
         frequency,
         wxGetApp().followedSidebandAt(frequency),
         wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes,
-        useAnalog);
+        useAnalog,
+        freedvInterface.getRadeVersion() == FreeDVInterface::RadeVersion::V1);
 }
 
 //-------------------------------------------------------------------------
@@ -2147,10 +2235,9 @@ void MainFrame::OnLogQSO(wxCommandEvent&)
         dxFreqHz = ReportingConfiguration::DisplayedFrequencyToHz(dxFreq, reportFrequencyBoxAsKhz_);
 
         // Logged as the dial, as the other two sources are: a centre
-        // frequency in the box is the dial below it (see
+        // frequency in the box is turned back into it (see
         // OnChangeReportFrequency()).
-        auto boxOffset = (uint64_t)reportFrequencyBoxOffsetHz_;
-        dxFreqHz = dxFreqHz > boxOffset ? dxFreqHz - boxOffset : 0;
+        dxFreqHz = reportFrequencyBoxDisplay_.dialForShown(dxFreqHz);
 
         log_info("No rows selected, defaulting logging to %" PRIu64 " Hz", dxFreqHz);
     }
@@ -2252,9 +2339,9 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
     // had it. Read in the new units, "14.2500" would be 14.25 kHz; read as a
     // centre frequency, a dial frequency would move the radio 1.5 kHz down.
     bool boxAsKhz = reportFrequencyBoxAsKhz_;
-    auto boxOffset = (uint64_t)reportFrequencyBoxOffsetHz_;
+    auto boxDisplay = reportFrequencyBoxDisplay_;
     wxString oldFreqString = ReportingConfiguration::HzToDisplayedFrequency(
-        oldFreq != 0 ? oldFreq + boxOffset : 0, boxAsKhz);
+        boxDisplay.shownForDial(oldFreq), boxAsKhz);
 
     // Whether what's in the box can be used: empty (no frequency) or a
     // frequency.
@@ -2265,8 +2352,8 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
         uint64_t hz = ReportingConfiguration::DisplayedFrequencyToHz(freqStr, boxAsKhz);
         hz = (hz + 50) / 100 * 100;
 
-        // A centre frequency in the box is the dial below it.
-        hz = hz > boxOffset ? hz - boxOffset : 0;
+        // To the dial frequency, if it's a centre frequency in the box.
+        hz = boxDisplay.dialForShown(hz);
 
         if (hz > 0)
         {
@@ -2387,7 +2474,7 @@ void MainFrame::OnCenterRx(wxCommandEvent&)
 void MainFrame::setReportFrequencyBoxText_(wxString const& text)
 {
     reportFrequencyBoxAsKhz_ = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
-    reportFrequencyBoxOffsetHz_ = wxGetApp().frequencyDisplayOffsetHz();
+    reportFrequencyBoxDisplay_ = wxGetApp().frequencyDisplay();
     m_cboReportFrequency->SetValue(text);
 }
 
@@ -2528,10 +2615,10 @@ void MainFrame::updateReportingFreqList_()
 
     // Stored as dial frequencies; shown as the box shows them.
     bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
-    auto offset = wxGetApp().frequencyDisplayOffsetHz();
+    auto display = wxGetApp().frequencyDisplay();
     for (auto& item : wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get())
     {
-        wxString shown = offset != 0 ? ReportingConfiguration::OffsetDisplayedFrequency(item, asKhz, offset) : item;
+        wxString shown = ShownListFrequency(display, item, asKhz);
         m_reportFrequencyList->Append(shown.IsEmpty() ? item : shown);
     }
 
@@ -2545,13 +2632,8 @@ void MainFrame::updateReportingFreqList_()
 // A frequency as the list in the box shows it, as the list's kept: dial.
 wxString MainFrame::listDialString_(wxString const& shown)
 {
-    auto offset = wxGetApp().frequencyDisplayOffsetHz();
-    if (offset == 0)
-    {
-        return shown;
-    }
-    return ReportingConfiguration::OffsetDisplayedFrequency(
-        shown, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz, -offset);
+    return KeptListFrequency(
+        wxGetApp().frequencyDisplay(), shown, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
 }
 
 void MainFrame::updateFreqBoxLabel_()
@@ -2570,8 +2652,8 @@ void MainFrame::updateFreqBoxLabel_()
 }
 
 // With centre frequencies shown, each frequency in the open list gives its
-// dial frequency in the list's tooltip, as the box does (USB: the dial the
-// centre's worked out from).
+// dial frequency in the list's tooltip, as the box does, with the sideband
+// the centre's worked out for.
 wxString MainFrame::ReportFrequencyItemToolTip(int item)
 {
     auto const& list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
@@ -2581,20 +2663,22 @@ wxString MainFrame::ReportFrequencyItemToolTip(int item)
     }
 
     bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
-    uint64_t dialHz = ReportingConfiguration::DisplayedFrequencyToHz(list[item], asKhz);
-    if (dialHz == 0)
+    uint64_t listedHz = ReportingConfiguration::DisplayedFrequencyToHz(list[item], asKhz);
+    if (listedHz == 0)
     {
         return wxEmptyString;
     }
+    auto display = wxGetApp().frequencyDisplay();
+    uint64_t dialHz = display.dialForShown(display.shownForListed(listedHz));
     wxString dialFreqString = ReportingConfiguration::HzToDisplayedFrequency(dialHz, asKhz);
     dialFreqString += asKhz ? _("kHz") : _("MHz");
-    return wxString::Format(_("%s %s dial"), dialFreqString, wxT("USB"));
+    return wxString::Format(_("%s %s dial"), dialFreqString, display.lowerSideband(dialHz) ? wxT("LSB") : wxT("USB"));
 }
 
 // With centre frequencies shown, the radio's dial frequency goes in the box's
 // tooltip, with the mode the radio reports (as the mode status beside Clear
-// shows it, e.g. a wrong "LSB"), or USB, the mode the centre is worked out
-// for, when the radio's mode isn't known.
+// shows it, e.g. a wrong "LSB"), or the sideband the centre is worked out for
+// when the radio's mode isn't known.
 void MainFrame::updateFreqBoxTooltip_()
 {
     auto freq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
@@ -2613,7 +2697,8 @@ void MainFrame::updateFreqBoxTooltip_()
     // changing the text of the existing one would leave theirs out of date.
     // (Just the sideband: USB-D is still a USB dial. The mode status keeps
     // the "-D".)
-    wxString modeString = m_txtModeStatus->IsEnabled() ? m_txtModeStatus->GetLabel() : wxString(wxT("USB"));
+    wxString modeString = m_txtModeStatus->IsEnabled() ? m_txtModeStatus->GetLabel() :
+        wxString(wxGetApp().frequencyDisplay().lowerSideband(freq) ? wxT("LSB") : wxT("USB"));
     modeString.EndsWith(wxT("-D"), &modeString);
 
     // TRANSLATORS: the first %s is a frequency with its units, e.g.

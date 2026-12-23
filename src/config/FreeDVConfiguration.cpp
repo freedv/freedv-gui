@@ -58,9 +58,12 @@ FreeDVConfiguration::FreeDVConfiguration()
         
     /* Misc. audio settings */
     , fifoSizeMs("/Audio/fifoSize_ms", (int)FIFO_SIZE, ConfigChange::RESTARTS_AUDIO)
+    , radeVersion("/Audio/radeVersion", 2)
     , transmitLevel("/Audio/transmitLevel", 0)
+    , transmitLevelV1("/Audio/transmitLevelV1", 1)
     , tuneLevel("/Audio/tuneLevel", 0)
     , txAttenByBand("/Audio/transmitLevelByBand", {})
+    , txAttenByBandV1("/Audio/transmitLevelByBandV1", {})
     , tuneAttenByBand("/Audio/tuneLevelByBand", {})
         
     /* Recording settings */
@@ -153,7 +156,9 @@ void FreeDVConfiguration::load(wxConfigBase* config)
     load_(config, currentNotebookTab);
     
     load_(config, fifoSizeMs);
+    load_(config, radeVersion);
     load_(config, transmitLevel);
+    load_(config, transmitLevelV1);
     load_(config, tuneLevel);
     
     load_(config, playFileToMicInPath);
@@ -242,6 +247,7 @@ void FreeDVConfiguration::load(wxConfigBase* config)
     load_(config, autoStartOnLaunch);
 
     load_(config, txAttenByBand);
+    load_(config, txAttenByBandV1);
     load_(config, tuneAttenByBand);
 }
 
@@ -276,7 +282,9 @@ void FreeDVConfiguration::save(wxConfigBase* config)
     save_(config, currentNotebookTab);
     
     save_(config, fifoSizeMs);
+    save_(config, radeVersion);
     save_(config, transmitLevel);
+    save_(config, transmitLevelV1);
     save_(config, tuneLevel);
     
     save_(config, playFileToMicInPath);
@@ -324,6 +332,7 @@ void FreeDVConfiguration::save(wxConfigBase* config)
     save_(config, autoStartOnLaunch);
 
     save_(config, txAttenByBand);
+    save_(config, txAttenByBandV1);
     save_(config, tuneAttenByBand);
 
     config->Flush();

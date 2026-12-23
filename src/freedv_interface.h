@@ -42,6 +42,7 @@
 #include "rade_api.h"
 #include "rade_speech.h"
 #include "pipeline/rade_text.h"
+#include "pipeline/rade_text_v1.h"
 
 #include "util/IRealtimeHelper.h"
 #include "freedv_sanitizers.h"
@@ -62,6 +63,12 @@ public:
     void stop();
     bool isRunning() const { return rade_.load() != nullptr; }
     
+    // Which RADE waveform start() opens. Only change it while stopped: V1 and V2
+    // can't receive each other.
+    enum class RadeVersion { V1 = 1, V2 = 2 };
+    void setRadeVersion(RadeVersion version);
+    RadeVersion getRadeVersion() const { return radeVersion_.load(std::memory_order_acquire); }
+
     const char* getCurrentModeStr() const;
     const char* getCurrentTxModeStr() const;
     
@@ -122,6 +129,8 @@ private:
     };
 
     static void OnRadeTextRx_(rade_text_t rt, const char* txt_ptr, int length, void* state);
+    static void OnRadeTextV1Rx_(rade_text_v1_t rt, const char* txt_ptr, int length, void* state);
+    void queueReceivedText_(const char* txt);
     
     static float GetMinimumSNR_(int mode);
     
@@ -143,6 +152,7 @@ private:
     // dialog's queued actions) while start()/stop() run on the
     // Start/Stop worker threads.
     std::atomic<struct rade*> rade_;
+    std::atomic<RadeVersion> radeVersion_;
     rade_speech_dec* speechDec_;
     rade_speech_enc* speechEnc_;
     RADETransmitStep *radeTxStep_;
@@ -150,7 +160,10 @@ private:
     std::atomic<int> mistuneState_;
     std::atomic<int> radeSnr_;
     std::atomic<float> rxFreqOffset_; // published by the RX thread for the GUI
+    // The text object for the version running: V2 streams the callsign during
+    // the over, V1 sends it in the end-of-over frame. The other is nullptr.
     rade_text_t radeTextPtr_;
+    rade_text_v1_t radeTextV1Ptr_;
     
     static constexpr int RELIABLE_TEXT_FIFO_SIZE = 64;
     GenericFIFO<char> reliableTextFifo_;

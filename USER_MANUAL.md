@@ -313,9 +313,9 @@ demodulator.
 
 ## USB or LSB?
 
-FreeDV has standardized on upper sideband for RADE, regardless of the location in the band. As an aid to this, FreeDV will show the current mode on the bottom of the window upon pressing the Start button if Hamlib is enabled and your radio supports retrieving frequency and mode information over CAT. If your radio is using an unexpected mode, it will display that mode on the bottom of the window next to the Clear button in red letters. When a session is not active, Hamlib isn't enabled, or if your radio doesn't support retrieving frequency and mode over CAT, it will remain grayed out with "unk" displaying instead of the mode (for "unknown").
+FreeDV has standardized on upper sideband for RADEV2, regardless of the location in the band. RADEV1 keeps to the sideband it has always used: lower sideband below 10MHz (except on 60 meters) and upper sideband elsewhere. As an aid to this, FreeDV will show the current mode on the bottom of the window upon pressing the Start button if Hamlib is enabled and your radio supports retrieving frequency and mode information over CAT. If your radio is using an unexpected mode, it will display that mode on the bottom of the window next to the Clear button in red letters. When a session is not active, Hamlib isn't enabled, or if your radio doesn't support retrieving frequency and mode over CAT, it will remain grayed out with "unk" displaying instead of the mode (for "unknown").
 
-Note that if in Analog mode, FreeDV will use the appropriate sideband for the band.  To ensure that the same portion of spectrum is used by both digital and analog modes FreeDV will adjust the radio frequency by +3kHz on the legacy LSB bands. i.e. 40, 80 and 160 meters. (For example, 7177 kHz becomes 7180 kHz when the Analog button is pushed.)
+Note that if in Analog mode, FreeDV will use the appropriate sideband for the band.  To ensure that the same portion of spectrum is used by both digital and analog modes FreeDV will adjust the radio frequency by +3kHz on the legacy LSB bands. i.e. 40, 80 and 160 meters. (For example, 7177 kHz becomes 7180 kHz when the Analog button is pushed.) RADEV1 is already on lower sideband there, so its frequency doesn't change.
 
 ### Dial or Center Frequency
 
@@ -335,6 +335,9 @@ By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 
 Hovering over a station's frequency in the FreeDV Reporter window shows the sideband it reports (e.g. "USB"), and with
 "Center" selected its dial frequency too (e.g. "14.2360MHz USB dial"). On Linux this is shown even when the FreeDV
 Reporter window isn't the active one.
+
+With RADEV1 on lower sideband (see [USB or LSB?](#usb-or-lsb)), the center is 1.5kHz below the dial instead, and
+tooltips give the LSB dial frequency.
 
 Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
 the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
@@ -563,6 +566,7 @@ analog SSB and Skype as anchors for a rough guide to audio quality:
 Mode | Min SNR | Fading | Latency | Speech Bandwidth | Speech Quality
 --- | :---: | :---: | :---: | :---: | :---:
 SSB | 0 | 8/10 | low | 2600 | 5/10
+RADEV1 | -2 | 8/10 | medium | 8000 | 7/10
 RADEV2 | -5 | 8/10 | low | 8000 | 7/10
 Skype | - |- | medium | 8000 | 8/10
 
@@ -577,6 +581,19 @@ HF Fading channels, higher is more robust.
 RADE is a new mode with state-of-the-art performance, it is a contraction of Radio AutoencoDEr so-named because the modulation encoding uses a Machine-Learning method where the modulation and demodulation are achieved by training on a large number of speech samples over a modelled radio channel with typical propagation disturbances in phase and amplitude as found in HF radio. The speech is synthesised using the FARGAN neural vocoder (Frame-wise Auto-Regressive GAN) where GAN is a Generative Adversarial Network).
 
 Unlike the previous FreeDV modes which all use QPSK modulation, the RADEV2 modulation produces an analog phase-amplitude output without defined constellation points. It has been chosen as it offers a combination of high speech quality together with reduced RF bandwidth and good resistance to fading and multipath HF radio channels.
+
+## Choosing RADEV1 or RADEV2
+
+RADEV2 is the default. RADEV1 uses a wider signal (about 1.5kHz, compared with about 800Hz). To change
+between them, press Stop if FreeDV is running and choose Tools->RADE Version. The choice is saved.
+
+* The two can't receive each other, so all stations in a contact must use the same one. FreeDV Reporter shows
+  which one each station last transmitted with.
+* Below 10MHz (except on 60 meters) RADEV1 uses lower sideband and RADEV2 upper sideband. When you change version, the dial
+  frequency moves by 3kHz to stay on the same part of the band (e.g. 7177 kHz USB becomes 7180 kHz LSB). The
+  Predefined Frequencies follow in the same way.
+* The TX attenuation is kept separately for each version, including any saved by band. RADEV1 starts with RADEV2's.
+* RADEV1 sends your callsign once, at the end of each transmission, and only its first 8 characters.
 
 # Tools Menu
 

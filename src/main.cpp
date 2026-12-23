@@ -773,14 +773,15 @@ void MainApp::UnitTest_()
     });
 }
 
-int64_t MainApp::frequencyDisplayOffsetHz()
+FrequencyDisplay MainApp::frequencyDisplay()
 {
-    if (!appConfiguration.reportingConfiguration.reportingFrequencyAsCentre ||
-        g_analog.load(std::memory_order_relaxed) != 0)
+    FrequencyDisplay display;
+    if (g_analog.load(std::memory_order_relaxed) == 0)
     {
-        return 0;
+        display.centred = appConfiguration.reportingConfiguration.reportingFrequencyAsCentre;
+        display.radeV1 = freedvInterface.getRadeVersion() == FreeDVInterface::RadeVersion::V1;
     }
-    return RADE_V2_CENTRE_OFFSET_HZ;
+    return display;
 }
 
 wxString MainApp::dialToDisplayedFrequency(uint64_t dialHz)
@@ -790,7 +791,7 @@ wxString MainApp::dialToDisplayedFrequency(uint64_t dialHz)
     {
         return ReportingConfiguration::HzToDisplayedFrequency(0, asKhz);
     }
-    return ReportingConfiguration::HzToDisplayedFrequency(dialHz + frequencyDisplayOffsetHz(), asKhz);
+    return ReportingConfiguration::HzToDisplayedFrequency(frequencyDisplay().shownForDial(dialHz), asKhz);
 }
 
 void MainApp::OnInitCmdLine(wxCmdLineParser& parser)
@@ -1276,7 +1277,16 @@ void MainFrame::loadConfiguration_()
     // Load BW expander state
     g_bwExpandEnabled.store(wxGetApp().appConfiguration.filterConfiguration.bwExpandEnabled, std::memory_order_release);
     
-    g_txLevel = wxGetApp().appConfiguration.transmitLevel;
+    // (Before anything that depends on it: the TX level and how frequencies
+    // are shown.)
+    bool useRadeV1 = wxGetApp().appConfiguration.radeVersion == 1;
+    if (utFreeDVMode != "")
+    {
+        useRadeV1 = utFreeDVMode == "RADEV1"; // -utmode decides, for tests
+    }
+    freedvInterface.setRadeVersion(useRadeV1 ? FreeDVInterface::RadeVersion::V1 : FreeDVInterface::RadeVersion::V2);
+
+    g_txLevel = savedTxLevel_();
     float dbLoss = g_txLevel / 10.0;
     float scaleFactor = exp(dbLoss/20.0 * log(10.0));
     g_txLevelScale.store(scaleFactor, std::memory_order_release);
@@ -1489,7 +1499,8 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV 
     SNR_FORMAT_STR("%ddB"),
     // TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV2, 700D).
     MODE_FORMAT_STR(_("Mode: %s")),
-    MODE_RADE_FORMAT_STR(wxString::Format(MODE_FORMAT_STR, "RADEV2")),
+    MODE_RADE_V1_STR(wxString::Format(MODE_FORMAT_STR, "RADEV1")),
+    MODE_RADE_V2_STR(wxString::Format(MODE_FORMAT_STR, "RADEV2")),
     NO_SNR_LABEL("--"),
     EMPTY_STR(""),
     // TRANSLATORS: Shown in the Sync box on the main window.
@@ -1559,7 +1570,6 @@ MainFrame::MainFrame(wxWindow *parent) : TopFrame(parent, wxID_ANY, wxT("FreeDV 
 
     suppressFreqModeUpdates_ = false;
     reportFrequencyBoxAsKhz_ = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
-    reportFrequencyBoxOffsetHz_ = 0;
     reportedSideband_ = IReporter::Sideband::UNKNOWN;
     firstFreqUpdateOnConnect_ = false;
     lastBand_ = BAND_OTHER;
@@ -1941,7 +1951,7 @@ void MainFrame::exportConfiguration_(wxConfigBase* config)
 #endif // wxCHECK_VERSION(3, 3, 0)
     }
 
-    wxGetApp().appConfiguration.transmitLevel = g_txLevel;
+    txLevelConfig_() = g_txLevel;
     autoSaveCurrentBandLevels_(false);
     wxGetApp().appConfiguration.save(config);
 }
@@ -2602,7 +2612,8 @@ void MainFrame::OnTimer(wxTimerEvent &evt)
 
         // update stats on main page
         wxString modeString; 
-        modeString = MODE_RADE_FORMAT_STR; // optimization to reduce allocs
+        // (optimization to reduce allocs)
+        modeString = freedvInterface.getRadeVersion() == FreeDVInterface::RadeVersion::V1 ? MODE_RADE_V1_STR : MODE_RADE_V2_STR;
         bool relayout = 
             m_textCurrentDecodeMode->GetLabel() != modeString &&
             !realigned_;

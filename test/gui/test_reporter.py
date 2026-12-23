@@ -2965,7 +2965,8 @@ def test_centre_frequency_column():
     with ReporterServer() as server:
         k1abc = server.station("K1ABC", "FN42")
         k1abc.set_frequency(14236000, sideband="USB")
-        server.station("W6XYZ", "DM13").set_frequency(7174000)
+        w6xyz = server.station("W6XYZ", "DM13")
+        w6xyz.set_frequency(7174000)
 
         with freedvtest.start(settings=reporter_settings(server.hostname,
                                                          **{"/Reporting/FrequencyAsCentre": True})) as app:
@@ -3008,6 +3009,18 @@ def test_centre_frequency_column():
             wait_for_callsigns(app, ["W6XYZ", "K1ABC"])
 
             # Frequency changes come out as centres too.
+            k1abc.set_frequency(18118000, sideband="USB")
+            wait_for_cell(app, "K1ABC", FREQUENCY, "18.1195")
+
+            # On LSB, the centre's below the dial. A RADE V1 station below
+            # 10MHz that doesn't say is taken to be on LSB; a V2 one isn't.
+            k1abc.set_frequency(7180000, sideband="LSB")
+            wait_for_cell(app, "K1ABC", FREQUENCY, "7.1785")
+            w6xyz.set_frequency(7180000)
+            w6xyz.transmit("RADEV1", True)
+            wait_for_cell(app, "W6XYZ", FREQUENCY, "7.1785")
+            w6xyz.transmit("RADEV2", True)
+            wait_for_cell(app, "W6XYZ", FREQUENCY, "7.1815")
             k1abc.set_frequency(18118000, sideband="USB")
             wait_for_cell(app, "K1ABC", FREQUENCY, "18.1195")
             quit_and_check_log(app)

@@ -489,13 +489,71 @@ def test_tx_level():
                         "Saved TX and tune attenuation")
 
 
-def test_receive():
+def test_rade_version():
+    """Tools > RADE Version: below 10MHz, V1 is on LSB and V2 on USB, so the
+    dial moves to stay on the same signal, and each version keeps its own TX
+    attenuation. It can't be changed while running."""
+    v1, v2 = ["Tools/RADE Version/RADE V%d" % version for version in (1, 2)]
+
+    def saved(app, key):
+        return freedvtest.read_config(app.config_path).get(key)
+
+    def frequency(app):
+        return app.get("main.cboReportFrequency")["value"]
+
+    def check_version(app, version, shown, dial, tx_level):
+        check_equal(app.menu_checked(v1), version == 1, "RADE V1 checked")
+        check_equal(app.menu_checked(v2), version == 2, "RADE V2 checked")
+        check_equal(frequency(app), shown, "Frequency displayed in V%d" % version)
+        check_equal(saved(app, "/Reporting/Frequency"), str(dial), "Dial frequency in V%d" % version)
+        check_equal(saved(app, "/Audio/radeVersion"), str(version), "Saved version")
+        check_equal(label(app, "main.textTxLevel"), tx_level, "TX attenuation in V%d" % version)
+
+    with audio_devices():
+        # Showing centre frequencies, what's displayed doesn't change; showing
+        # the dial, it moves by 3 kHz.
+        for centre, shown in [(True, ("7.1785", "7.1785")), (False, ("7.1800", "7.1770"))]:
+            with freedvtest.start(settings=settings(Reporting__Frequency=7177000,
+                                                    Reporting__FrequencyAsCentre=centre)) as app:
+                app.wait_for_window("main")
+                check_equal(app.menu_checked(v2), True, "RADE V2 checked to begin with")
+                app.click("main.btnTxLevelDecrBig")
+
+                # V1 starts at V2's level.
+                app.menu(v1)
+                check_version(app, 1, shown[0], 7180000, "-1.0dB")
+                app.click("main.btnTxLevelDecrBig")
+
+                start_modem(app)
+                for item in (v1, v2):
+                    check_equal(app.menu_enabled(item), False, item + " enabled while running")
+                app.wait_until(lambda: "Starting RADEV1" in app.log(), 5, "V1 to be started")
+                stop_modem(app)
+                app.wait_until(lambda: app.menu_enabled(v2), 5, "the version to be changeable once stopped")
+
+                app.menu(v2)
+                check_version(app, 2, shown[1], 7177000, "-1.0dB")
+                app.menu(v1)
+                check_version(app, 1, shown[0], 7180000, "-2.0dB")
+                quit_and_check_log(app)
+
+        # The version's remembered. Above 10MHz, V1 is on USB too.
+        with freedvtest.start(settings=settings(Reporting__Frequency=14236000, Audio__radeVersion=1)) as app:
+            app.wait_for_window("main")
+            check_equal(app.menu_checked(v1), True, "RADE V1 checked at launch")
+            app.menu(v2)
+            check_equal(saved(app, "/Reporting/Frequency"), "14236000", "Dial frequency after going to V2 on 20m")
+            quit_and_check_log(app)
+
+
+def receive(rade_version):
     """What's displayed while receiving a signal. FreeDV receives its own
     transmission here: full duplex, with what it sends to the radio fed back
     into what it hears from it."""
     reporting = dict(Reporting__Enable=True, Reporting__Callsign=CALLSIGN, Reporting__GridSquare="DM12")
     with audio_devices(), Loopback(RADIO_TX, RADIO_RX):
         with freedvtest.start(settings=settings(Rig__HalfDuplex=False, Debug__showDecodeStats=True,
+                                                Audio__radeVersion=rade_version,
                                                 **reporting)) as app:
             app.wait_for_window("main")
             check_equal(label(app, "main.textSNR"), "--", "SNR before starting")
@@ -517,7 +575,7 @@ def test_receive():
             except freedvtest.FreeDVError:
                 check(False, "SNR of a clean signal is " + label(app, "main.textSNR"))
             check(app.get("main.gaugeSNR")["value"] > 0, "The SNR gauge isn't showing anything")
-            check_equal(label(app, "main.textCurrentDecodeMode"), "Mode: RADEV2", "Mode while receiving")
+            check_equal(label(app, "main.textCurrentDecodeMode"), "Mode: RADEV%d" % rade_version, "Mode while receiving")
             time.sleep(3)
             check_equal(app.state()["sync"], 1, "Sync a few seconds on")
 
@@ -538,7 +596,7 @@ def test_receive():
                 time.sleep(0.02)
             wait_for_transmit(app, False)
 
-            # The callsign comes with the signal (RADE V2 sends it all the way through).
+            # V2 sends the callsign all the way through, V1 in its end-of-over.
             app.wait_until(lambda: app.get("main.cboLastReportedCallsigns")["value"] == CALLSIGN, timeout=15,
                            description="the callsign to be received")
 
@@ -548,6 +606,12 @@ def test_receive():
             stop_modem(app)
             quit_and_check_log(app)
             check_equal(freedvtest.read_config(app.config_path).get("/Audio/snrSlow"), "1", "Saved slow SNR setting")
+
+
+def test_receive():
+    """Receiving, in RADE V2 and in V1."""
+    for version in (2, 1):
+        receive(version)
 
 
 def test_analog():
@@ -3561,6 +3625,7 @@ SCENARIOS = {
     "ptt_key": test_ptt_key,
     "ptt_key_elsewhere": test_ptt_key_elsewhere,
     "tx_level": test_tx_level,
+    "rade_version": test_rade_version,
     "receive": test_receive,
     "analog": test_analog,
     "play_file": test_play_file,

@@ -158,7 +158,7 @@ class OptionsDlg : public wxDialog
         // What the frequency list's shown moved by from the dial frequencies
         // it's kept as (the centre offset, while the main window shows
         // centre frequencies).
-        int64_t        freqListOffsetHz_ = 0;
+        FrequencyDisplay freqListDisplay_;
 
         /* Time-Out Timer options */
         wxCheckBox    *m_ckboxTOTTimerEnabled;
