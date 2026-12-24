@@ -45,15 +45,16 @@ extern wxString utFreeDVMode;
 
 extern std::atomic<bool> g_bwExpandEnabled;
 
-static const char* GetCurrentModeStrImpl_()
+static const char* GetCurrentModeStrImpl_(FreeDVInterface::RadeVersion version)
 {
-    return "RADEV2";
+    return version == FreeDVInterface::RadeVersion::V1 ? "RADEV1" : "RADEV2";
 }
 
 FreeDVInterface::FreeDVInterface() :
     textRxFunc_(nullptr),
     modemStatsList_(nullptr),
     rade_(nullptr),
+    radeVersion_(RadeVersion::V2),
     speechDec_(nullptr),
     speechEnc_(nullptr),
     radeTxStep_(nullptr),
@@ -61,6 +62,7 @@ FreeDVInterface::FreeDVInterface() :
     mistuneState_(0),
     rxFreqOffset_(0.0f),
     radeTextPtr_(nullptr),
+    radeTextV1Ptr_(nullptr),
     reliableTextFifo_(RELIABLE_TEXT_FIFO_SIZE + 1)
 {
     // The RX statistics block belongs to the interface rather than to a
@@ -82,14 +84,36 @@ FreeDVInterface::~FreeDVInterface()
 void FreeDVInterface::OnRadeTextRx_(rade_text_t, const char* txt_ptr, int, void* state) 
 {
     log_info("FreeDVInterface::OnRadeTextRx_: received %s", txt_ptr);
-    
-    FreeDVInterface* obj = (FreeDVInterface*)state;
-    assert(obj != nullptr);
-    
+
+    assert(state != nullptr);
+    ((FreeDVInterface*)state)->queueReceivedText_(txt_ptr);
+}
+
+void FreeDVInterface::OnRadeTextV1Rx_(rade_text_v1_t, const char* txt_ptr, int, void* state)
+{
+    log_info("FreeDVInterface::OnRadeTextV1Rx_: received %s", txt_ptr);
+
+    assert(state != nullptr);
+    ((FreeDVInterface*)state)->queueReceivedText_(txt_ptr);
+}
+
+void FreeDVInterface::queueReceivedText_(const char* txt)
+{
     char tmpBuf[RELIABLE_TEXT_FIFO_SIZE];
     memset(tmpBuf, 0, RELIABLE_TEXT_FIFO_SIZE);
-    strncpy(tmpBuf, txt_ptr, RELIABLE_TEXT_FIFO_SIZE - 1);
-    obj->reliableTextFifo_.write(tmpBuf, RELIABLE_TEXT_FIFO_SIZE);
+    strncpy(tmpBuf, txt, RELIABLE_TEXT_FIFO_SIZE - 1);
+    reliableTextFifo_.write(tmpBuf, RELIABLE_TEXT_FIFO_SIZE);
+}
+
+void FreeDVInterface::setRadeVersion(RadeVersion version)
+{
+    std::lock_guard<std::mutex> lock(modemLifetimeMutex_);
+    if (isRunning())
+    {
+        log_warn("RADE version can't be changed while running");
+        return;
+    }
+    radeVersion_.store(version, std::memory_order_release);
 }
 
 void FreeDVInterface::resetReliableText()
@@ -146,7 +170,10 @@ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
     // TBD - modelFile may be used by RADE in the future!
     char modelFile[1];
     modelFile[0] = 0;
-    rade_.store(rade_open(modelFile, RADE_USE_C_ENCODER | RADE_USE_C_DECODER | RADE_MODE_V2 | (verbose ? 0 : RADE_VERBOSE_0)));
+    const bool isV1 = getRadeVersion() == RadeVersion::V1;
+    const int radeFlags = RADE_USE_C_ENCODER | RADE_USE_C_DECODER | (isV1 ? 0 : RADE_MODE_V2);
+    log_info("Starting %s", getCurrentModeStr());
+    rade_.store(rade_open(modelFile, radeFlags | (verbose ? 0 : RADE_VERBOSE_0)));
     assert(rade_.load() != nullptr);
 
     // rade_tx()/rade_rx() are the first code paths to actually read every byte of
@@ -171,7 +198,7 @@ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
     // frame from a fresh instance never reaches, so the first frame that acquires
     // sync can still stall; drive the throwaway instance to sync if that shows up.
     {
-        struct rade* warmupRade = rade_open(modelFile, RADE_USE_C_ENCODER | RADE_USE_C_DECODER | RADE_MODE_V2 | RADE_VERBOSE_0);
+        struct rade* warmupRade = rade_open(modelFile, radeFlags | RADE_VERBOSE_0);
         if (warmupRade != nullptr)
         {
             std::vector<float> warmupFeatures(rade_n_features_in_out(warmupRade), 0.0f);
@@ -180,8 +207,9 @@ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
 
             std::vector<RADE_COMP> warmupRxIn(rade_nin_max(warmupRade));
             std::vector<float> warmupRxFeatures(rade_n_features_in_out(warmupRade), 0.0f);
+            std::vector<float> warmupEooBits(rade_n_eoo_bits(warmupRade) + 1, 0.0f); // (0 bits for V2)
             int warmupHasEoo = 0;
-            rade_rx(warmupRade, warmupRxFeatures.data(), &warmupHasEoo, nullptr, warmupRxIn.data());
+            rade_rx(warmupRade, warmupRxFeatures.data(), &warmupHasEoo, warmupEooBits.data(), warmupRxIn.data());
 
             rade_close(warmupRade);
         }
@@ -190,14 +218,25 @@ void FreeDVInterface::start(int, bool usingReliableText, bool verbose)
     if (usingReliableText)
     {
         log_info("creating RADE text object");
-        radeTextPtr_ = rade_text_create();
-        assert(radeTextPtr_ != nullptr);
-
-        rade_text_set_rx_callback(radeTextPtr_, &FreeDVInterface::OnRadeTextRx_, this);
-
-        if (utFreeDVMode != "")
+        if (isV1)
         {
-            rade_text_enable_stats_output(radeTextPtr_, true);
+            radeTextV1Ptr_ = rade_text_v1_create();
+            assert(radeTextV1Ptr_ != nullptr);
+
+            rade_text_v1_set_rx_callback(radeTextV1Ptr_, &FreeDVInterface::OnRadeTextV1Rx_, this);
+            rade_text_v1_enable_stats_output(radeTextV1Ptr_, utFreeDVMode != "");
+        }
+        else
+        {
+            radeTextPtr_ = rade_text_create();
+            assert(radeTextPtr_ != nullptr);
+
+            rade_text_set_rx_callback(radeTextPtr_, &FreeDVInterface::OnRadeTextRx_, this);
+
+            if (utFreeDVMode != "")
+            {
+                rade_text_enable_stats_output(radeTextPtr_, true);
+            }
         }
     }
 
@@ -221,6 +260,11 @@ void FreeDVInterface::stop()
     {
         rade_text_destroy(radeTextPtr_);
         radeTextPtr_ = nullptr;
+    }
+    if (radeTextV1Ptr_ != nullptr)
+    {
+        rade_text_v1_destroy(radeTextV1Ptr_);
+        radeTextV1Ptr_ = nullptr;
     }
     
     // Clear rade_ before closing so isRunning() is false (and the getters
@@ -258,12 +302,12 @@ float FreeDVInterface::getVariance() const
 
 const char* FreeDVInterface::getCurrentModeStr() const
 {
-    return GetCurrentModeStrImpl_();
+    return GetCurrentModeStrImpl_(getRadeVersion());
 }
 
 const char* FreeDVInterface::getCurrentTxModeStr() const
 {
-    return GetCurrentModeStrImpl_();
+    return GetCurrentModeStrImpl_(getRadeVersion());
 }
 
 int FreeDVInterface::getSync() const
@@ -348,6 +392,14 @@ void FreeDVInterface::setReliableText(const char* callsign)
         log_info("generating RADE text string");
         rade_text_generate_tx_string(radeTextPtr_, callsign, strlen(callsign));
     }
+    else if (rade != nullptr && radeTextV1Ptr_ != nullptr)
+    {
+        // (V1 only has room for the first 8 characters.)
+        log_info("generating RADE V1 text symbols");
+        std::vector<float> eooBits(rade_n_eoo_bits(rade));
+        rade_text_v1_generate_tx_string(radeTextV1Ptr_, callsign, strlen(callsign), eooBits.data(), eooBits.size());
+        rade_tx_set_eoo_bits(rade, eooBits.data());
+    }
 }
 
 float FreeDVInterface::getSNREstimate()
@@ -405,7 +457,7 @@ IPipelineStep* FreeDVInterface::createReceivePipeline(
         FREEDV_BEGIN_VERIFIED_SAFE
         state->rxFreqOffset_.store(rade_freq_offset(state->rade_.load()), std::memory_order_release);
         FREEDV_END_VERIFIED_SAFE
-    }, getFreqOffsetFn);
+    }, getFreqOffsetFn, radeTextV1Ptr_);
     rxStep->setStateObj(this);
     rxStep->setRxStateFn(getRxStateFn);
 

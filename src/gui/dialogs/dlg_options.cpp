@@ -52,6 +52,7 @@
 #include "samplerate.h"
 #include "../util/CallsignEntry.h"
 #include "../util/GridSquareEntry.h"
+#include "../util/FrequencyListText.h"
 
 using namespace std::chrono_literals;
 
@@ -631,7 +632,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
 
     // Dial or centre (display only), on its own row.
     wxSizer* freqDisplaySizer = new wxBoxSizer(wxHORIZONTAL);
-    wxString freqDisplayTip = _("Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial, including in FreeDV Reporter's Frequency column. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency.");
+    wxString freqDisplayTip = _("Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial (or below the LSB dial, for RADE V1 below 10MHz), including in FreeDV Reporter's Frequency column. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency.");
     wxStaticText* labelFreqDisplay = new wxStaticText(sb_hamlib, wxID_ANY, _("Show frequencies as:"), wxDefaultPosition, wxDefaultSize, 0);
     labelFreqDisplay->SetToolTip(freqDisplayTip);
     freqDisplaySizer->Add(labelFreqDisplay, 0, static_cast<int>(wxLEFT) | static_cast<int>(wxTOP) | static_cast<int>(wxBOTTOM) | wxALIGN_CENTER_VERTICAL, 5);
@@ -1607,14 +1608,14 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
 
         // Populate reporting frequency list: kept as dial frequencies, shown
         // as the main window shows them.
-        freqListOffsetHz_ = wxGetApp().frequencyDisplayOffsetHz();
+        freqListDisplay_ = wxGetApp().frequencyDisplay();
         bool listAsKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
         for (auto& item : editedConfig_.reportingConfiguration.reportingFrequencyList.get())
         {
-            wxString shown = freqListOffsetHz_ != 0 ? ReportingConfiguration::OffsetDisplayedFrequency(item, listAsKhz, freqListOffsetHz_) : item;
+            wxString shown = ShownListFrequency(freqListDisplay_, item, listAsKhz);
             m_freqList->Append(shown.IsEmpty() ? item : shown);
         }
-        if (freqListOffsetHz_ != 0)
+        if (freqListDisplay_.centred)
         {
             m_labelEnterFreq->SetLabel(listAsKhz ? _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
         }
@@ -1784,7 +1785,7 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         }
         
         // (Says "center" when the list shows centre frequencies, as set above.)
-        if (freqListOffsetHz_ != 0)
+        if (freqListDisplay_.centred)
         {
             m_labelEnterFreq->SetLabel(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz ?
                 _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
@@ -1834,11 +1835,11 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         for (unsigned int index = 0; index < m_freqList->GetCount(); index++)
         {
             wxString item = m_freqList->GetString(index);
-            if (freqListOffsetHz_ != 0)
+            if (!freqListDisplay_.listAsKept())
             {
                 // Back to the dial frequency it's kept as.
-                wxString dial = ReportingConfiguration::OffsetDisplayedFrequency(
-                    item, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz, -freqListOffsetHz_);
+                wxString dial = KeptListFrequency(
+                    freqListDisplay_, item, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
                 // One the offset can't apply to (not a frequency, or below
                 // the offset) was shown as it's stored, so it's kept as it
                 // is, as it would be with Dial.

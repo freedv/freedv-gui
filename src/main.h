@@ -94,6 +94,7 @@
 #include "pipeline/paCallbackData.h"
 #include "pipeline/LinkStep.h"
 #include "freedv_sanitizers.h"
+#include "gui/util/FrequencyOps.h"
 #include "gui/util/wxMessageBoxWrapper.h"
 #include "gui/util/PopupMenuWrapper.h"
 #include "gui/util/PathDialogWrapper.h"
@@ -269,17 +270,13 @@ class MainApp : public wxApp
                 m_followedSideband : IReporter::Sideband::UNKNOWN;
         }
         
-        // RADE V2's centre frequency, above the dial (V2 is USB only).
-        static constexpr int64_t RADE_V2_CENTRE_OFFSET_HZ = 1500;
-
-        // What's added to a dial frequency to show it in the GUI: the centre
-        // offset when centre frequencies are to be shown, except in analog,
-        // where the radio's SSB dial frequency is shown. Display only: FreeDV
-        // keeps, sends and logs dial frequencies.
-        int64_t frequencyDisplayOffsetHz();
+        // How the GUI shows frequencies right now: as centre frequencies when
+        // those are chosen, except in analog, where the radio's SSB dial
+        // frequency is shown.
+        FrequencyDisplay frequencyDisplay();
 
         // Whether the GUI's showing centre frequencies right now.
-        bool showingCentreFrequency() { return frequencyDisplayOffsetHz() != 0; }
+        bool showingCentreFrequency() { return frequencyDisplay().centred; }
 
         // A dial frequency as the GUI shows it.
         wxString dialToDisplayedFrequency(uint64_t dialHz);
@@ -493,6 +490,8 @@ class MainFrame : public TopFrame
         void OnToolsFreeDVReporter( wxCommandEvent& event ) override;
         void OnToolsFreeDVReporterUI( wxUpdateUIEvent& event ) override;
         void OnToolsFilter( wxCommandEvent& event ) override;
+        void OnToolsRadeVersion( wxCommandEvent& event ) override;
+        void OnToolsRadeVersionUI( wxUpdateUIEvent& event ) override;
         void OnToolsSetupWizard(wxCommandEvent& event) override;
         void OnToolsSetupWizardUI(wxUpdateUIEvent& event) override;
         void OnToolsOptions(wxCommandEvent& event) override;
@@ -561,6 +560,12 @@ class MainFrame : public TopFrame
         void OnTxLevelContextMenu( wxContextMenuEvent& event ) override;
         void OnTuneAttenContextMenu( wxContextMenuEvent& event ) override;
         void loadTxAttenForBand_(FilterFrequency band);
+
+        // TX levels are kept separately for RADE V1 and V2, which need
+        // different drive.
+        ConfigurationDataElement<int>& txLevelConfig_();
+        ConfigurationDataElement<std::map<wxString, int>>& txAttenByBandConfig_();
+        int savedTxLevel_();
         void loadTuneAttenForBand_(FilterFrequency band);
         void autoSaveCurrentBandLevels_(bool writeConfig = true);
         
@@ -607,7 +612,8 @@ class MainFrame : public TopFrame
     private:
         const wxString SNR_FORMAT_STR;
         const wxString MODE_FORMAT_STR;
-        const wxString MODE_RADE_FORMAT_STR;
+        const wxString MODE_RADE_V1_STR;
+        const wxString MODE_RADE_V2_STR;
         const wxString NO_SNR_LABEL;
         const wxString EMPTY_STR;
         const wxString MODEM_LABEL;
@@ -682,7 +688,7 @@ class MainFrame : public TopFrame
         // centre frequency was shown): see setReportFrequencyBoxText_(). It's
         // read as it was written.
         bool reportFrequencyBoxAsKhz_;
-        int64_t reportFrequencyBoxOffsetHz_;
+        FrequencyDisplay reportFrequencyBoxDisplay_;
         bool firstFreqUpdateOnConnect_;
 
         // The sideband last told to the reporters (see reportSideband_()).

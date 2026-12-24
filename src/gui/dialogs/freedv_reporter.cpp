@@ -99,15 +99,23 @@ static bool showingCentreFrequency_()
 }
 
 // A station's dial frequency as the Frequency column shows it: the dial, or
-// with Center chosen, the RADE V2 centre (V2 is USB only, so always above the
-// dial).
-static uint64_t displayedFrequencyHz_(uint64_t dialHz)
+// with Center chosen, the centre of its signal. That's above the dial on USB
+// and below it on LSB, which RADE V1 uses below 10 MHz: so where the station
+// doesn't say, a V1 station there is taken to be on LSB.
+static uint64_t displayedFrequencyHz_(uint64_t dialHz, IReporter::Sideband sideband, wxString const& txMode)
 {
-    if (dialHz != 0 && showingCentreFrequency_())
+    if (dialHz == 0 || !showingCentreFrequency_())
     {
-        return dialHz + MainApp::RADE_V2_CENTRE_OFFSET_HZ;
+        return dialHz;
     }
-    return dialHz;
+
+    bool lower = sideband == IReporter::Sideband::LSB ||
+        (sideband == IReporter::Sideband::UNKNOWN && txMode == wxT("RADEV1") && IsLowerSidebandFrequency(dialHz));
+    if (lower)
+    {
+        return dialHz > (uint64_t)FrequencyDisplay::CENTRE_OFFSET_HZ ? dialHz - FrequencyDisplay::CENTRE_OFFSET_HZ : 0;
+    }
+    return dialHz + FrequencyDisplay::CENTRE_OFFSET_HZ;
 }
 
 // The Frequency column's title: its units, marked "Ctr" for centre
@@ -125,12 +133,12 @@ static wxString frequencyColumnTitle_()
 
 // A station's frequency as the Frequency column shows it, in the units chosen
 // in Settings. The sideband it reports isn't shown here but in the cell's
-// tooltip (see getDialFrequencyTip()), so that USB, the sideband RADE uses,
+// tooltip (see getDialFrequencyTip()), so that USB, the sideband RADE V2 uses,
 // isn't presented as one choice of two. (The column's sorted and filtered by
 // the frequency itself, not this.)
-static wxString frequencyDisplayString_(uint64_t dialHz)
+static wxString frequencyDisplayString_(uint64_t dialHz, IReporter::Sideband sideband, wxString const& txMode)
 {
-    uint64_t frequencyHz = displayedFrequencyHz_(dialHz);
+    uint64_t frequencyHz = displayedFrequencyHz_(dialHz, sideband, txMode);
     wxString frequencyString;
     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
     {
@@ -1795,7 +1803,8 @@ void FreeDVReporterDialog::qsyToStation_(wxDataViewItem const& item)
                         frequency, 
                         sideband,
                         wxGetApp().appConfiguration.rigControlConfiguration.hamlibUseAnalogModes, 
-                        useAnalog));
+                        useAnalog,
+                        wxGetApp().frequencyDisplay().radeV1));
             }
         }
         DeselectItem();
@@ -3236,11 +3245,11 @@ bool FreeDVReporterDialog::FreeDVReporterDataModel::isFiltered_(ReporterData* da
                     // units (kHz or MHz), and as dial or centre.
                     if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
                     {
-                        rowNum = displayedFrequencyHz_(data->frequency) / 1000.0;
+                        rowNum = displayedFrequencyHz_(data->frequency, data->sideband, data->txMode) / 1000.0;
                     }
                     else
                     {
-                        rowNum = displayedFrequencyHz_(data->frequency) / 1000000.0;
+                        rowNum = displayedFrequencyHz_(data->frequency, data->sideband, data->txMode) / 1000000.0;
                     }
                     break;
                 default:
@@ -3803,7 +3812,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::refreshAllRows()
     	}
 
         bool updated = false;
-        wxString frequencyString = frequencyDisplayString_(kvp.second->frequency);
+        wxString frequencyString = frequencyDisplayString_(kvp.second->frequency, kvp.second->sideband, kvp.second->txMode);
         
         updated |= kvp.second->freqString != frequencyString;
         kvp.second->freqString = frequencyString;
@@ -4196,7 +4205,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_(std::st
                 return;
             }
 
-            wxString frequencyString = frequencyDisplayString_(frequencyHz);
+            wxString frequencyString = frequencyDisplayString_(frequencyHz, iter->second->sideband, iter->second->txMode);
             auto lastUpdateTime = makeValidTime_(lastUpdate, iter->second->lastUpdateDate);
 
             auto sortingColumn = parent_->m_listSpots->GetSortingColumn();
@@ -4239,9 +4248,15 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onSidebandChangeFn_(std::str
             return;
         }
 
-        // Only kept for the Frequency cell's tooltip (and for following the
-        // station's sideband on double-click): the row itself doesn't change.
+        // For the Frequency cell's tooltip, for following the station's
+        // sideband on double-click, and for its centre frequency, if shown.
         iter->second->sideband = handler.sideband;
+        if (showingCentreFrequency_() && iter->second->frequency != 0)
+        {
+            iter->second->freqString = frequencyDisplayString_(
+                iter->second->frequency, iter->second->sideband, iter->second->txMode);
+            iter->second->isPendingUpdate = true;
+        }
         parent_->refreshFrequencyTip_(wxDataViewItem(iter->second));
     };
 
@@ -4298,6 +4313,11 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onTransmitUpdateFn_(std::str
                 
                 iter->second->status = txStatus;
                 iter->second->txMode = txMode;
+                if (iter->second->frequency != 0)
+                {
+                    iter->second->freqString = frequencyDisplayString_(
+                        iter->second->frequency, iter->second->sideband, iter->second->txMode);
+                }
             
                 auto lastTxTime = makeValidTime_(lastTxDate, iter->second->lastTxDate);
                 isChanged |= (isSortingColumn_(sortingColumn, LAST_TX_DATE_COL) && iter->second->lastTx != lastTxTime);

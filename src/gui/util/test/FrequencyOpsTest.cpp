@@ -138,6 +138,78 @@ bool followsGivenSideband()
     return result;
 }
 
+// RADE V1 is on the band's usual sideband, as analog is, but in the radio's
+// data mode for it when that's in use.
+bool radeV1UsesBandSideband()
+{
+    bool result = true;
+    for (uint64_t frequency : { 1997000ULL, 3625000ULL, 7180000ULL, 9999999ULL, 5249999ULL, 5450001ULL })
+    {
+        result &= GetModeForFrequency(frequency, false, false, true) == HamlibRigController::DIGL;
+        result &= GetModeForFrequency(frequency, true, false, true) == HamlibRigController::LSB;
+        result &= GetModeForFrequency(frequency, false, true, true) == HamlibRigController::LSB;
+    }
+    for (uint64_t frequency : { 5403500ULL, 10000000ULL, 14236000ULL })
+    {
+        result &= GetModeForFrequency(frequency, false, false, true) == HamlibRigController::DIGU;
+        result &= GetModeForFrequency(frequency, true, false, true) == HamlibRigController::USB;
+    }
+    result &= GetModeForSideband(7177000, IReporter::Sideband::USB, false, false, true) == HamlibRigController::DIGU;
+    return result;
+}
+
+bool same(const char* what, uint64_t actual, uint64_t expected)
+{
+    if (actual != expected) std::cout << "[" << what << ": got " << actual << ", expected " << expected << "] ";
+    return actual == expected;
+}
+
+// Every way of showing frequencies, on each side of where the sideband
+// changes: what's shown for a dial or a list entry goes back to it.
+bool frequencyDisplayRoundTrips()
+{
+    bool result = true;
+    for (bool centred : { false, true })
+    {
+        for (bool v1 : { false, true })
+        {
+            FrequencyDisplay display { centred, v1 };
+            for (uint64_t hz : { 0ULL, 1997000ULL, 3625000ULL, 5258500ULL, 5403500ULL, 5450000ULL, 7050000ULL, 7177000ULL,
+                                 7180000ULL, 10136000ULL, 14236000ULL, 144200000ULL })
+            {
+                result &= same("dial", display.dialForShown(display.shownForDial(hz)), hz);
+                result &= same("listed", display.listedForShown(display.shownForListed(hz)), hz);
+            }
+        }
+    }
+    return result;
+}
+
+bool frequencyDisplayValues()
+{
+    bool result = true;
+    FrequencyDisplay v2 { true, false }, v1 { true, true }, v1Dial { false, true }, v2Dial { false, false };
+
+    // The same signal, centred on 7178.5: V2 on USB, V1 on LSB.
+    result &= same("V2 centre 40m", v2.shownForDial(7177000), 7178500);
+    result &= same("V1 centre 40m", v1.shownForDial(7180000), 7178500);
+    result &= same("V2 dial 40m", v2.dialForCentre(7178500), 7177000);
+    result &= same("V1 dial 40m", v1.dialForCentre(7178500), 7180000);
+    result &= same("V1 centre 20m", v1.shownForDial(14236000), 14237500);
+    result &= same("V1 centre 60m", v1.shownForDial(5403500), 5405000);
+
+    // A list entry is kept as the USB dial.
+    result &= same("list, V2 centre", v2.shownForListed(7177000), 7178500);
+    result &= same("list, V1 centre", v1.shownForListed(7177000), 7178500);
+    result &= same("list, V2 dial", v2Dial.shownForListed(7177000), 7177000);
+    result &= same("list, V1 dial", v1Dial.shownForListed(7177000), 7180000);
+    result &= same("list, V1 dial 20m", v1Dial.shownForListed(14236000), 14236000);
+
+    // Nothing below zero.
+    result &= same("tiny centre", v2.dialForShown(1000), 0);
+    return result;
+}
+
 bool lowerSidebandModes()
 {
     return IsLowerSidebandMode(HamlibRigController::LSB) && IsLowerSidebandMode(HamlibRigController::DIGL) &&
@@ -158,6 +230,9 @@ int main()
     executeTestCase("lowerSidebandJustOutside60MetersAnalog", lowerSidebandJustOutside60MetersAnalog);
     executeTestCase("upperSidebandJustOutside60MetersDigital", upperSidebandJustOutside60MetersDigital);
     executeTestCase("followsGivenSideband", followsGivenSideband);
+    executeTestCase("radeV1UsesBandSideband", radeV1UsesBandSideband);
+    executeTestCase("frequencyDisplayRoundTrips", frequencyDisplayRoundTrips);
+    executeTestCase("frequencyDisplayValues", frequencyDisplayValues);
     executeTestCase("lowerSidebandModes", lowerSidebandModes);
     return testResult();
 }

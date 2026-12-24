@@ -90,7 +90,7 @@ public:
     
     ConfigurationDataElement<bool> reportingFrequencyAsKhz;
 
-    // Show RADE V2 centre frequencies (dial + 1.5kHz, V2 being USB only) in
+    // Show RADE centre frequencies (dial + 1.5kHz on USB, - 1.5kHz on LSB) in
     // the GUI instead of dial frequencies. Display only: what's stored, sent
     // to the radio, the reporters and the logs stays the dial frequency.
     ConfigurationDataElement<bool> reportingFrequencyAsCentre;
