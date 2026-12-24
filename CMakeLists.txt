@@ -81,7 +81,7 @@ endif(NOT DEFINED LINUX)
 # Adds a tag to the end of the version string. Leave empty
 # for official release builds.
 if(NOT DEFINED FREEDV_VERSION_TAG)
-set(FREEDV_VERSION_TAG "")
+set(FREEDV_VERSION_TAG "dual")
 
 # Uncomment the below definition to cause the build to expire
 # six months from the day it was built. This should be commented
