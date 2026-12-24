@@ -2021,32 +2021,30 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
         // Request mode change on the radio side
         auto currentMode = getCurrentMode_();
 
-        // The shift is for going between sidebands: digital is usually on
-        // USB, but on a station's own sideband after going to it (and then
-        // stays on it in analog too).
+        // The shift keeps the stretch of band the radio was hearing when the
+        // switch changes sideband: USB (and DIGU) hear above the dial, LSB
+        // (and DIGL) below.
         constexpr int LSB_USB_FREQ_SHIFT_HZ = 3000;
-        if (IsLowerSidebandMode(currentMode) && !IsLowerSidebandMode(oldMode) && g_analog)
+        bool wasLowerSideband = IsLowerSidebandMode(oldMode);
+        bool isLowerSideband = IsLowerSidebandMode(currentMode);
+        if (wasLowerSideband != isLowerSideband)
         {
-            // If analog is enabled, we should add +3 kHz to the frequency to 
-            // ensure we're still listening to the same passband that we were
-            // previously prior to the analog switch.
-            wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = 
-                wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency + LSB_USB_FREQ_SHIFT_HZ;
-            rigController->setFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
-        }
-        else if (IsLowerSidebandMode(oldMode) && !IsLowerSidebandMode(currentMode) && !g_analog)
-        {
-            // Revert previous mode shift.
-            wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = 
-                wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency - LSB_USB_FREQ_SHIFT_HZ;
-            rigController->setFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
+            auto& reportingFrequency = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency;
+            reportingFrequency = isLowerSideband
+                ? reportingFrequency + LSB_USB_FREQ_SHIFT_HZ
+                : reportingFrequency - LSB_USB_FREQ_SHIFT_HZ;
+            rigController->setFrequency(reportingFrequency);
 
-            // Report analog change to registered reporters
-            for (auto& obj : wxGetApp().m_reporters)
+            if (!g_analog)
             {
-                if (obj != wxGetApp().m_sharedReporterObject || !m_reporterHidden->GetValue())
+                // FreeDV's listed again after being hidden in analog, so tell
+                // the server where the radio actually is.
+                for (auto& obj : wxGetApp().m_reporters)
                 {
-                    obj->freqChange(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
+                    if (obj != wxGetApp().m_sharedReporterObject || !m_reporterHidden->GetValue())
+                    {
+                        obj->freqChange(reportingFrequency);
+                    }
                 }
             }
         }
