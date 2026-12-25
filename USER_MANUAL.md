@@ -947,7 +947,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 ## V3.0.1 TBD 2027
 
 1. Other:
-    * Add attribution for current FreeDV app icon. (PR #1717)
+    * Add attribution for current FreeDV app icon. (PR #1717) - thanks @peterbmarks!
 
 ## V3.0.0 December 2026
 
