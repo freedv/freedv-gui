@@ -3107,6 +3107,11 @@ wxString OptionsDlg::radioPttSettings_()
     addFlag(m_rbUseDTR->GetValue());
     addFlag(m_ckDTRPos->GetValue());
 
+    addFlag(m_ckUseTci->GetValue());
+    add(m_tcTciHost->GetValue());
+    add(m_tcTciPort->GetValue());
+    add(wxString::Format(wxT("%d"), m_cbTciTrx->GetCurrentSelection()));
+
 #if defined(WIN32)
     addFlag(m_ckUseOmniRig->GetValue());
     add(wxString::Format(wxT("%d"), m_cbOmniRigRigId->GetCurrentSelection()));

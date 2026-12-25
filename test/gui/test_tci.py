@@ -279,6 +279,46 @@ def test_ptt_test():
             quit_and_check_log(app, expected=["TCI: Could not connect"])
 
 
+def test_ptt_test_while_running():
+    """Test PTT while FreeDV is running keys the radio through the connection
+    FreeDV already has, rather than making another. That only tests the
+    settings shown if they're the ones it was made with: with another server
+    entered but not applied yet, it says so and keys neither radio."""
+    with TciServer() as radio, TciServer() as other, audio_devices():
+        with freedvtest.start(settings=tci_settings(radio.port)) as app:
+            app.wait_for_window("main")
+            start_modem(app)
+            wait_for_frequency(app, "14.2360", "Frequency displayed once connected")
+            app.menu("Settings/Edit Settings...")
+            app.wait_for_window("settings")
+            app.set_value("settings.notebook", "Radio")
+
+            app.click("settings.buttonTestPTT")
+            wait_for(radio.transmitting, "The radio wasn't keyed by Test PTT")
+            check_equal(radio.connected(), 1, "Connections to the TCI server during Test PTT")
+            check_equal(app.state()["transmitting"], False, "FreeDV transmitting during Test PTT")
+            app.wait_until(lambda: app.get("settings.buttonTestPTT")["enabled"], timeout=15,
+                           description="Test PTT to be usable again")
+            wait_for(lambda: not radio.transmitting(), "The radio was left keyed after Test PTT")
+            check_equal(app.message_boxes(), [], "Messages displayed")
+            check(app.state()["running"], "Test PTT stopped FreeDV")
+
+            app.set_value("settings.tcTciPort", str(other.port))
+            app.click("settings.buttonTestPTT")
+            messages = [box["message"] for box in app.message_boxes(clear=True)]
+            check_equal(len(messages), 1, "Messages displayed for settings not yet applied (%r)" % messages)
+            check("Apply the changes" in messages[0], "Unexpected message: %r" % messages[0])
+            time.sleep(2)
+            check_equal((radio.transmitting(), other.transmitting()), (False, False),
+                        "The radios after Test PTT with settings not applied")
+            check_equal(app.get("settings.buttonTestPTT")["enabled"], True, "Test PTT enabled afterwards")
+
+            app.click("settings.sdbSizer5Cancel")
+            app.wait_for_window_closed("settings")
+            stop_modem(app)
+            quit_and_check_log(app)
+
+
 def test_ptt_test_refused():
     """Test PTT with a TCI server that won't key the radio: it answers PTT on
     by saying PTT is still off. The test soon gives up with a message instead
@@ -368,6 +408,7 @@ SCENARIOS = {
     "unreachable": test_unreachable,
     "lost": test_lost,
     "ptt_test": test_ptt_test,
+    "ptt_test_while_running": test_ptt_test_while_running,
     "ptt_test_refused": test_ptt_test_refused,
     "settings_while_running": test_settings_while_running,
 }
