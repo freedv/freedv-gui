@@ -8,10 +8,11 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.0.0\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-10-31 14:25-0700\n"
+"POT-Creation-Date: 2026-12-25 00:12-0800\n"
 "PO-Revision-Date: 2026-10-06 14:00+ZONE\n"
 "Last-Translator: manotroll <manotroll@gmail.com>\n"
-"Language-Team: Brazilian Portuguese <ldpbr-translation@lists.sourceforge.net>\n"
+"Language-Team: Brazilian Portuguese <ldpbr-"
+"translation@lists.sourceforge.net>\n"
 "Language: pt_BR\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -102,7 +103,8 @@ msgstr ""
 msgid "Enable"
 msgstr "Habilitar"
 
-#: src/gui/dialogs/dlg_filter.cpp
+#: src/gui/dialogs/dlg_filter.cpp src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Default"
 msgstr "Padrão"
 
@@ -171,7 +173,7 @@ msgstr "Sair"
 msgid "Backspace"
 msgstr "Backspace"
 
-#: src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "Delete"
 msgstr "Apagar"
 
@@ -262,6 +264,12 @@ msgid "Left Channel Vox Tone"
 msgstr "Timbre Vox do canal esquerdo"
 
 #: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"FreeDV is running: CAT and PTT port changes reconnect to the radio when "
+"applied."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Hamlib Settings"
 msgstr "Configurações do Hamlib"
 
@@ -286,16 +294,31 @@ msgid "Serial Rate:"
 msgstr "Taxa serial:"
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+#, fuzzy
+msgid "Serial Handshake:"
+msgstr "Taxa serial:"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid ""
+"Flow control on the Hamlib serial port; choose None for radios whose USB "
+"interface has no RTS/CTS lines"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "None"
+msgstr "Nenhum"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Hardware"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "PTT uses:"
 msgstr "O PTT utiliza:"
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "PTT Serial Device:"
 msgstr "Dispositivo serial PTT:"
-
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "None"
-msgstr "Nenhum"
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "CAT via Data port"
@@ -603,6 +626,33 @@ msgid "Frequency entry in kHz"
 msgstr "Entrada de frequência em kHz"
 
 #: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"Center shows and takes frequencies as the center of the signal, 1.5kHz above "
+"the USB dial, including in FreeDV Reporter's Frequency column. Analog mode "
+"always shows the dial. Only the display changes: the radio, FreeDV Reporter, "
+"PSK Reporter and logs still use the dial frequency."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Show frequencies as:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Dial"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Center"
+msgstr "Centralizar RX"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"FreeDV is running: frequency/mode control changes reconnect to the radio "
+"when applied."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Predefined Frequencies"
 msgstr "Frequências predefinidas"
 
@@ -610,7 +660,7 @@ msgstr "Frequências predefinidas"
 msgid "Add"
 msgstr "Adicionar"
 
-#: src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_reporter_filters.cpp
 msgid "Remove"
 msgstr "Remover"
 
@@ -673,6 +723,12 @@ msgstr "Gráfico do espectro médio em"
 #: src/gui/dialogs/dlg_options.cpp
 msgid "sample(s)"
 msgstr "amostra(s)"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"FreeDV is running: changes on this page briefly restart the audio when "
+"applied."
+msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Input To Computer From Radio:"
@@ -815,6 +871,12 @@ msgid "Enable Experimental Features"
 msgstr "Ativar recursos experimentais"
 
 #: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"FreeDV is running: FIFO size and Verbose changes briefly restart the audio "
+"when applied."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Simulated Interference Tone"
 msgstr "Tom de interferência simulada"
 
@@ -829,6 +891,27 @@ msgstr "Freq (Hz):"
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Amplitude (pk): "
 msgstr "Amplitude (pk):"
+
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Enter center frequency (MHz):"
+msgstr "Insira a frequência (MHz):"
+
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Enter center frequency (kHz):"
+msgstr "Insira a frequência (kHz):"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid ""
+"Reporting needs a callsign FreeDV Reporter accepts (an amateur radio "
+"callsign, e.g. W1AW, 2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. "
+"FN31 or FN31pr). Enter them, or turn off reporting, and try again."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
+msgid "Settings"
+msgstr "Configurações"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Voice Keyer file location"
@@ -862,16 +945,33 @@ msgstr "Cancelar"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid ""
-"Testing of tone based PTT not supported; try PTT after pressing Start on "
-"main window"
+"FreeDV is running, so Test PTT uses its connection to the radio. Apply the "
+"changes on this page first; the radio is then reconnected with them, and "
+"Test PTT tests them."
 msgstr ""
-"O teste de PTT baseado em tons não é compatível; tente usar o PTT após "
-"pressionar Iniciar na janela principal."
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "FreeDV is transmitting. Test PTT once it's back to receiving."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"FreeDV is running but isn't connected to the radio for PTT. Check the "
+"connection, or stop FreeDV and test again."
+msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp src/main.cpp
 #: src/ongui.cpp src/util.cpp
 msgid "Error"
 msgstr "Erro"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"Testing of tone based PTT not supported; try PTT after pressing Start on "
+"main window"
+msgstr ""
+"O teste de PTT baseado em tons não é compatível; tente usar o PTT após "
+"pressionar Iniciar na janela principal."
 
 #. TRANSLATORS: %s is the error message returned by Hamlib.
 #: src/gui/dialogs/dlg_options.cpp
@@ -941,9 +1041,137 @@ msgstr "Por favor, selecione primeiro um dispositivo de entrada de áudio."
 msgid "Recording"
 msgstr "Gravação"
 
-#: src/gui/dialogs/dlg_options.h
-msgid "Settings"
-msgstr "Configurações"
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy
+msgid "FreeDV Reporter Filters"
+msgstr "Cores do repórter FreeDV"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Saved filter:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Choosing a saved filter puts its conditions below."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "New"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid ""
+"Starts a new filter: clears the conditions below. Add some, then Save to "
+"name it."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Save"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid ""
+"Saves the conditions below as the chosen saved filter, or asks for a name if "
+"none is chosen."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Save As..."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy
+msgid "Import..."
+msgstr "Importar"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Adds a saved filter from a file, e.g. one another station exported."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Export..."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid ""
+"Writes the chosen saved filter, with the conditions below, to a file to pass "
+"on."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "List only the stations that meet all of these conditions:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Add Condition"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "This needs to be a number (0 or more for minutes)."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Correct the values shown in red."
+msgstr ""
+
+#. TRANSLATORS: e.g. "12 of 40 stations listed".
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid "%d of %d stations listed"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Name for this filter:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy
+msgid "Save Filter"
+msgstr "Definir filtro de coluna"
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy
+msgid "Import Filter"
+msgstr "Erro de importação"
+
+#. TRANSLATORS: e.g. "net.fdvfilter can't be imported: this version of FreeDV can't use its
+#. condition "antenna|is|yagi"."
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid ""
+"%s can't be imported: this version of FreeDV can't use its condition \"%s\"."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy, c-format
+msgid "%s isn't a FreeDV Reporter filter."
+msgstr "Fecha a janela do FreeDV Reporter."
+
+#. TRANSLATORS: e.g. "net.fdvfilter can't be imported: its Distance condition has "far",
+#. which isn't a number it can use."
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid ""
+"%s can't be imported: its %s condition has \"%s\", which isn't a number it "
+"can use."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, c-format
+msgid "%s can't be imported: it has no conditions."
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+msgid "Export Filter"
+msgstr ""
+
+#: src/gui/dialogs/dlg_reporter_filters.cpp
+#, fuzzy, c-format
+msgid "Couldn't write %s."
+msgstr "Não foi possível abrir: %s"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "FreeDV Setup Wizard"
@@ -1115,8 +1343,18 @@ msgid "callsign"
 msgstr "indicativo de chamada"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
+#, c-format
+msgid "callsign (%s is not an amateur radio callsign FreeDV Reporter accepts)"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "grid square"
 msgstr "Quadrado da grade"
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+#, c-format
+msgid "grid square (%s is not a valid grid square/locator)"
+msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "reporting enabled"
@@ -1145,15 +1383,30 @@ msgstr "Não importado: %s."
 msgid "Review each page before clicking Finish."
 msgstr "Revise cada página antes de clicar em Concluir."
 
-#: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+#, fuzzy
+msgid "Setup Wizard"
+msgstr "Assistente de Configuração..."
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr MHz"
+msgstr ""
+
+#. TRANSLATORS: Abbreviation of "Center" (centre frequency).
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr kHz"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+#: src/topFrame.cpp
 msgid "Callsign"
 msgstr "Indicativo de chamada"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Locator"
 msgstr "Localização"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "km"
 msgstr "km"
 
@@ -1162,15 +1415,15 @@ msgstr "km"
 msgid "Hdg"
 msgstr "Cabeçalho"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Version"
 msgstr "Versão"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Mode"
 msgstr "Modo"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Status"
 msgstr "Status"
 
@@ -1178,19 +1431,20 @@ msgstr "Status"
 msgid "Msg"
 msgstr "Msg"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Last TX"
 msgstr "Último TX"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "RX Call"
 msgstr "Chamada RX"
 
-#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/topFrame.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+#: src/main.cpp src/topFrame.cpp
 msgid "SNR"
 msgstr "SNR"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Last Update"
 msgstr "Última atualização"
 
@@ -1298,6 +1552,11 @@ msgid "Idle Off"
 msgstr "Ocioso Desligado"
 
 #: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Filter Off"
+msgstr "Ocioso Desligado"
+
+#: src/gui/dialogs/freedv_reporter.cpp
 msgid "Message:"
 msgstr "Mensagem:"
 
@@ -1326,15 +1585,16 @@ msgstr ""
 msgid "Show"
 msgstr "Mostrar"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Distance"
 msgstr "Distancia"
 
-#: src/gui/dialogs/freedv_reporter.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 msgid "Heading"
 msgstr "Cabeçalho"
 
-#: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+#: src/topFrame.cpp
 msgid "Frequency"
 msgstr "Freqüência"
 
@@ -1365,6 +1625,15 @@ msgstr "Desabilitado"
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Custom..."
 msgstr "Personalizado..."
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Use Filter"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Edit Filters..."
+msgstr "&Editar configurações..."
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Send and save message"
@@ -1438,37 +1707,72 @@ msgstr "Tempo máximo de inatividade"
 msgid "QSY request sent to %s"
 msgstr "Solicitação QSY enviada para %s"
 
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+#: src/main.cpp src/ongui.cpp
+msgid "MHz"
+msgstr "MHz"
+
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+#: src/main.cpp src/ongui.cpp
+msgid "kHz"
+msgstr "kHz"
+
+#. TRANSLATORS: the first %s is a frequency with its units, e.g.
+#. 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
+#: src/gui/dialogs/freedv_reporter.cpp src/ongui.cpp
+#, c-format
+msgid "%s %s dial"
+msgstr ""
+
+#. TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid ">= (Greater or equal to)"
-msgstr ">= (Maior ou igual a)"
+#, c-format
+msgid "%s dial"
+msgstr ""
+
+#. TRANSLATORS: the number of conditions in the filter.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy, c-format
+msgid "%d condition"
+msgid_plural "%d conditions"
+msgstr[0] "%d segundo restante"
+msgstr[1] "%d segundos restantes"
+
+#. TRANSLATORS: %s is the filter's name, or e.g. "2 conditions".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Filter: %s"
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid ">  (Greater than)"
-msgstr ">  (Maior que)"
+#, c-format
+msgid ""
+"Only stations meeting the filter (%s) are listed. Click to list them all."
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "=  (Equal to)"
-msgstr "=  (Igual a)"
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "!= (Not equal to)"
-msgstr "!= (Diferente de)"
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "<  (Less than)"
-msgstr "<  (Menor que)"
-
-#: src/gui/dialogs/freedv_reporter.cpp
-msgid "<= (Less or equal to)"
-msgstr "<= (Menor ou igual a)"
+msgid ""
+"Turns the filter (Filter->Edit Filters...) off and on. Right-click a "
+"column's heading to filter by it."
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Enter value for column filter:"
 msgstr "Insira o valor para o filtro da coluna:"
 
+#. TRANSLATORS: %s is a unit, e.g. "km" or "minutes".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy, c-format
+msgid "Enter value for column filter (%s):"
+msgstr "Insira o valor para o filtro da coluna:"
+
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Set Column Filter"
 msgstr "Definir filtro de coluna"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "This column's filter needs a number (0 or more for minutes)."
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Clear Column Filter"
@@ -1552,6 +1856,10 @@ msgstr ""
 "A frequência e o indicativo DX devem ser preenchidos para registrar o "
 "contato."
 
+#: src/gui/dialogs/log_entry.cpp
+msgid "The frequency isn't a valid frequency."
+msgstr ""
+
 #: src/gui/dialogs/log_entry.h
 msgid "Confirm Log Entry"
 msgstr "Confirmar entrada de registro"
@@ -1582,6 +1890,13 @@ msgid "%d second remaining"
 msgid_plural "%d seconds remaining"
 msgstr[0] "%d segundo restante"
 msgstr[1] "%d segundos restantes"
+
+#: src/gui/util/CallsignEntry.h
+msgid ""
+"Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur "
+"radio callsign has a digit after its first one to three characters and ends "
+"in a letter (e.g. W1AW, 2E0ABC or 3DA0RU)."
+msgstr ""
 
 #: src/gui/util/GridSquare.cpp
 msgid "ENE"
@@ -1647,6 +1962,117 @@ msgstr "W"
 msgid "WNW"
 msgstr "WNW"
 
+#: src/gui/util/GridSquareEntry.h
+msgid ""
+"Not a valid grid square/locator, so it will not be saved. A locator is two "
+"letters A-R, optionally followed by two digits, two letters A-X and two more "
+"digits (e.g. FN31 or FN31pr)."
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "Message"
+msgstr "Mensagem:"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid ">= (Greater or equal to)"
+msgstr ">= (Maior ou igual a)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid ">  (Greater than)"
+msgstr ">  (Maior que)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "=  (Equal to)"
+msgstr "=  (Igual a)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "!= (Not equal to)"
+msgstr "!= (Diferente de)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "<  (Less than)"
+msgstr "<  (Menor que)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "<= (Less or equal to)"
+msgstr "<= (Menor ou igual a)"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Is"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Is not"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Contains"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Does not contain"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "Starts with"
+msgstr "iniciar"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Does not start with"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Starts with a number"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Does not start with a number"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Within the last (minutes)"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "More than (minutes) ago"
+msgstr "Ocioso por mais de (minutos)..."
+
+#: src/gui/util/ReporterFilter.cpp
+#, fuzzy
+msgid "miles"
+msgstr "Milhas"
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "degrees"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "dB"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "minutes"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Hide RX only"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Active in the last 30 minutes"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Within 1000 km"
+msgstr ""
+
+#: src/gui/util/ReporterFilter.cpp
+msgid "Within 600 miles"
+msgstr ""
+
 #: src/main.cpp
 msgid "Use different configuration file instead of the default."
 msgstr "Utilize um arquivo de configuração diferente em vez do padrão."
@@ -1664,22 +2090,6 @@ msgstr ""
 "freedv.org."
 
 #: src/main.cpp src/ongui.cpp
-msgid "Radio Freq. (kHz)"
-msgstr "Frequência de rádio (kHz)"
-
-#: src/main.cpp src/ongui.cpp
-msgid "kHz"
-msgstr "kHz"
-
-#: src/main.cpp src/ongui.cpp src/topFrame.cpp
-msgid "Radio Freq. (MHz)"
-msgstr "Frequência de rádio (MHz)"
-
-#: src/main.cpp src/ongui.cpp
-msgid "MHz"
-msgstr "MHz"
-
-#: src/main.cpp src/ongui.cpp
 msgid "Turn On"
 msgstr "Ligado"
 
@@ -1694,7 +2104,7 @@ msgstr ""
 "Alternar Voice Keyer usando arquivo %s. Clique com o botão direito para ver "
 "opções adicionais."
 
-#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV1, 700D).
+#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV2, 700D).
 #: src/main.cpp src/topFrame.cpp
 #, c-format
 msgid "Mode: %s"
@@ -1829,6 +2239,13 @@ msgstr "Ajustar o volume do monitor..."
 
 #: src/main.cpp
 msgid ""
+"Microphone permissions must be granted to FreeDV for it to function properly."
+msgstr ""
+"Para que o FreeDV funcione corretamente, é necessário conceder permissões de "
+"microfone."
+
+#: src/main.cpp
+msgid ""
 "Reporting requires a valid callsign and grid square in Tools->Settings. "
 "Reporting will be disabled."
 msgstr ""
@@ -1836,20 +2253,13 @@ msgstr ""
 "localização válidos em Ferramentas->Configurações. A geração de relatórios "
 "será desativada."
 
-#: src/main.cpp
-msgid ""
-"Microphone permissions must be granted to FreeDV for it to function properly."
-msgstr ""
-"Para que o FreeDV funcione corretamente, é necessário conceder permissões de "
-"microfone."
+#: src/main.cpp src/topFrame.cpp
+msgid "&Start Modem"
+msgstr "&Iniciar o modem"
 
 #: src/main.cpp
 msgid "&Stop Modem"
 msgstr "&Para o Modem"
-
-#: src/main.cpp src/topFrame.cpp
-msgid "&Start Modem"
-msgstr "&Iniciar o modem"
 
 #: src/main.cpp
 msgid "No Sound Cards configured, use Tools->Settings to configure"
@@ -1945,11 +2355,41 @@ msgstr ""
 msgid "Low Sample Rate"
 msgstr "Taxa de amostragem padrão"
 
+#: src/main.cpp
+#, c-format
+msgid ""
+"FreeDV Reporter refused to let \"%s\" report, so your station won't be "
+"reported. The other stations are still shown.\n"
+"\n"
+"FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or "
+"3DA0RU). Correct the callsign in Settings->Edit Settings."
+msgstr ""
+
+#: src/main.cpp
+#, c-format
+msgid ""
+"\n"
+"\n"
+"The server said: %s"
+msgstr ""
+
+#. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
+#: src/main.cpp
+#, fuzzy, c-format
+msgid "%s has requested that you QSY to %s kHz %s."
+msgstr "%s solicitou que você fizesse QSY para %s kHz."
+
 #. TRANSLATORS: First %s is a callsign, second %s is a frequency.
 #: src/main.cpp
 #, c-format
 msgid "%s has requested that you QSY to %s kHz."
 msgstr "%s solicitou que você fizesse QSY para %s kHz."
+
+#. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
+#: src/main.cpp
+#, fuzzy, c-format
+msgid "%s has requested that you QSY to %s MHz %s."
+msgstr "%s solicitou que você mudasse para %s MHz."
 
 #. TRANSLATORS: First %s is a callsign, second %s is a frequency.
 #: src/main.cpp
@@ -1985,6 +2425,8 @@ msgid ""
 "\n"
 "Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently "
 "maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
+"\n"
+"Icon by Louie & Luka from Parakeet.co\n"
 "\n"
 "freedv-gui version: %s\n"
 "freedv-gui git hash: %s\n"
@@ -2098,12 +2540,12 @@ msgid "Switch to A&nalog"
 msgstr "Mudar para analógico"
 
 #: src/ongui.cpp
-#, c-format
-msgid "&Add %s%s to list"
+msgid "&Add frequency to list"
 msgstr ""
 
 #: src/ongui.cpp
-msgid "&Add frequency to list"
+#, c-format
+msgid "&Add %s%s to list"
 msgstr ""
 
 #: src/ongui.cpp
@@ -2122,6 +2564,24 @@ msgstr ""
 #, fuzzy, c-format
 msgid "&Delete %s%s from list"
 msgstr "Remover os selecionados da lista"
+
+#: src/ongui.cpp
+#, fuzzy
+msgid "Center Freq. (MHz)"
+msgstr "Insira a frequência (MHz):"
+
+#: src/ongui.cpp
+#, fuzzy
+msgid "Center Freq. (kHz)"
+msgstr "Insira a frequência (kHz):"
+
+#: src/ongui.cpp src/topFrame.cpp
+msgid "Radio Freq. (MHz)"
+msgstr "Frequência de rádio (MHz)"
+
+#: src/ongui.cpp
+msgid "Radio Freq. (kHz)"
+msgstr "Frequência de rádio (kHz)"
 
 #: src/ongui.cpp
 msgid "Export FreeDV Configuration"
