@@ -241,8 +241,9 @@ class MainApp : public wxApp
         // The sideband of the station FreeDV last went to (by double-clicking
         // it in FreeDV Reporter, or accepting its QSY request), if it said:
         // the radio's put on that sideband while it stays on that station's
-        // frequency, rather than the one usual there (see
-        // GetModeForSideband()). Once FreeDV's somewhere else, it's forgotten
+        // frequency and FreeDV's in digital, rather than the one usual there
+        // (see GetModeForSideband(), which ignores it in analog). Once
+        // FreeDV's somewhere else, it's forgotten
         // (see forgetFollowedSidebandUnlessAt()), so coming back later to the
         // same frequency is on the usual sideband again.
         void followSideband(uint64_t frequencyHz, IReporter::Sideband sideband)
