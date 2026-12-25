@@ -401,7 +401,8 @@ void MainFrame::OnHelpAbout(wxCommandEvent& event)
                 "GNU Public License V2.1\n\n"
                 "Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  "
                 "Currently maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n\n"
-                "freedv-gui version: %s\n"
+		"Icon by Louie & Luka from Parakeet.co\n\n"
+		"freedv-gui version: %s\n"
                 "freedv-gui git hash: %s\n"
                 "Using %s\n")
                 , version, version, FREEDV_GIT_HASH, hamlib_version
