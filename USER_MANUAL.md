@@ -192,7 +192,9 @@ times out while connecting to a radio that works with other programs,
 change the Serial Handshake drop down box to "None".  "Default" leaves
 whatever Hamlib has for the radio in place.  Importing settings from WSJT-X
 (or WS, JTDX or JS8Call) in the Setup Wizard brings its handshake setting
-across too.
+across too.  With "None" or "XONXOFF", FreeDV also turns the serial port's
+RTS line off, as some radios transmit while it's on; check "Force RTS"
+if your interface needs it (for example, to power it).
 
 When **Test** is pressed, the "Serial Params" field is populated and
 displayed.  This will help track down any mismatches between Hamlib
@@ -343,6 +345,30 @@ FreeDV has standardized on upper sideband for RADE, regardless of the location i
 
 Note that if in Analog mode, FreeDV will use the appropriate sideband for the band.  To ensure that the same portion of spectrum is used by both digital and analog modes FreeDV will adjust the radio frequency by +3kHz on the legacy LSB bands. i.e. 40, 80 and 160 meters. (For example, 7177 kHz becomes 7180 kHz when the Analog button is pushed.)
 
+### Dial or Center Frequency
+
+By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 is always on USB, its signal is centered
+1.5kHz above the dial, and some operators prefer to see that center frequency instead. To do this, select "Center" for
+"Show frequencies as" in Settings->Edit Settings->Rig Control. With "Center" selected:
+
+* The frequency box in the main window is labeled "Center Freq." and shows and accepts center frequencies (e.g. 14.2375
+  for a dial of 14.2360). Hovering over it shows the matching dial frequency and the radio's mode, e.g. "14.2360MHz USB
+  dial" (or "LSB" if the radio is on the wrong sideband). Hovering over a frequency in its drop-down list shows that
+  frequency's USB dial in the same way.
+* The Predefined Frequencies list in Settings->Edit Settings->Rig Control shows and accepts center frequencies.
+* The waterfall and spectrum plots are labeled relative to the center of the signal (0 at the center, 1.5kHz above the dial).
+* The frequency column in the Tools->FreeDV Reporter window is titled "Ctr MHz" (or "Ctr kHz") and shows each station's
+  center frequency. Column filters on it take center frequencies.
+
+Hovering over a station's frequency in the FreeDV Reporter window shows the sideband it reports (e.g. "USB"), and with
+"Center" selected its dial frequency too (e.g. "14.2360MHz USB dial"). On Linux this is shown even when the FreeDV
+Reporter window isn't the active one.
+
+Only the display changes. The frequency sent to the radio, reported to FreeDV Reporter and PSK Reporter, written to
+the log and saved in the configuration is still the dial frequency, so stations using either setting see each other on
+the same frequencies, and the FreeDV Reporter website continues to show dial frequencies. In Analog mode FreeDV always
+shows the dial frequency.
+
 ## Transceiver Filters
 
 For most FreeDV use, your radio's receive and transmit filters should be set to the widest possible (typically around 3 kHz). 
@@ -477,8 +503,9 @@ frequency is changed in the application, the radio will also change its frequenc
 the Tools->FreeDV Reporter window will also cause this frequency to change to match the other user.
 
 With Hamlib, OmniRig or TCI enabled (and "Manual Frequency Reporting" turned off), FreeDV also reports which sideband 
-(USB or LSB) the radio is on. Other stations' sidebands, where their versions of FreeDV report them, are shown after
-their frequencies in the Tools->FreeDV Reporter window (e.g. "14.2360 USB") and on the FreeDV Reporter website.
+(USB or LSB) the radio is on. Other stations' sidebands, where their versions of FreeDV report them, are shown when
+hovering over their frequencies in the Tools->FreeDV Reporter window (e.g. "USB") and on the FreeDV
+Reporter website.
 Double-clicking a station that reports its sideband, or accepting its QSY request, also puts the radio on that 
 sideband (in the radio's data mode, e.g. LSB-D, unless "Use USB instead of DIGU" is checked in Settings) for as long as
 FreeDV stays on that frequency, even if that isn't the sideband usually used on that band (e.g. LSB on 20 meters). A QSY
@@ -564,7 +591,7 @@ analog SSB and Skype as anchors for a rough guide to audio quality:
 Mode | Min SNR | Fading | Latency | Speech Bandwidth | Speech Quality
 --- | :---: | :---: | :---: | :---: | :---:
 SSB | 0 | 8/10 | low | 2600 | 5/10
-RADE | -5 | 8/10 | low | 8000 | 7/10
+RADEV2 | -5 | 8/10 | low | 8000 | 7/10
 Skype | - |- | medium | 8000 | 8/10
 
 The Min SNR is roughly the SNR where you cannot converse without
@@ -573,11 +600,11 @@ repeating yourself.  The numbers above are on channels without fading
 is a few dB higher. The Fading column shows how robust the mode is to
 HF Fading channels, higher is more robust.
 
-## FreeDV RADE
+## FreeDV RADEV2
 
 RADE is a new mode with state-of-the-art performance, it is a contraction of Radio AutoencoDEr so-named because the modulation encoding uses a Machine-Learning method where the modulation and demodulation are achieved by training on a large number of speech samples over a modelled radio channel with typical propagation disturbances in phase and amplitude as found in HF radio. The speech is synthesised using the FARGAN neural vocoder (Frame-wise Auto-Regressive GAN) where GAN is a Generative Adversarial Network).
 
-Unlike the previous FreeDV modes which all use QPSK modulation, the RADE modulation produces an analog phase-amplitude output without defined constellation points. It has been chosen as it offers a combination of high speech quality together with reduced RF bandwidth and good resistance to fading and multipath HF radio channels.
+Unlike the previous FreeDV modes which all use QPSK modulation, the RADEV2 modulation produces an analog phase-amplitude output without defined constellation points. It has been chosen as it offers a combination of high speech quality together with reduced RF bandwidth and good resistance to fading and multipath HF radio channels.
 
 # Tools Menu
 
@@ -740,7 +767,7 @@ an experimental feature is causing problems, please file a bug report!)
 # Tips
 
 1. The space bar can be used to toggle PTT.
-1. For modes other than RADE, you can left click on the main window to adjust tuning. The vertical red line on the frequency scale will show the current center frequency and FreeDV will automatically track any drift once it syncs.
+1. You can left click on the main window to adjust tuning. The vertical red line on the frequency scale will show the current center frequency and FreeDV will automatically track any drift once it syncs.
 
 # Common Problems
 
@@ -945,7 +972,17 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 
 # Release Notes
 
-## V3.0.0 TBD 2026
+## V3.1.0 TBD 2027
+
+1. Enhancements:
+    * Add rig control (PTT, frequency and mode) via TCI, the network interface provided by SDR software such as ExpertSDR, Thetis and AetherSDR. (PR #1679)
+
+## V3.0.1 TBD 2027
+
+1. Other:
+    * Add attribution for current FreeDV app icon. (PR #1717) - thanks @peterbmarks!
+
+## V3.0.0 December 2026
 
 1. Enhancements:
     * RADEV2: Standardize mode as USB. (PR #1397, #1454, #1654) - thanks @barjac!
@@ -963,43 +1000,25 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * RADE: fill in the missing high frequencies when transmitting with an 8 kHz mic (e.g. a Bluetooth headset). (PR #1614)
     * Settings: apply half duplex and the VOX tone immediately while running, allow changing the PTT key and TX/RX delay, and note which settings take effect the next time FreeDV starts. (PR #1631)
     * Settings: apply every setting while running, restarting the audio or reconnecting to the radio and reporting services as needed, once back on receive. (PR #1632, #1649, #1690) - thanks @barjac!
-    * FreeDV Reporter: report which sideband (USB or LSB) the radio is on, and show other stations' after their frequencies. (PR #1644)
+    * Settings: optionally show frequencies as the center of the signal (dial + 1.5kHz) instead of the radio's dial frequency. (PR #1675) - thanks @barjac!
+    * FreeDV Reporter: report which sideband (USB or LSB) the radio is on. (PR #1644, #1685) - thanks @barjac!
+    * Spectrum and Waterfall: show ">>>" or "<<<" beside the tuning line when a received RADE signal is too far off the frequency FreeDV is tuned to. (PR #1664)
+    * Reporting: take callsigns of up to 32 characters, including prefixes and suffixes, which RADEV2 carries. (Longer callsigns take longer to appear to other stations.) (PR #1664)
     * Move every Predefined Frequency below 10 MHz down by 3 kHz, except for 60 meters (one time only). (PR #1663)
     * Hamlib: Add serial flow control option. (PR #1699)
-    * Add rig control (PTT, frequency and mode) via TCI, the network interface provided by SDR software such as ExpertSDR, Thetis and AetherSDR. (PR #1679)
 2. Bugfixes:
     * Fix silence being mixed into the first half second of each transmission, and holes in the signal at its start. (PR #1562)
     * Hamlib/OmniRig: fix the radio sometimes being put back on FreeDV's frequency after being tuned elsewhere just after Start. (PR #1632)
+    * FreeDV Reporter: show the tip over a station's frequency on macOS, and keep the tip over a long message from closing as soon as the mouse moves on Linux. (PR #1685)
     * Settings: recognise a frequency that's already in the Predefined Frequencies list however it's typed (e.g. 10.136 for 10.1360), so that it isn't added a second time and can be removed. (PR #1646)
     * Settings and Setup Wizard: with reporting on, require a callsign and a valid grid square/locator before saving, and show a grid square that isn't one in red. The Setup Wizard says when a grid square imported from another program isn't one, instead of importing it. (PR #1655, #1659)
     * Settings: let a frequency too small to show, saved by an earlier version, be removed from the list. (PR #1660)
     * Settings and Setup Wizard: with reporting on, require a callsign FreeDV Reporter accepts, and show one it won't in red. The Setup Wizard says when a callsign imported from another program isn't one, instead of importing it. (PR #1670, #1672)
     * Various memory safety improvements. (PR #1687)
-3. Build system:
-    * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
-    * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)
-    * Various packaging improvements. (PR #1695, #1696, #1697)
-4. Other:
-    * Remove legacy FreeDV modes (700D/700E/1600). (PR #1407, #1411, #1415)
-    * Add automated tests of the user interface: Setup Wizard, FreeDV Reporter, Settings, main, Log QSO, Start Recording and Filter windows, plots, audio device errors, serial port PTT and rig control. (PR #1544, #1546, #1548, #1550, #1551, #1553, #1554, #1556, #1588, #1595)
-    * Run the automated user interface tests, and report test coverage, as part of CI. (PR #1556)
-    * Run the automated user interface tests on macOS. (PR #1563)
-    * Run the automated user interface tests on Windows. (PR #1566, #1607)
-    * Remove unused plot, main window and FreeDV Reporter code. (PR #1556)
-    * Settings: play back audio input tests through the speaker/headphones instead of the radio. (PR #1548)
-    * Add tests of whole transmissions through the TX/RX threads without sound cards, and diagnostics for rade_loss test failures. (PR #1562)
-    * Add translations for Swedish, Brazilian Portuguese and Latvian. (PR #1615)
-    * Additional data race cleanup. (PR #1616)
-    * Settings: remove the txRxThreadPriority, txRxDumpTiming and APiVerbose debugging options, which had no effect. (PR #1632)
-    * Add tests of audio device and engine thread safety, re-recording a voice keyer message, and Settings' Test PTT. (PR #1625)
-    * Add new FreeDV application icon. (PR #1641)
-    * Add tests covering more of FreeDV Reporter, Settings, the Setup Wizard, the main window and the configuration code, and remove unused plot and main window code. (PR #1646)
-
-*Note: Legacy FreeDV modes (700D/700E/1600) have been removed due to low use. FreeDV 2.4.x is still available if one wishes to operate these modes.*
-
-## V2.4.2 TBD 2026
-
-1. Bugfixes:
+    * Hamlib: with Serial Handshake set to None or XONXOFF, turn RTS off so that radios which take it as PTT don't transmit. (PR #1705)
+    * FreeDV Reporter: "Force RX Only reporting" no longer stops FreeDV from transmitting (including with the PTT key); it only keeps transmissions off FreeDV Reporter. (PR #1704)
+    * FreeDV Reporter: fix a crash when the list is sorted by Msg and two or more stations have no message. (PR #1706)
+    * Fix race condition involving frequency unit changes. (PR #1707)
     * FreeDV Reporter: don't select the station under the mouse when the list gains focus without a click. (PR #1611)
     * Fix waterfall going black when the received audio level is very low. (PR #1618)
     * Windows: stop busy-waiting in the audio threads, which increased CPU usage in 2.4.1. (PR #1617)
@@ -1029,187 +1048,37 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Reporting: refuse a callsign that FreeDV Reporter won't accept, and when its server refuses the one FreeDV has, say so and show the other stations instead of an empty list. Received callsigns are only reported when the whole text is one. (PR #1670)
     * OmniRig: don't sometimes ignore the radio's first frequency report after connecting. (PR #1683) - thanks @sq9fk!
     * Play the end of the EOO instead of discarding it when it doesn't fill a whole sound card buffer. (PR #1686) - thanks @sq9fk!
-2. Documentation:
-    * User manual: Update reference to Experimental Features section. (PR #1613)
-    * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
 3. Build system:
+    * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
+    * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)
+    * Various packaging improvements. (PR #1695, #1696, #1697)
     * Build the macOS DMG as ULFO. (PR #1639)
     * Match log message formats to their arguments, so that FreeDV builds when freedv-backend checks them. (PR #1682)
+4. Documentation:
+    * User manual: Update reference to Experimental Features section. (PR #1613)
+    * User manual: Explain why the sound server can move FreeDV's audio on Linux, and the audio problems caused by several USB audio devices sharing a hub. (PR #1652)
+5. Other:
+    * Remove legacy FreeDV modes (700D/700E/1600). (PR #1407, #1411, #1415)
+    * Add automated tests of the user interface: Setup Wizard, FreeDV Reporter, Settings, main, Log QSO, Start Recording and Filter windows, plots, audio device errors, serial port PTT and rig control. (PR #1544, #1546, #1548, #1550, #1551, #1553, #1554, #1556, #1588, #1595)
+    * Run the automated user interface tests, and report test coverage, as part of CI. (PR #1556)
+    * Run the automated user interface tests on macOS. (PR #1563)
+    * Run the automated user interface tests on Windows. (PR #1566, #1607)
+    * Remove unused plot, main window and FreeDV Reporter code. (PR #1556)
+    * Settings: play back audio input tests through the speaker/headphones instead of the radio. (PR #1548)
+    * Add tests of whole transmissions through the TX/RX threads without sound cards, and diagnostics for rade_loss test failures. (PR #1562)
+    * Add translations for Swedish, Brazilian Portuguese and Latvian. (PR #1615)
+    * Additional data race cleanup. (PR #1616)
+    * Settings: remove the txRxThreadPriority, txRxDumpTiming and APiVerbose debugging options, which had no effect. (PR #1632)
+    * Add tests of audio device and engine thread safety, re-recording a voice keyer message, and Settings' Test PTT. (PR #1625)
+    * Add new FreeDV application icon. (PR #1641)
+    * Add tests covering more of FreeDV Reporter, Settings, the Setup Wizard, the main window and the configuration code, and remove unused plot and main window code. (PR #1646)
+    * Remove RADEV1 in favour of RADEV2, including its sample file (now a RADEV2 one). (PR #1664)
 
-## V2.4.1 October 2026
+*Note: Legacy FreeDV modes (700D/700E/1600) have been removed due to low use, as has RADEV1 in favour of RADEV2. FreeDV 2.4.x is still available if one wishes to operate these modes.*
 
-1. Bugfixes:
-    * Add logic to prevent FIFO sizes that are too small to allow TX thread to function. (PR #1474)
-    * Fix RX/TX level-meter gauge contamination. (PR #1475) - thanks @barjac!
-    * Fix Hamlib-related build failure with Hamlib 5.0~git. (PR #1477)
-    * macOS: Fix dyld error on startup when enabling sanitizers in build. (PR #1478)
-    * Fix potential equalizer bug that could introduce corrupted audio. (PR #1480)
-    * Fix uninitialized value read during waterfall plot render. (PR #1481)
-    * Match std::atomic memory ordering to what each atomic actually synchronises. (PR #1482)
-    * Remove use of mutexes in audio path during callsign decode. (PR #1486, #1493)
-    * Tighten audio thread timings on macOS and Windows. (PR #1494)
-    * Harden audio FIFO handling and WASAPI stop timing. (PR #1496)
-    * Fix crash when testing Easy Setup with an invalid audio configuration. (PR #1500)
-    * Various data race cleanups. (PR #1502)
-    * Avoid page cache miss on startup when loading RADE. (PR #1506)
-    * Stop playback of RX file before TX start. (PR #1507)
-    * Fix horizontal lines in waterfall on HiDPI/fractionally scaled Linux displays. (PR #1514)
-    * Reduce GUI thread paint and FreeDV Reporter overhead. (PR #1515, #1530)
-    * PulseAudio: give each device its own connection. (PR #1523)
-    * Fix possible deadlock on playback completion. (PR #1533)
-    * Windows: add logic to detect audio device stalls. (PR #1537)
-    * Keep RX muted after TX until the radio confirms PTT off. (PR #1536, #1602, #1603, #1605)
-    * Fix FreeDV hanging when starting the Voice Keyer with a cloud-backed file. (PR #1534)
-    * Fix data races on settings read by the audio threads. (PR #1535)
-    * Prevent a closed network connection from terminating FreeDV with SIGPIPE. (PR #1540)
-    * Fix equalizer bass/treble filters being designed for the wrong sample rate. (PR #1542)
-    * Fix frequency list entries occasionally being saved 1 Hz low. (PR #1542)
-    * Fix text settings containing e.g. "$HOME" being altered when loaded. (PR #1542)
-    * Hamlib/OmniRig: fix frequency/mode requested prior to connecting not being applied. (PR #1542)
-    * Reject stereo files in "Play File - From Radio" instead of playing them at half speed. (PR #1542)
-    * Fix possible crashes when stopping while using a serial port for PTT input. (PR #1542)
-    * Hamlib: fix limit on time spent waiting for the radio not always being applied. (PR #1542)
-    * FreeDV Reporter: fix incorrect distances/headings when one's own grid square is incomplete. (PR #1542)
-    * FreeDV Reporter: fix stations sorting in the wrong order when their frequencies are more than about 2.1 GHz apart. (PR #1558)
-    * Fix crash when closing FreeDV right after stopping with a radio connected. (PR #1543)
-    * FreeDV Reporter: fix idle filter menu check marks after cancelling a custom idle time. (PR #1547)
-    * FreeDV Reporter: disable Request QSY once a request has been sent. (PR #1547)
-    * Voice keyer: fix button not showing "Stop Voice Keyer" while the voice keyer is running. (PR #1549)
-    * Voice keyer: fix newly recorded file being forgotten the next time FreeDV starts. (PR #1549)
-    * Fix Load Default Configuration reloading the configuration in use instead of the default one. (PR #1549)
-    * Linux: fix Load Default Configuration loading an empty configuration rather than the default one. (PR #1557)
-    * Logging: fix logged contacts sometimes being timed a second early. (PR #1552)
-    * Fix FreeDV being unable to exit after pressing Start with a sound device that couldn't be opened. (PR #1559)
-    * Fix possible crash when an audio device fails to open before FreeDV has asked to be told of its errors. (PR #1559)
-    * Linux: fix audio pausing for up to two more seconds after FreeDV's audio processing has been held up for more than two. (PR #1559)
-    * Settings: fix a typed-in frequency losing its last three digits when switching from kHz to MHz and pressing Apply. (PR #1559)
-    * Linux: fix crash on pressing Start with no sound server (PipeWire/PulseAudio) running. (PR #1555)
-    * Linux: report losing the sound server while running, and fix Stop getting stuck afterwards. (PR #1555)
-    * Fix each use of Adjust Monitor Volume leaving a hidden popup behind. (PR #1555)
-    * Filter: fix equaliser changes being ignored if the window was opened before pressing Start. (PR #1552)
-    * Fix each use of Log QSO leaving a hidden window behind. (PR #1552)
-    * Recording: restrict a pasted recording suffix to the same characters as a typed one. (PR #1552)
-    * FreeDV Reporter: fix a direction of 0 being shown for stations without a usable grid square after changing the band filter. (PR #1564)
-    * macOS: fix the last block of audio being sent to the radio over and over after transmitting, rather than silence. (PR #1564)
-    * Fix a saved main window size too small to be of use being kept. (PR #1564)
-    * Rig control: fix FreeDV briefly going back to the previous frequency after changing it (and so e.g. choosing the wrong sideband for analog mode when switched to straight after changing band). (PR #1564)
-    * macOS/Windows: fix possible crash or garbled log output when some audio device and thread errors are logged. (PR #1564)
-    * Windows: fix the main window being too small to show the waterfall and spectrum the first time FreeDV is started on a high DPI display. (PR #1565)
-    * Windows: fix FreeDV Reporter not removing what's left of a flag from the status message after part of it is deleted. (PR #1565)
-    * Fix a possible crash when FreeDV is asked to exit again while it's exiting with the FreeDV Reporter window open. (PR #1565)
-    * Fix Test PTT sometimes staying greyed out after a radio or serial port that couldn't be opened. (PR #1565)
-    * Fix silence being mixed into the first half second of each transmission. (PR #1567, #1568)
-    * Fix the voice keyer's RX pause and wait for a reply, the slow SNR display and the statistics reset after losing sync running twice as fast as intended. (PR #1571)
-    * Fix the spectrum plot's sync tuning line being drawn using an uninitialized value until the plot's first update. (PR #1572)
-    * FreeDV Reporter: fix stations that connected or transmitted within the same second sorting in a random order. (PR #1573)
-    * Fix a data race on whether FreeDV is running, between the window and the thread that starts and stops it. (PR #1575)
-    * Fix data races between the window, audio and processing threads on squelch, resync count, sound card count, PortAudio counters, debug switches, recording state and EQ filter re-apply flags. (PR #1578)
-    * Fix data races on the transmit mode selection when changed while FreeDV is running, and on the queue holding received text characters. (PR #1578)
-    * Linux: Fix Options frequency list scrollbar on first open. (PR #1579)
-    * Fix data races between the window and the threads that start/stop FreeDV and process audio on the frequency offset display, the list of active reporters and the audio device latency check at the end of TX. (PR #1583)
-    * macOS: fix a possible crash when an audio device that failed to start, or was already stopped, is stopped again. (PR #1583)
-    * Windows: fix audio devices closing their timing handles while the audio processing thread could still be waiting on them, and undoing the 1 ms timer resolution request twice. (PR #1583)
-    * Prevent duplicate contacts from being restored. (PR #1589)
-    * Disable Log QSO button if logging is disabled. (PR #1589)
-    * Keep a typed FreeDV Reporter status message when the saved list closes. (PR #1590)
-    * Stop the radio recording budget at zero instead of wrapping it. (PR #1592)
-    * Windows: Fix issue preventing audio devices that don't support raw mode from starting. (PR #1594)
-    * PlotScalar: draw the trace when the plot is wider than its sample count. (PR #1597) - thanks @barjac!
-    * Linux/FreeDV Reporter: fix uninitialized value deciding whether a selection is honored. (PR #1606)
-    * Allow microphone and speaker devices below 16 kHz (such as Bluetooth headsets in call mode) with a warning instead of refusing to start. (PR #1608)
-    * FreeDV Reporter: fix possible crash when repeatedly connecting and disconnecting. (freedv-backend PR #44)
-    * FreeDV Reporter: fix exiting FreeDV taking up to 60 seconds when the server stalls setting up the secure connection; give up on it after 10 seconds instead. (freedv-backend PR #63)
-    * FreeDV Reporter: fix memory leak when FreeDV exits just as FreeDV Reporter connects. (freedv-backend PR #75)
-    * Recording: fix up to the last 100 ms of audio being lost when a recording stops, and log when audio has to be dropped. (freedv-backend PR #71, #72)
-    * Fix conversion of 16-bit audio to floating point going slightly past full scale. (freedv-backend PR #60)
-    * Fix buffer overruns when one RADE receive call decodes several frames and when resampling 8 kHz audio by large ratios. (freedv-backend PR #78)
-    * Fix the audio pipeline rebuilding its resampler when the sample rate is unchanged but not when it changes, and freeing the kept resampler twice. (freedv-backend PR #78)
-    * FreeDV Reporter: refuse a secure connection if TLS 1.2 or certificate hostname checking can't be enforced. (freedv-backend PR #78)
-    * macOS/FreeDV Reporter: fix endless loop and log spam when the connection closes while sending. (freedv-backend PR #78)
-    * Fix network and threading code continuing after a failed socket or semaphore setup, Linux semaphore waits ending early on a signal, and a macOS crash on an empty background task. (freedv-backend PR #78)
-    * Windows: fix exiting FreeDV taking 20 seconds or more while logging heavily. (freedv-backend PR #78)
-2. Build system:
-    * Windows versions are now built with llvm-mingw 20260908 (PR #1489)
-    * Ccache support extended to third party dependencies. (PR #1498, #1505))
-    * Fix bundled libsndfile build on lib64 systems and strncpy build error. (PR #1510)
-    * Only use system libraries that can actually be linked. (PR #1521)
-    * Optimizations to reduce full rebuild time. (PR #1538)
-    * Build bundled wxWidgets and LibreSSL optimized and without debugging information, and only use ccache in CI for the builds that compile them. (PR #1561)
-    * Add unit tests for non-GUI code. (PR #1542)
-    * Add tests of whole transmissions through the TX/RX threads without sound cards. (PR #1567)
-    * Resolve build failure on OpenSUSE Tumbleweed. (PR #1577)
-    * Fix Windows build failures with newer llvm-mingw (clang/libc++) releases. (freedv-backend PR #51)
-    * Fix Windows build with older mingw-w64 headers that don't declare SetThreadDescription. (freedv-backend PR #60)
-    * macOS: fix RNNoise build failure with newer Xcode versions. (freedv-backend PR #59)
-    * Fix build errors with GCC 16 and with OpenSSL 4 deprecations. (freedv-backend PR #41, #73)
-3. Documentation:
-    * Update documentation to reflect new repo URL. (PR #1569)
-4. Other:
-    * Various GUI performance improvements. (PR #1481, #1521, #1524, #1527, #1531)
-    * Windows audio thread timing improvements. (PR #1488)
-    * Log when the sound server puts a PulseAudio stream on another device. (PR #1591)
-    * Log from the audio threads without blocking them. (freedv-backend PR #60)
-    * Various packaging improvements. (PR #1693)
+## Earlier than V3.0.0
 
-## V2.4.0 August 2026
-
-1. Bugfixes:
-    * Hamlib: Allow two timeouts during connection process to allow Icom marine radios to behave better. (PR #1369, #1388)
-    * Rename sanitizers.h->freedv_sanitizers.h due to name conflicts. (PR #1372)
-    * Fix intermittent non-response to short PTT clicks to stop TX. (PR #1375) - thanks @barjac!
-    * Revert to libsamplerate library to fix remaining audio quality issues. (PR #1379)
-    * Right-justify SNR column in FreeDV Reporter to improve appearance. (PR #1387) - thanks @barjac!
-    * Hamlib: Set frequency again on mode changes. (PR #1395)
-    * Consolidate EOO length calculation in freedv-backend to improve callsign decode reliability. (PR #1402)
-    * Hamlib: Switch off memory channel before setting frequency/mode. (PR #1403) - thanks @barjac!
-    * Hamlib/OmniRig: Round received frequency to nearest 100 Hz. (PR #1373)
-    * Tighten remaining audio settings to improve audio drops. (PR #1412)
-    * Fix corruption of string config arrays containing commas. (PR #1417) - thanks @barjac!
-    * Suppress button flicker in Linux light themes. (PR #1419, PR #1421) - thanks @barjac!
-    * Only preserve previously selected tab on TX if it's in the same group as 'From Mic'. (PR #1428)
-    * Scalar plot label alignment fix for Y axis of Frm Decoder/Mic/Radio, SNR and Spectrum plots. (PR #1429) - thanks @barjac!
-    * Fix window position restore under KWin and labwc (main window + FreeDV Reporter window). (PR #1431, #1433, #1449, #1450) - thanks @barjac!
-    * Harden experimental tab layout persistence. (PR #1434) - thanks @barjac!
-    * Fix right-click context menus dismissing before they can be read (GTK) (PR #1437) - thanks @barjac!
-    * Unconditionally add new station to Heard Station list if first heard. (PR #1444)
-    * Fix heard-stations callsign combo stuck-highlight, right-click behaviour, and a stale-index crash (PR #1448) - thanks @barjac!
-    * Fix crash and long hang on main window close with an unresponsive rig (PR #1452) - thanks @barjac!
-    * Fix Radio Frequency coloring on dark/light mode transition. (PR #1453)
-    * Fix FreeDV Reporter column-order corruption and Last TX column width. (PR #1458) - thanks @barjac!
-    * Fix waterfall/spectrum filling solid colour during half-duplex TX. (PR #1462) - thanks @barjac!
-    * Windows/macOS: Zero audio on startup. (PR #1463)
-    * Fix issue causing TX thread to use more CPU time than expected with no audio available. (PR #1465)
-    * AppImage: stop forcing GDK_BACKEND=x11. (PR #1593)
-2. Enhancements:
-    * Add UDP broadcast of received callsigns. (PR #1367)
-    * Add Time-Out Timer (TOT) capability to FreeDV. (PR #1366, #1398, #1405) - thanks @barjac!
-    * Load last-used config file on restarts. (PR #1365, #1371)
-    * Add "Set tune output to minimum" to Tune button context menu for safety. (PR #1378) - thanks @barjac!
-    * Move Tune button into Control widget for improved usability. (PR #1377) - thanks @barjac!
-    * Restore heard station list on launch. (PR #1358) - thanks @barjac!
-    * Add momentary PTT option to FreeDV. (PR #1393)
-    * Allow 8k sample rate for 'radio' devices. (PR #1416)
-    * FreeDV Reporter: Connect to server via TLS by default. (PR #1422, #1427)
-    * Block special characters in recording file name suffixes and default the voice keyer file selector to show .wav and .mp3. (PR #1424) - thanks @barjac!
-    * Fix Voice Keyer/PTT context menu positioning under native Wayland. (PR #1438) - thanks @barjac!
-    * Automatically start decoding on FreeDV startup. (PR #1436)
-    * Remove "Clip" indicator from main window to reduce confusion. (PR #1461)
-    * Use log scale for Level meter and take mic level before AGC. (PR #1464)
-3. Build system:
-    * Clear CMake deprecation warnings in FreeDV. (PR #1383, #1386)
-    * Upgrade Hamlib to 4.7.2. (PR #1413)
-    * Update wxWidgets to 3.3.3. (PR #1439)
-    * Require C++20 to build FreeDV. (PR #1440)
-    * Enable LTO/PGO for macOS .app build. (PR #1456)
-    * Enable PGO for Windows builds. (PR #1457)
-    * Add support for CCache. (PR #1328)
-4. Other:
-    * FlexRadio/KA9Q integrations moved to freedv-integrations repo. (PR #1368)
-    * Improve tab save/load behavior on systems with wxWidgets 3.3+. (PR #1435)
-
-## Earlier than V2.3.0
-
-See [this](https://github.com/freedv/freedv-gui/blob/master/CHANGELOG_OLD.md) for more information about changes in versions prior to 2.3.0.
+See [this](https://github.com/freedv/freedv-gui/blob/master/CHANGELOG_OLD.md) for more information about changes in versions prior to 3.0.0.
 
 # References
 

@@ -1308,6 +1308,71 @@ def check_reporting_config(app, expected):
         check_equal(config[key], expected_value, "reporting setting " + key)
 
 
+def test_frequency_units_with_box_focused():
+    """The frequency in the main window's box is read in the units it was
+    written in, and as the dial or centre frequency it was written as, not as
+    chosen in Settings since: the box is reread when it loses the focus, and
+    on Windows that can happen as Settings closes, before the box is rewritten
+    as now chosen. Here it's after Apply and then Cancel, after which the box
+    is brought up to date as after OK.
+
+    (Where the box keeps the focus until after it's rewritten, as on Linux,
+    this only shows the box brought up to date, with FreeDV staying where it
+    was: the misreading is only seen on Windows.)"""
+    def box(app):
+        return app.get("main.cboReportFrequency")["value"].replace(",", "")
+
+    with freedvtest.start(settings={"/Reporting/Frequency": 14236000}) as app:
+        app.wait_for_window("main")
+        check_equal(box(app), "14.2360", "Frequency box")
+
+        # In the box (as after typing a frequency into it), then to kHz.
+        app.focus("main.cboReportFrequency")
+        open_settings(app, "Rig Control")
+        set_value(app, "ckboxFrequencyEntryAsKHz", True)
+        press_apply(app)
+        press_cancel(app)
+
+        # Out of the box: FreeDV's still on 14.2360 MHz, shown in kHz.
+        app.focus("main.cboReportFrequency", lost=True)
+        check_equal(box(app), "14236.0", "Frequency box after leaving it")
+        check_equal(app.get("main.boxReportFrequency")["label"], "Radio Freq. (kHz)", "Frequency box label")
+        check_saved(app, {"/Reporting/FrequencyAsKHz": 1})
+
+        # And back to MHz the same way.
+        app.focus("main.cboReportFrequency")
+        open_settings(app, "Rig Control")
+        set_value(app, "ckboxFrequencyEntryAsKHz", False)
+        press_apply(app)
+        press_cancel(app)
+        app.focus("main.cboReportFrequency", lost=True)
+        check_equal(box(app), "14.2360", "Frequency box after leaving it")
+
+        # To Center the same way: the dial frequency in the box isn't taken
+        # for the centre (which would move FreeDV 1.5 kHz down).
+        app.focus("main.cboReportFrequency")
+        open_settings(app, "Rig Control")
+        app.click(name("rbFrequencyCentre"))
+        press_apply(app)
+        press_cancel(app)
+        app.focus("main.cboReportFrequency", lost=True)
+        check_equal(box(app), "14.2375", "Frequency box after leaving it")
+        check_equal(app.get("main.boxReportFrequency")["label"], "Center Freq. (MHz)", "Frequency box label")
+        check_saved(app, {"/Reporting/FrequencyAsCentre": 1, "/Reporting/Frequency": 14236000})
+
+        # And back to Dial (where the centre would move it 1.5 kHz up).
+        app.focus("main.cboReportFrequency")
+        open_settings(app, "Rig Control")
+        app.click(name("rbFrequencyDial"))
+        press_apply(app)
+        press_cancel(app)
+        app.focus("main.cboReportFrequency", lost=True)
+        check_equal(box(app), "14.2360", "Frequency box after leaving it")
+        check_equal(app.get("main.boxReportFrequency")["label"], "Radio Freq. (MHz)", "Frequency box label")
+        check_equal(app.quit(), 0, "FreeDV's exit code")
+        check_equal(saved(app).get("/Reporting/Frequency"), "14236000", "Saved frequency")
+
+
 def test_reporting():
     """The Reporting tab."""
     needs_reporting = ["txt_callsign", "txt_grid_square", "ckboxManualFrequencyReporting", "ckboxPskReporterEnable",
@@ -1881,8 +1946,8 @@ def test_invalid_callsign():
                 check_values(app, {"txt_callsign": junk})
             press_cancel(app)
 
-        # What the server accepts goes through as it was typed. ("/" can't be
-        # typed - see Callsign.h - but one put in some other way is kept.)
+        # What the server accepts goes through as it was typed, "/" included:
+        # RADEV2's on-air text carries it.
         for callsign in ["W1AW", "2E0ABC", "3DA0RU", "k1abc", "K1ABC/P", "VE3/K1ABC"]:
             open_settings(app, "Reporting")
             set_value(app, "txt_callsign", callsign)
@@ -2185,6 +2250,84 @@ def test_opened_while_running():
             stop_modem(app)
 
 
+def test_centre_frequency_display():
+    """The Rig Control tab's Dial/Center choice: with Center, frequencies are
+    shown and entered 1.5kHz above the dial, but what's saved (and sent to
+    the radio and reporters) is still the dial frequency."""
+    def ungrouped(text):
+        return text.replace(",", "")
+
+    def offered(app):
+        return [ungrouped(item["label"]) for item in app.get("main.lbReportFrequencies")["items"]]
+
+    def frequencies(app):
+        return [ungrouped(item["label"]) for item in app.get(name("freqList"))["items"]]
+
+    def box(app):
+        return ungrouped(app.get("main.cboReportFrequency")["value"])
+
+    def tooltip(app):
+        return app.get("main.cboReportFrequency").get("tooltip")
+
+    def box_label(app):
+        return app.get("main.boxReportFrequency")["label"]
+
+    settings = {"/Reporting/FrequencyListShifted3kHz": "7.177000,14.236000",
+                "/Reporting/Frequency": "14236000"}
+    with freedvtest.start(settings=settings) as app:
+        # Dial by default: nothing changes.
+        app.wait_for_window("main")
+        check_equal(box_label(app), "Radio Freq. (MHz)", "Frequency box label")
+        check_equal(box(app), "14.2360", "Frequency box")
+        check_equal(tooltip(app), None, "Frequency box tooltip")
+        check_equal(offered(app), ["7.1770", "14.2360"], "Frequencies offered")
+        open_settings(app, "Rig Control")
+        check_values(app, {"rbFrequencyDial": True, "rbFrequencyCentre": False})
+
+        # Center.
+        app.click(name("rbFrequencyCentre"))
+        press_ok(app)
+        check_saved(app, {"/Reporting/FrequencyAsCentre": 1, "/Reporting/Frequency": 14236000,
+                          "/Reporting/FrequencyListShifted3kHz": "7.177000,14.236000"})
+        check_equal(box_label(app), "Center Freq. (MHz)", "Frequency box label")
+        check_equal(box(app), "14.2375", "Frequency box")
+        # No radio, so its mode isn't known: USB, which the centre assumes.
+        check_equal(tooltip(app), "14.2360MHz USB dial", "Frequency box tooltip")
+        check_equal(offered(app), ["7.1785", "14.2375"], "Frequencies offered")
+
+        # A centre frequency typed into the box is kept as its dial frequency.
+        app.set_value("main.cboReportFrequency", "10.1375")
+        app.context_menu("main.cboReportFrequency", choose="Add 10.1375MHz to list")
+        check_equal(offered(app), ["7.1785", "10.1375", "14.2375"], "Frequencies offered")
+
+        # The list in Settings shows and takes centre frequencies too.
+        open_settings(app, "Rig Control")
+        check_equal(label(app, "labelEnterFreq"), "Enter center frequency (MHz):", "Frequency entry label")
+        check_equal(frequencies(app), ["7.1785", "10.1375", "14.2375"], "Frequencies listed")
+        set_value(app, "txtCtrlNewFrequency", "18.1195")
+        app.click(name("freqListAdd"))
+        check_equal(frequencies(app), ["7.1785", "10.1375", "14.2375", "18.1195"], "Frequencies listed")
+        press_ok(app)
+        check_saved(app, {"/Reporting/FrequencyListShifted3kHz": "7.177000,10.136000,14.236000,18.118000"})
+
+        # Back to Dial: everything as it was, with the additions at their dial
+        # frequencies.
+        open_settings(app, "Rig Control")
+        app.click(name("rbFrequencyDial"))
+        press_ok(app)
+        check_saved(app, {"/Reporting/FrequencyAsCentre": 0})
+        check_equal(box_label(app), "Radio Freq. (MHz)", "Frequency box label")
+        check_equal(box(app), "10.1360", "Frequency box")
+        check_equal(tooltip(app), None, "Frequency box tooltip")
+        check_equal(offered(app), ["7.1770", "10.1360", "14.2360", "18.1180"], "Frequencies offered")
+        open_settings(app, "Rig Control")
+        check_equal(label(app, "labelEnterFreq"), "Enter frequency (MHz):", "Frequency entry label")
+        check_equal(frequencies(app), ["7.1770", "10.1360", "14.2360", "18.1180"], "Frequencies listed")
+        press_cancel(app)
+
+        quit_and_check_log(app)
+
+
 SCENARIOS = {
     "buttons": test_buttons,
     "audio": test_audio,
@@ -2195,9 +2338,11 @@ SCENARIOS = {
     "rig_control": test_rig_control,
     "frequency_list": test_frequency_list,
     "frequency_list_from_main_window": test_frequency_list_from_main_window,
+    "frequency_units_with_box_focused": test_frequency_units_with_box_focused,
     "reporting": test_reporting,
     "voice_keyer": test_voice_keyer,
     "display": test_display,
+    "centre_frequency_display": test_centre_frequency_display,
     "modem_and_debugging": test_modem_and_debugging,
     "invalid_numbers": test_invalid_numbers,
     "invalid_grid_square": test_invalid_grid_square,

@@ -59,6 +59,10 @@ class OptionsDlg : public wxDialog
 
         // Ends a TCI Test PTT still running before the dialog's hidden.
         void EndModal(int retCode) override;
+
+        // Whether Apply saved the settings while the dialog was last shown
+        // (so that they're in use even if it was then closed with Cancel).
+        bool changesApplied() const { return changesApplied_; }
         
     protected:
 
@@ -157,6 +161,13 @@ class OptionsDlg : public wxDialog
         bool           m_capturingPTTKey;
         wxTextCtrl    *m_txtTxRxDelayMilliseconds;
         wxCheckBox    *m_ckboxFrequencyEntryAsKHz;
+        wxRadioButton *m_rbFrequencyDial;
+        wxRadioButton *m_rbFrequencyCentre;
+
+        // What the frequency list's shown moved by from the dial frequencies
+        // it's kept as (the centre offset, while the main window shows
+        // centre frequencies).
+        int64_t        freqListOffsetHz_ = 0;
 
         /* Time-Out Timer options */
         wxCheckBox    *m_ckboxTOTTimerEnabled;
@@ -337,6 +348,7 @@ class OptionsDlg : public wxDialog
          void testAudioInput(const wxString& inDevName, const wxString& outDevName, wxButton* btn);
 
          bool sessionActive_;
+         bool changesApplied_;
 
          // What's shown and edited: a copy of the configuration as it was
          // when it was shown (or last applied), and that copy as edited.
@@ -356,6 +368,7 @@ class OptionsDlg : public wxDialog
          std::vector<RunningNote> runningNotes_;
          wxStaticText* addRunningNote_(wxWindow* page, wxString const& text, const char* name);
          void wrapRunningNote_(RunningNote& entry);
+         void fitNotebookToPages_();
          bool isTesting_;
          std::thread* m_audioPlotThread;
 
@@ -372,6 +385,17 @@ class OptionsDlg : public wxDialog
          // closing Settings ends: see EndModal().
          bool m_testPttIsTci = false;
          void endTciTestPtt_();
+
+         // While FreeDV is running it's connected to the radio already, and
+         // a second connection to the same port can't be opened (on Windows,
+         // a serial port is only ever open once). So Test PTT then keys the
+         // radio through FreeDV's connection, which only tests what's on the
+         // Radio tab if that's what it was made with: the tab's PTT settings
+         // as last loaded or applied, to compare with (see
+         // radioPttSettings_()).
+         wxString radioPttSettings_();
+         wxString appliedRadioPttSettings_;
+         void testPttWithRunningRadio_();
 
          // What a Test PTT's handlers, and the thread that finally lets go of
          // its controller, do to this dialog goes through here, and it's

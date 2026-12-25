@@ -7,7 +7,7 @@
 option(FREEDV_USE_SYSTEM_BACKEND
     "Use an installed freedv-backend (find_package(freedv-backend)) rather than building its source"
     ${FREEDV_SYSTEM_DEPS})
-set(FREEDV_BACKEND_GIT_TAG "v2.0-dev" CACHE STRING
+set(FREEDV_BACKEND_GIT_TAG "v2.0.0" CACHE STRING
     "freedv-backend branch, tag or commit to build, when not using an installed one")
 
 # Set when the backend built here also built librade (rather than using an

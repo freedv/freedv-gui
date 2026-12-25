@@ -17,5 +17,8 @@ for ((i = 1; i <= MAX_TRIES; i++)); do
     sleep 1
 done
 
-echo "::warning::Could not update $TCC_DB after $MAX_TRIES attempts; continuing without granting microphone permission"
+# Not a warning annotation: on xcode-27 this happens every time, and
+# recording works anyway, but the annotation made it look like the reason
+# for any test failure that followed.
+echo "Could not update $TCC_DB after $MAX_TRIES attempts; continuing without granting microphone permission"
 exit 0
