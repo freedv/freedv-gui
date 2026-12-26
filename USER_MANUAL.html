@@ -1269,6 +1269,8 @@ their client. (PR #1722)</li>
 <ul>
 <li>Switch to the band’s sideband, not the station’s, when going to
 analog (PR #1718)</li>
+<li>AppImage: use the system’s GTK where there’s a usable one (PR
+#1716)</li>
 </ul></li>
 <li>Other:
 <ul>
@@ -1434,6 +1436,11 @@ data-cites="sq9fk">@sq9fk</span>!</li>
 <li>Play the end of the EOO instead of discarding it when it doesn’t
 fill a whole sound card buffer. (PR #1686) - thanks <span
 class="citation" data-cites="sq9fk">@sq9fk</span>!</li>
+<li>Linux/AppImage: use the system’s GTK where there’s a usable one,
+keeping the bundled one only as a fallback. Fixes menus opening the
+wrong drop-down on KDE Plasma Wayland.
+<code>FREEDV_APPIMAGE_GTK=system</code> or <code>bundled</code> chooses
+one regardless. (PR #1716)</li>
 </ul></li>
 <li>Build system:
 <ul>
