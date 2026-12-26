@@ -29,19 +29,12 @@ Upon starting FreeDV for the first time, the Setup Wizard dialog will appear. Th
 is a streamlined setup process for FreeDV optimized for hardware commonly used
 by amateur radio operators and is divided into four sections:
 
-1. Receive audio,
-2. Transmit audio,
-2. CAT/PTT control, and
-3. Reporting.
+1. CAT/PTT control,
+2. Receive audio,
+3. Transmit audio, and
+4. Reporting.
 
 Note that you can always return to this dialog by going to *Settings->Setup Wizard*.
-
-### Sound Card Configuration
-
-To configure your sound card(s) using the Setup Wizard, simply select the sound device(s)
-associated with your radio and the microphone and speaker devices you wish to use
-to hear decoded audio as well as to transmit audio. If you're setting up a receive-only
-station, you can check "Receive only" when prompted.
 
 ### CAT/PTT control
 
@@ -58,6 +51,13 @@ the serial port your radio is using as well as whether your radio's PTT is trigg
 via the RTS or DTR pin (and the required polarity for either). TCI needs the host and
 port of your SDR software's TCI server, and which of its transceivers to control (see
 [TCI](#tci) below).
+
+### Sound Card Configuration
+
+To configure your sound card(s) using the Setup Wizard, simply select the sound device(s)
+associated with your radio and the microphone and speaker devices you wish to use
+to hear decoded audio as well as to transmit audio. If you're setting up a receive-only
+station, you can check "Receive only" when prompted.
 
 ### Reporting
 
@@ -224,8 +224,15 @@ and mode, as it does with Hamlib (see Settings->Edit Settings->Rig Control). TCI
 be combined with serial port PTT, in which case the serial port keys the radio and TCI
 only follows and changes its frequency and mode.
 
-Audio is not exchanged over TCI: the From Radio and To Radio sound devices are still
-needed, e.g. the virtual audio devices that come with your SDR software.
+The radio's audio can be exchanged over TCI as well, in place of sound devices (or
+the virtual audio devices that come with your SDR software): once TCI is enabled, a
+sound device named "TCI" can be chosen as the *Input To Computer From Radio* device
+(RX Audio tab) and the *Output From Computer To Radio* device (TX Audio tab). In the
+Setup Wizard, it's offered on the audio pages once TCI is checked on the CAT/PTT page,
+which comes before them. It's the audio of the transceiver chosen above,
+in mono at 48 kHz. When TCI is the To Radio device, FreeDV keys the radio with TCI as
+the source of the audio to transmit, so TCI has to key the radio (not serial port PTT)
+for that audio to be transmitted.
 
 #### Icom Radio Configuration 
 
@@ -976,6 +983,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 
 1. Enhancements:
     * Add rig control (PTT, frequency and mode) via TCI, the network interface provided by SDR software such as ExpertSDR, Thetis and AetherSDR. (PR #1679)
+    * Add a "TCI" sound device, for the radio's audio over TCI. The Setup Wizard now sets up radio control before the audio devices, so that it can be chosen there. (PR #1681)
 
 ## V3.0.1 TBD 2027
 

@@ -25,6 +25,7 @@ class SetupWizard : public wxDialog
 {
 public:
     SetupWizard(wxWindow* parent);
+    virtual ~SetupWizard();
 
 private:
     static constexpr int NUM_PAGES = 4;
@@ -95,6 +96,7 @@ private:
     wxTextCtrl*    m_txtTciPort;
     wxStaticText*  m_stTciTrx;
     wxComboBox*    m_cbTciTrx;
+    bool           m_tciAudioListed; // whether the audio lists have the TCI sound device
     wxCheckBox*    m_ckUseAnalogModes;
 
     // Page 3: Reporting
@@ -127,6 +129,7 @@ private:
     void fitToCurrentPage();
     void updateTxState();
     void updateRadioState();
+    void updateTciAudioDevices();
     void updateReportingState();
     bool checkReportingSettings();
 
