@@ -1,0 +1,70 @@
+name: Attach source tarball to release
+
+# GitHub's own "Source code" archives on a release are always named after
+# the repository (freedv-gui-3.0.0/), and can't be renamed or removed. This
+# adds freedv-<version>.tar.gz, which unpacks to freedv-<version>/, to each
+# release as it's published. It's made with git archive, so what
+# .gitattributes marks export-ignore is left out, as in GitHub's archives.
+#
+# For a release that's already out, run it from the Actions tab with the
+# release's tag. A tarball the release already has is left alone.
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release's tag, e.g. v3.0.1"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tarball:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Make and attach the tarball
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if ! git rev-parse --verify --quiet "refs/tags/$TAG" > /dev/null; then
+            echo "::error::There's no tag $TAG."
+            exit 1
+          fi
+
+          # v3.0.1 -> 3.0.1, as GitHub does for its own archives.
+          VERSION="${TAG#v}"
+          NAME="freedv-$VERSION"
+
+          ASSETS="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+          if grep -qxF "$NAME.tar.gz" <<< "$ASSETS"; then
+            echo "::notice::The $TAG release already has $NAME.tar.gz; leaving it alone."
+            exit 0
+          fi
+
+          git archive --format=tar.gz --prefix="$NAME/" -o "$NAME.tar.gz" "refs/tags/$TAG"
+
+          # It should unpack to the one folder.
+          if tar tzf "$NAME.tar.gz" | grep -v "^$NAME/"; then
+            echo "::error::Something in the tarball isn't in $NAME/."
+            exit 1
+          fi
+          echo "$NAME.tar.gz: $(tar tzf "$NAME.tar.gz" | wc -l) entries, $(stat -c %s "$NAME.tar.gz") bytes"
+
+          gh release upload "$TAG" "$NAME.tar.gz"
