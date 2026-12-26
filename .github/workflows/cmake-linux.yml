@@ -304,6 +304,62 @@ jobs:
         path: ${{github.workspace}}/appimage/${{ steps.appimage-filename.outputs.APPIMAGE_FILENAME }}
         archive: false
 
+  # The AppImage uses the system's GTK where there's a usable one, else the
+  # one it bundles (see appimage/split-gtk.sh): check it chooses each where
+  # it should, and runs with each. (Quick, so on pull requests too.)
+  check-appimage-gtk:
+    needs: [build-appimage, scope]
+    if: ${{ !cancelled() && needs.build-appimage.result == 'success' && needs.scope.outputs.tier != 'none' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+
+    runs-on: ${{ matrix.os }}
+    steps:
+    - uses: actions/checkout@v6
+
+    - name: Save correct architecture
+      id: save-arch
+      run: |
+        echo "APPIMAGE_ARCH=$(uname -m)" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/download-artifact@v8
+      with:
+        merge-multiple: true
+        pattern: FreeDV-*-${{ steps.save-arch.outputs.APPIMAGE_ARCH }}.AppImage
+        path: ${{github.workspace}}
+
+    # As on a desktop: GTK, and PulseAudio's client library (which FreeDV
+    # also needs from the system to use its GTK, and which desktops have,
+    # PipeWire ones included).
+    - name: Install packages
+      run: |
+        sudo apt-get update
+        sudo apt-get install xvfb libgtk-3-0t64 libpulse0
+
+    - name: System with GTK, chosen automatically
+      run: |
+        chmod +x *.AppImage
+        ./appimage/gtk-choice-test.sh FreeDV-*.AppImage system
+
+    - name: System with GTK, bundled GTK chosen with FREEDV_APPIMAGE_GTK
+      run: |
+        ./appimage/gtk-choice-test.sh FreeDV-*.AppImage bundled FREEDV_APPIMAGE_GTK=bundled
+
+    # A container without GTK: an X server, and the libraries an AppImage
+    # never bundles (and GLib, which HarfBuzz needs), and the MIME database
+    # every desktop has (without it, GTK can't tell a PNG icon is one).
+    - name: System without GTK, chosen automatically
+      run: |
+        docker run --rm -v "${{github.workspace}}:/workspace" -w /workspace ubuntu:24.04 bash -c '
+          set -e
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends xvfb xauth libfontconfig1 libfreetype6 libharfbuzz0b libx11-6 libx11-xcb1 libxcb1 libgl1 libegl1 libasound2t64 libfribidi0 shared-mime-info > /dev/null
+          if ldconfig -p | grep -q "libgtk-3"; then echo "The container has GTK"; exit 1; fi
+          ./appimage/gtk-choice-test.sh FreeDV-*.AppImage bundled'
+
   # Software-only RADE feature-loss baseline for the RADE loss test and the
   # verification report, per the RADE integration verification procedure. The
   # test jobs have no rade_c build to compute it with themselves.

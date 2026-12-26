@@ -955,6 +955,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * FreeDV Reporter: Display the user's containing mode if provided by their client. (PR #1722)
 2. Bugfixes:
     * Switch to the band's sideband, not the station's, when going to analog (PR #1718)
+    * AppImage: use the system's GTK where there's a usable one (PR #1716)
 3. Other:
     * Add attribution for current FreeDV app icon. (PR #1717) - thanks @peterbmarks!
 
@@ -1024,6 +1025,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Reporting: refuse a callsign that FreeDV Reporter won't accept, and when its server refuses the one FreeDV has, say so and show the other stations instead of an empty list. Received callsigns are only reported when the whole text is one. (PR #1670)
     * OmniRig: don't sometimes ignore the radio's first frequency report after connecting. (PR #1683) - thanks @sq9fk!
     * Play the end of the EOO instead of discarding it when it doesn't fill a whole sound card buffer. (PR #1686) - thanks @sq9fk!
+    * Linux/AppImage: use the system's GTK where there's a usable one, keeping the bundled one only as a fallback. Fixes menus opening the wrong drop-down on KDE Plasma Wayland. `FREEDV_APPIMAGE_GTK=system` or `bundled` chooses one regardless. (PR #1716)
 3. Build system:
     * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
     * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)
