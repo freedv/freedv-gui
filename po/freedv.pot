@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.0.0\n"
 "Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-12-23 21:18-0800\n"
+"POT-Creation-Date: 2026-12-25 11:26+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -412,6 +412,40 @@ msgid "Rig ID:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
+msgid "TCI Settings"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Enable CAT control via TCI"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid ""
+"Control frequency, mode and PTT through the TCI server of SDR software such "
+"as ExpertSDR, Thetis or AetherSDR"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Host:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Host name or IP address of the computer running the TCI server"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Port:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Transceiver:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Which of the TCI server's transceivers (receivers) to control"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Test PTT"
 msgstr ""
 
@@ -451,10 +485,6 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "IP Address:"
-msgstr ""
-
-#: src/gui/dialogs/dlg_options.cpp
-msgid "Port:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
@@ -964,6 +994,35 @@ msgid ""
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
+msgid "Please enter the host name and port of the TCI server."
+msgstr ""
+
+#. TRANSLATORS: %s is the error message from TCI rig control.
+#: src/gui/dialogs/dlg_options.cpp
+#, c-format
+msgid "Couldn't control the radio via TCI (%s)"
+msgstr ""
+
+#. TRANSLATORS: %s is the TCI server's host name and %d its port.
+#: src/gui/dialogs/dlg_options.cpp
+#, c-format
+msgid ""
+"The TCI server at %s port %d didn't answer. Make sure the radio's software "
+"is running and its TCI server is enabled."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"The TCI server didn't key the radio. FreeDV's log shows what it answered."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"The TCI server didn't confirm that the radio stopped transmitting. FreeDV "
+"has asked it again; make sure the radio isn't still transmitting."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Device"
 msgstr ""
 
@@ -1104,6 +1163,10 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Rig 2"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "TCI"
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
@@ -2103,6 +2166,13 @@ msgstr ""
 msgid "Couldn't connect to Radio with OmniRig: %s"
 msgstr ""
 
+#. TRANSLATORS: the first %s is the TCI server's host name, %d its
+#. port and the last %s the error message from TCI rig control.
+#: src/ongui.cpp
+#, c-format
+msgid "Radio control via TCI (%s port %d): %s"
+msgstr ""
+
 #: src/ongui.cpp
 msgid "Restore Defaults"
 msgstr ""
@@ -2302,6 +2372,41 @@ msgstr ""
 #: src/playrec.cpp
 #, c-format
 msgid "Recording file %s from decoder"
+msgstr ""
+
+#: src/rig_control/tci/TciRigController.cpp
+msgid "Unknown mode passed into TCI."
+msgstr ""
+
+#: src/rig_control/tci/TciRigController.cpp
+msgid "The TCI server didn't key the radio."
+msgstr ""
+
+#: src/rig_control/tci/TciRigController.cpp
+msgid ""
+"The TCI server refused to key the radio. FreeDV's log shows what it answered."
+msgstr ""
+
+#: src/rig_control/tci/TciSession.cpp
+msgid ""
+"Could not connect to the TCI server. Make sure the radio's software is "
+"running and its TCI server is enabled."
+msgstr ""
+
+#: src/rig_control/tci/TciSession.cpp
+msgid ""
+"The TCI server closed the connection. Make sure the host and port are those "
+"of a TCI server."
+msgstr ""
+
+#: src/rig_control/tci/TciSession.cpp
+msgid "The connection to the TCI server was lost."
+msgstr ""
+
+#: src/rig_control/tci/TciSession.cpp
+msgid ""
+"The TCI server did not answer. Make sure the host and port are those of a "
+"TCI server."
 msgstr ""
 
 #. TRANSLATORS: Read aloud by screen readers in place of the "." in the version number.

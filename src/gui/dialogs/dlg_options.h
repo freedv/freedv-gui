@@ -57,6 +57,9 @@ class OptionsDlg : public wxDialog
         
         void setSessionActive(bool active);
 
+        // Ends a TCI Test PTT still running before the dialog's hidden.
+        void EndModal(int retCode) override;
+
         // Whether Apply saved the settings while the dialog was last shown
         // (so that they're in use even if it was then closed with Cancel).
         bool changesApplied() const { return changesApplied_; }
@@ -135,6 +138,12 @@ class OptionsDlg : public wxDialog
         wxCheckBox    *m_ckUseOmniRig;
         wxComboBox    *m_cbOmniRigRigId;
 #endif
+
+        /* Radio tab - TCI Settings */
+        wxCheckBox    *m_ckUseTci;
+        wxTextCtrl    *m_tcTciHost;
+        wxTextCtrl    *m_tcTciPort;
+        wxComboBox    *m_cbTciTrx;
 
         wxButton* m_buttonTestPTT;
         
@@ -303,6 +312,7 @@ class OptionsDlg : public wxDialog
 #if defined(WIN32)
         void PTTUseOmniRigClicked(wxCommandEvent& event);
 #endif
+        void PTTUseTciClicked(wxCommandEvent& event);
         void PTTUseSerialInputClicked(wxCommandEvent& event);
         void HamlibRigNameChanged(wxCommandEvent& event);
         void OnHamlibSerialPortChanged(wxCommandEvent& event);
@@ -370,6 +380,11 @@ class OptionsDlg : public wxDialog
          std::shared_ptr<bool> m_testPttFinished;
          std::thread m_testPttThread;
          void endTestPtt_();
+
+         // Whether the Test PTT running (or last run) is a TCI one, which
+         // closing Settings ends: see EndModal().
+         bool m_testPttIsTci = false;
+         void endTciTestPtt_();
 
          // While FreeDV is running it's connected to the radio already, and
          // a second connection to the same port can't be opened (on Windows,
