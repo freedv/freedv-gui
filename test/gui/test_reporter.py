@@ -351,6 +351,36 @@ def test_stations():
             quit_and_check_log(app)
 
 
+def test_containing_mode():
+    """A station's mode is shown along with the mode it's carried in when it
+    reports one ("RADEV2 (NBeeTV)"), and as just the mode otherwise."""
+    with ReporterServer() as server:
+        k1abc = server.station("K1ABC", "FN42")
+        k1abc.set_frequency(14236000)
+        # Reporting one before FreeDV connects: it arrives with the list of
+        # who's already on, not as an update.
+        k1abc.transmit("RADEV2", True, containing_mode="NBeeTV")
+        vk5dgr = server.station("VK5DGR", "PF95")
+        vk5dgr.set_frequency(14236000)
+
+        with freedvtest.start(settings=reporter_settings(server.hostname)) as app:
+            open_reporter(app)
+            wait_for_callsigns(app, ["K1ABC", "VK5DGR"])
+            wait_for_cell(app, "K1ABC", TX_MODE, "RADEV2 (NBeeTV)")
+
+            # Someone who doesn't report one is shown as before.
+            vk5dgr.transmit("RADEV2", True)
+            wait_for_cell(app, "VK5DGR", TX_MODE, "RADEV2")
+
+            # A report without one clears it (the server takes its absence to
+            # mean the mode isn't carried in another one any more).
+            k1abc.transmit("RADEV2", False)
+            wait_for_cell(app, "K1ABC", STATUS, "RX")
+            wait_for_cell(app, "K1ABC", TX_MODE, "RADEV2")
+
+            quit_and_check_log(app)
+
+
 def test_sorting():
     """Clicking on a column's heading sorts the list by it."""
     with ReporterServer() as server:
@@ -3440,6 +3470,7 @@ def test_sideband_analog():
 SCENARIOS = {
     "live_view": test_live_view,
     "stations": test_stations,
+    "containing_mode": test_containing_mode,
     "sorting": test_sorting,
     "sorted_updates": test_sorted_updates,
     "updates_while_sorted": test_updates_while_sorted,
