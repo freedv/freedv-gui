@@ -545,6 +545,7 @@ class FreeDVReporterDialog : public wxFrame
                 uint64_t frequencyHz;
                 IReporter::Sideband sideband;
                 std::string txMode;
+                std::string containingMode;
                 bool transmitting;
                 std::string lastTxDate;
                 std::string receivedCallsign;
@@ -582,7 +583,7 @@ class FreeDVReporterDialog : public wxFrame
             void onUserDisconnectFn_(std::string sid, std::string const& lastUpdate, std::string const& callsign, std::string const& gridSquare, std::string const& version, bool rxOnly, std::string const& connectTime);
             void onFrequencyChangeFn_(std::string sid, std::string lastUpdate, std::string const& callsign, std::string const& gridSquare, uint64_t frequencyHz);
             void onSidebandChangeFn_(std::string sid, IReporter::Sideband sideband);
-            void onTransmitUpdateFn_(std::string sid, std::string lastUpdate, std::string const& callsign, std::string const& gridSquare, std::string txMode, bool transmitting, std::string lastTxDate);
+            void onTransmitUpdateFn_(std::string sid, std::string lastUpdate, std::string const& callsign, std::string const& gridSquare, std::string txMode, bool transmitting, std::string lastTxDate, std::string containingMode);
             void onReceiveUpdateFn_(std::string sid, std::string lastUpdate, std::string const& callsign, std::string const& gridSquare, std::string receivedCallsign, float snr, std::string rxMode);
             void onMessageUpdateFn_(std::string sid, std::string lastUpdate, std::string message);
 

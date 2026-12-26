@@ -341,8 +341,13 @@ class Station:
             data["sideband"] = sideband
         self._run(self._client.emit("freq_change", data))
 
-    def transmit(self, mode, transmitting):
-        self._run(self._client.emit("tx_report", {"mode": mode, "transmitting": transmitting}))
+    def transmit(self, mode, transmitting, containing_mode=None):
+        """Reports transmitting in the given mode, optionally carried in
+        another one (e.g. "NBeeTV"). Not given is how a station clears one."""
+        data = {"mode": mode, "transmitting": transmitting}
+        if containing_mode is not None:
+            data["containing_mode"] = containing_mode
+        self._run(self._client.emit("tx_report", data))
 
     def receive(self, callsign, mode, snr):
         """Reports having received the given callsign."""

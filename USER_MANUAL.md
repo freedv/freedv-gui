@@ -483,6 +483,11 @@ sideband (in the radio's data mode, e.g. LSB-D, unless "Use USB instead of DIGU"
 FreeDV stays on that frequency, even if that isn't the sideband usually used on that band (e.g. LSB on 20 meters). A QSY
 request you send tells the other station which sideband you're on.
 
+A station whose FreeDV mode is carried inside another one (e.g. FreeDV sent over
+NBeeTV) can report that as well: its entry in the Mode column of the Tools->FreeDV
+Reporter window then shows both, e.g. "RADEV2 (NBeeTV)". A station that reports no
+such mode, or stops reporting one, shows just its FreeDV mode as before.
+
 By default, pushing Start sets the radio to the frequency FreeDV last used, and pushing Stop returns the radio to the
 frequency and mode it had before Start. To leave the radio's frequency alone instead (FreeDV shows the radio's current
 frequency on Start, and the radio stays where it is on Stop), uncheck "Save and restore the frequency on start and stop"
@@ -946,9 +951,12 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 
 ## V3.0.1 TBD 2027
 
-1. Bugfixes:
+1. Feature enhancements:
+    * FreeDV Reporter: Display the user's containing mode if provided by their client. (PR #1722)
+2. Bugfixes:
+    * Switch to the band's sideband, not the station's, when going to analog (PR #1718)
     * AppImage: use the system's GTK where there's a usable one (PR #1716)
-2. Other:
+3. Other:
     * Add attribution for current FreeDV app icon. (PR #1717) - thanks @peterbmarks!
 
 ## V3.0.0 December 2026
