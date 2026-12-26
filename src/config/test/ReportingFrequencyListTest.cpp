@@ -167,6 +167,31 @@ bool displayedFrequencyToHz()
     return result;
 }
 
+// Moving a listed frequency between dial and centre (the list's kept as
+// dial frequencies, and may be shown as centre ones) gives one written the
+// same way, and back again; nothing below 0 Hz, nor from what isn't one.
+bool offsetDisplayedFrequency()
+{
+    auto off = [](const char* text, bool asKhz, int64_t offsetHz) { return ReportingConfiguration::OffsetDisplayedFrequency(text, asKhz, offsetHz); };
+    bool result = true;
+    result &= off("14.2360", false, 1500) == "14.2375";
+    result &= off("14.2375", false, -1500) == "14.2360";
+    result &= off("14236.0", true, 1500) == "14237.5";
+    result &= off("14237.5", true, -1500) == "14236.0";
+    result &= off("7.1770", false, 0) == "7.1770";
+    result &= off("1.0", true, -1500).IsEmpty();
+    result &= off("1.5", true, -1500).IsEmpty();
+    result &= off("abc", false, 1500).IsEmpty();
+    result &= off("", false, 1500).IsEmpty();
+    return result;
+}
+
+bool hzToDisplayedFrequency()
+{
+    return ReportingConfiguration::HzToDisplayedFrequency(14237500, false) == "14.2375" &&
+           ReportingConfiguration::HzToDisplayedFrequency(14237500, true) == "14237.5";
+}
+
 // Only what FreeDV writes loads from the file: anything else written there
 // (a sign, a word, a number too big to be a frequency) is dropped, and digits
 // below 1 Hz are ignored.
@@ -255,5 +280,7 @@ int main()
     executeTestCase("loadDropsWhatTheListCannotShow (MHz)", []() { return loadDropsWhatTheListCannotShow(false); });
     executeTestCase("loadDropsWhatTheListCannotShow (kHz)", []() { return loadDropsWhatTheListCannotShow(true); });
     executeTestCase("listedFrequency", listedFrequency);
+    executeTestCase("offsetDisplayedFrequency", offsetDisplayedFrequency);
+    executeTestCase("hzToDisplayedFrequency", hzToDisplayedFrequency);
     return testResult();
 }

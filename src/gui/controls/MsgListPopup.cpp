@@ -74,6 +74,7 @@ wxString MsgListPopup::GetStringValue() const
 void MsgListPopup::OnPopup()
 {
     picked_ = false;
+    updateItemToolTip_(wxNOT_FOUND);
     SetStringValue(GetComboCtrl()->GetValue());
 
     if (!options_.openAbove)
@@ -140,7 +141,21 @@ void MsgListPopup::OnMouseMove(wxMouseEvent& event)
     int item = HitTest(event.GetPosition());
     if (item != wxNOT_FOUND)
         SetSelection(item);
+    updateItemToolTip_(item);
     event.Skip();
+}
+
+void MsgListPopup::updateItemToolTip_(int item)
+{
+    if (!itemToolTip_ || item == toolTipItem_)
+        return;
+    toolTipItem_ = item;
+
+    wxString tip = _("Right click for more options");
+    wxString itemTip = item != wxNOT_FOUND ? itemToolTip_(item) : wxString();
+    if (!itemTip.IsEmpty())
+        tip = itemTip + wxT("\n") + tip;
+    SetToolTip(tip);
 }
 
 void MsgListPopup::OnRightDown(wxMouseEvent& event)

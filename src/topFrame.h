@@ -229,6 +229,7 @@ class TopFrame : public wxFrame
         virtual void OnReportFrequencyContextMenu(wxContextMenuEvent& event) { event.Skip(); }
         virtual void OnReportFrequencyItemMenu(int) { }
         virtual void OnReportFrequencyItemDelete(int) { }
+        virtual wxString ReportFrequencyItemToolTip(int) { return wxEmptyString; }
 
         virtual void OnSystemColorChanged(wxSysColourChangedEvent& event) { event.Skip(); }
                 

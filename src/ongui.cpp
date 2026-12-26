@@ -12,9 +12,11 @@
 #include <vector>
 
 #include "main.h"
+#include "defines.h"
 
 #include "git_version.h"
 #include "build_date.h"
+#include <wx/tooltip.h>
 #include "gui/dialogs/dlg_filter.h"
 #include "gui/dialogs/dlg_options.h"
 #include "gui/dialogs/dlg_setup_wizard.h"
@@ -211,7 +213,11 @@ void MainFrame::OnToolsOptions(wxCommandEvent& event)
         optionsDlg->SetReturnCode(0);
     }
 
-    if (optionsDlg->ShowModal() == wxOK)
+    // After Apply then Cancel, what Apply saved is what FreeDV now uses, so
+    // the main window is brought up to date with it as after OK (or it would
+    // go on showing, say, the frequency in the units it had).
+    int result = optionsDlg->ShowModal();
+    if (result == wxOK || optionsDlg->changesApplied())
     {
         // Enable/disable FreeDV Reporter quick options
         m_reporterHidden->Enable(
@@ -280,14 +286,14 @@ void MainFrame::OnToolsOptions(wxCommandEvent& event)
         // Adjust frequency labels on main window
         wxListItem colInfo;
         m_lastReportedCallsignListView->GetColumn(1, colInfo);
+        updateFreqBoxLabel_();
+        updatePlotFrequencyLabels_();
         if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
         {
-            m_freqBox->SetLabel(_("Radio Freq. (kHz)"));
             colInfo.SetText(_("kHz"));
         }
         else
         {
-            m_freqBox->SetLabel(_("Radio Freq. (MHz)"));
             colInfo.SetText(_("MHz"));
         }
         m_lastReportedCallsignListView->SetColumn(1, colInfo);
@@ -396,7 +402,8 @@ void MainFrame::OnHelpAbout(wxCommandEvent& event)
                 "GNU Public License V2.1\n\n"
                 "Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  "
                 "Currently maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n\n"
-                "freedv-gui version: %s\n"
+		"Icon by Louie & Luka from Parakeet.co\n\n"
+		"freedv-gui version: %s\n"
                 "freedv-gui git hash: %s\n"
                 "Using %s\n")
                 , version, version, FREEDV_GIT_HASH, hamlib_version
@@ -519,16 +526,8 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq, 
             !wxGetApp().appConfiguration.reportingConfiguration.reportingEnabled ||
             !wxGetApp().appConfiguration.reportingConfiguration.manualFrequencyReporting))
         {
-            // wxString::Format() doesn't respect locale but wxNumberFormatter should. Use the latter instead.
-            wxString freqString;            
-            if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-            {
-                freqString = wxNumberFormatter::ToString(newFreq / 1000.0, 1);
-            }
-            else
-            {
-                freqString = wxNumberFormatter::ToString(newFreq / 1000.0 / 1000.0, 4);
-            }
+            // (Dial or centre, as the box shows it.)
+            wxString freqString = wxGetApp().dialToDisplayedFrequency(newFreq);
             
             // Set internal reporting frequency to ensure we don't immediately request
             // a frequency change from the radio (i.e. if rapidly changing frequency
@@ -548,8 +547,11 @@ void MainFrame::onFrequencyModeChange_(IRigFrequencyController*, uint64_t freq, 
                 }
             }
             
-            m_cboReportFrequency->SetValue(freqString);
+            setReportFrequencyBoxText_(freqString);
         }
+        // (The tooltip names the radio's mode too, so it follows a mode
+        // change even when the frequency box doesn't change.)
+        updateFreqBoxTooltip_();
         m_txtModeStatus->Refresh();
 
         // Auto-save outgoing band levels, then load the new band's levels
@@ -597,6 +599,7 @@ void MainFrame::onRadioDisconnected_(IRigController*)
     CallAfter([&]() {
         m_txtModeStatus->SetLabel(_("unk"));
         m_txtModeStatus->Enable(false);
+        updateFreqBoxTooltip_();
 
         // Nothing's known about the sideband without the radio.
         reportSideband_(IReporter::Sideband::UNKNOWN);
@@ -1202,7 +1205,7 @@ int MainApp::FilterEvent(wxEvent& event)
             // (e.g. TOT) from immediately restarting TX -- see main.h.
             if (frame->m_RxRunning.load(std::memory_order_acquire) && !tuneActive && !frame->m_pttKeyRequireRelease_ &&
                 (mainWindowActive || totWarningActive || reporterActiveButNotUpdatingTextMessage) &&
-                wxGetApp().appConfiguration.enableSpaceBarForPTT && !frame->isReceiveOnly()) {
+                wxGetApp().appConfiguration.enableSpaceBarForPTT && frame->canTransmit()) {
 
                 // space bar controls tx/rx if keyer not running
                 if (frame->vk_state == VK_IDLE) {
@@ -1243,7 +1246,7 @@ int MainApp::FilterEvent(wxEvent& event)
                 !frame->m_reporterDialog->isTextMessageFieldInFocus();
             bool totWarningActive = frame->m_totWarningDialog_ != nullptr && frame->m_totWarningDialog_->IsActive();
             if (frame->m_RxRunning.load(std::memory_order_acquire) && (mainWindowActive || totWarningActive || reporterActiveButNotUpdatingTextMessage) &&
-                wxGetApp().appConfiguration.enableSpaceBarForPTT && !frame->isReceiveOnly() &&
+                wxGetApp().appConfiguration.enableSpaceBarForPTT && frame->canTransmit() &&
                 wxGetApp().appConfiguration.pttMomentaryMode) {
 
                 if (frame->vk_state == VK_IDLE) {
@@ -1659,12 +1662,33 @@ void MainFrame::togglePTT(void) {
             wxGetApp().Yield(true);
         }
         
+        // Amount of audio (in ms) currently queued in the given FIFO. Used to size
+        // the timeouts below so that they can't expire while audio we still need
+        // to send (in particular the EOO) is waiting to go out.
+        auto fifoDurationMs = [](GenericFIFO<short>* fifo, int sampleRate) {
+            if (fifo == nullptr || sampleRate <= 0)
+            {
+                return 0;
+            }
+            return (int)((int64_t)fifo->numUsed() * 1000 / sampleRate);
+        };
+        auto& audioConfig = wxGetApp().appConfiguration.audioConfiguration;
+
         // Trigger end of TX processing. This causes us to wait for the remaining samples
-        // to flow through the system before toggling PTT.  Note that there is a 1000ms 
-        // timeout as backup.
-        log_info("Waiting for EOO to be queued");
+        // to flow through the system before toggling PTT. Any mic audio still waiting
+        // in infifo2 gets encoded (gated on space in outfifo1) before the EOO, so the
+        // timeout covers that in addition to a fixed backup amount -- but no more of it
+        // than the TX thread sends once TX is ending (MAX_TX_TAIL_MS; it drops the rest).
+        //
+        // g_eoo_enqueued may still be set from the end of the previous over, so clear
+        // it first to avoid treating the stale value as this over's EOO.
+        int eooTimeoutMs = 2000 +
+            std::min(fifoDurationMs(g_rxUserdata->infifo2, audioConfig.soundCard2In.sampleRate), MAX_TX_TAIL_MS) +
+            fifoDurationMs(g_rxUserdata->outfifo1, audioConfig.soundCard1Out.sampleRate);
+        log_info("Waiting for EOO to be queued (timeout = %d ms)", eooTimeoutMs);
+        g_eoo_enqueued.store(false, std::memory_order_release);
         endingTx.store(true, std::memory_order_release);
-            
+
         auto beginTime = std::chrono::high_resolution_clock::now();
         while(true)
         {
@@ -1673,25 +1697,32 @@ void MainFrame::togglePTT(void) {
                 log_info("Detected that EOO has been enqueued");
                 break;
             }
- 
+
             wxThread::Sleep(1);
             wxGetApp().Yield(true);
 
             auto endTime = std::chrono::high_resolution_clock::now();
-            if ((endTime - beginTime) >= std::chrono::seconds(2))
+            if ((endTime - beginTime) >= std::chrono::milliseconds(eooTimeoutMs))
             {
                 log_warn("Timed out waiting for EOO to be enqueued");
                 break;
             }
         }
 
+        // outfifo1 is kept close to full during TX and is sized to fit several EOO
+        // blocks, so it can hold around a second of audio once the EOO is queued.
+        // Wait for at least as long as it takes to play out everything in it rather
+        // than a fixed amount, otherwise we could drop PTT partway through the EOO.
         int sample = g_outfifo1_empty.load(std::memory_order_relaxed);
+        int drainTimeoutMs = std::max(
+            1000,
+            fifoDurationMs(g_rxUserdata->outfifo1, audioConfig.soundCard1Out.sampleRate) + 500);
         before = highResClock.now();
         while(true)
         {
             auto diff = highResClock.now() - before;
             auto tmp = g_outfifo1_empty.load(std::memory_order_relaxed);
-            if (diff >= std::chrono::milliseconds(1000) || (tmp != sample))
+            if (diff >= std::chrono::milliseconds(drainTimeoutMs) || (tmp != sample))
             {
                 log_info("All TX finished (diff = %d ms, fifo_empty = %d, sample = %d), going out of PTT", (int)std::chrono::duration_cast<std::chrono::milliseconds>(diff).count(), tmp, sample);
                 break;
@@ -1845,10 +1876,14 @@ void MainFrame::togglePTT(void) {
     m_gaugeLevel->Reset();
     m_gaugeLevel->SetZoneColours(newTx);
     
-    // Report TX change to registered reporters
+    // Report TX change to registered reporters (except FreeDV Reporter, if
+    // it's been told this station only receives).
     for (auto& obj : wxGetApp().m_reporters)
     {
-        obj->transmit(freedvInterface.getCurrentTxModeStr(), newTx);
+        if (reportsTransmitTo_(obj))
+        {
+            obj->transmit(freedvInterface.getCurrentTxModeStr(), newTx);
+        }
     }
     
     // If we're recording, switch to/from modulator and radio.
@@ -2076,6 +2111,18 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
         rigController->setMode(currentMode);
     }
 
+    // Centre frequencies aren't shown in analog (the radio's SSB dial is), so
+    // the box, the list and the plots' labels change over with it.
+    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsCentre)
+    {
+        updateReportingFreqList_();
+        updatePlotFrequencyLabels_();
+        if (m_reporterDialog != nullptr)
+        {
+            m_reporterDialog->refreshLayout();
+        }
+    }
+
     g_State.store(0, std::memory_order_release);
     g_prev_State.store(0, std::memory_order_release);;
     freedvInterface.getCurrentRxModemStats()->snr_est = 0;
@@ -2154,9 +2201,14 @@ void MainFrame::OnLogQSO(wxCommandEvent&)
         // (words, a negative, one too big) is logged as no frequency, rather
         // than one cast out of it.
         dxFreq = m_cboReportFrequency->GetValue();
-        dxFreqHz = ReportingConfiguration::DisplayedFrequencyToHz(
-            dxFreq, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
-        
+        dxFreqHz = ReportingConfiguration::DisplayedFrequencyToHz(dxFreq, reportFrequencyBoxAsKhz_);
+
+        // Logged as the dial, as the other two sources are: a centre
+        // frequency in the box is the dial below it (see
+        // OnChangeReportFrequency()).
+        auto boxOffset = (uint64_t)reportFrequencyBoxOffsetHz_;
+        dxFreqHz = dxFreqHz > boxOffset ? dxFreqHz - boxOffset : 0;
+
         log_info("No rows selected, defaulting logging to %" PRIu64 " Hz", dxFreqHz);
     }
 
@@ -2250,7 +2302,16 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
     wxString freqStr = m_cboReportFrequency->GetValue();
     auto oldFreq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
 
-    wxString oldFreqString = reportFrequencyString_(oldFreq);
+    // Read as the box's text was written: in those units, and with that
+    // offset from the dial (centre or dial frequency). They aren't yet the
+    // ones chosen in Settings if this runs as Settings closes, before the box
+    // is rewritten in them: on Windows, the box loses the focus then if it
+    // had it. Read in the new units, "14.2500" would be 14.25 kHz; read as a
+    // centre frequency, a dial frequency would move the radio 1.5 kHz down.
+    bool boxAsKhz = reportFrequencyBoxAsKhz_;
+    auto boxOffset = (uint64_t)reportFrequencyBoxOffsetHz_;
+    wxString oldFreqString = ReportingConfiguration::HzToDisplayedFrequency(
+        oldFreq != 0 ? oldFreq + boxOffset : 0, boxAsKhz);
 
     // Whether what's in the box can be used: empty (no frequency) or a
     // frequency.
@@ -2258,9 +2319,11 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
     if (freqStr.Length() > 0)
     {
         // Rounded to the nearest 100 Hz, as it's used.
-        uint64_t hz = ReportingConfiguration::DisplayedFrequencyToHz(
-            freqStr, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
+        uint64_t hz = ReportingConfiguration::DisplayedFrequencyToHz(freqStr, boxAsKhz);
         hz = (hz + 50) / 100 * 100;
+
+        // A centre frequency in the box is the dial below it.
+        hz = hz > boxOffset ? hz - boxOffset : 0;
 
         if (hz > 0)
         {
@@ -2312,6 +2375,8 @@ void MainFrame::OnChangeReportFrequency( wxCommandEvent& )
             }
         }
     }
+
+    updateFreqBoxTooltip_();
 
     if (m_reporterDialog != nullptr)
     {
@@ -2373,14 +2438,18 @@ void MainFrame::OnCenterRx(wxCommandEvent&)
     clickTune(FDMDV_FCENTRE);
 }
 
-// The frequency typed or shown in the box as the predefined list shows it
-// (rounded to 100 Hz, as it's used), or empty if it isn't a frequency.
-wxString MainFrame::reportFrequencyString_(uint64_t hz)
+// Puts text into the frequency box, noting how it's written (in the units
+// chosen in Settings, and as the centre or dial frequency, as shown now) for
+// how it's read (see OnChangeReportFrequency()).
+void MainFrame::setReportFrequencyBoxText_(wxString const& text)
 {
-    return wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ?
-        wxNumberFormatter::ToString(hz / 1000.0, 1) : wxNumberFormatter::ToString(hz / 1000.0 / 1000.0, 4);
+    reportFrequencyBoxAsKhz_ = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    reportFrequencyBoxOffsetHz_ = wxGetApp().frequencyDisplayOffsetHz();
+    m_cboReportFrequency->SetValue(text);
 }
 
+// The frequency typed or shown in the box as the predefined list shows it
+// (rounded to 100 Hz, as it's used), or empty if it isn't a frequency.
 wxString MainFrame::reportFrequencyListString_(wxString const& text)
 {
     return ReportingConfiguration::ListedFrequency(
@@ -2391,16 +2460,18 @@ wxString MainFrame::reportFrequencyListString_(wxString const& text)
 // predefined list in its place in ascending order, and saves the list.
 void MainFrame::addReportFrequencyToList_(wxString const& freq)
 {
+    // The list's kept as dial frequencies, whichever the box shows.
+    wxString dialFreq = listDialString_(freq);
     double value = 0;
-    wxNumberFormatter::FromString(freq, &value);
+    wxNumberFormatter::FromString(dialFreq, &value);
 
     auto list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
-    if (std::find(list.begin(), list.end(), freq) != list.end())
+    if (dialFreq.IsEmpty() || std::find(list.begin(), list.end(), dialFreq) != list.end())
     {
         return;
     }
     size_t index = ReportingConfiguration::SortedFrequencyIndex(list, value);
-    list.insert(list.begin() + index, freq);
+    list.insert(list.begin() + index, dialFreq);
     wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList = list;
     wxGetApp().appConfiguration.save(pConfig);
 
@@ -2418,7 +2489,7 @@ void MainFrame::OnReportFrequencyContextMenu(wxContextMenuEvent&)
 
     wxString freq = reportFrequencyListString_(m_cboReportFrequency->GetValue());
     auto const& list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
-    bool listed = std::find(list.begin(), list.end(), freq) != list.end();
+    bool listed = std::find(list.begin(), list.end(), listDialString_(freq)) != list.end();
     wxString units = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("kHz") : _("MHz");
 
     wxMenu menu;
@@ -2493,7 +2564,7 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
         return;
     }
 
-    wxString freq = m_reportFrequencyList->GetString(item);
+    wxString freq = listDialString_(m_reportFrequencyList->GetString(item));
     auto list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
     auto it = std::find(list.begin(), list.end(), freq);
     if (it != list.end())
@@ -2508,42 +2579,112 @@ void MainFrame::OnReportFrequencyItemDelete(int item)
 
 void MainFrame::updateReportingFreqList_()
 {
-    uint64_t prevFreqInt = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency;
-
-    double freq =  ((double)prevFreqInt)/1000.0;
-    if (!wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-    {
-        freq /= 1000.0;
-    }
-
-    wxString prevSelected;    
-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
-    {
-        prevSelected = wxNumberFormatter::ToString(freq, 1);
-    }
-    else
-    {
-        prevSelected = wxNumberFormatter::ToString(freq, 4);
-    }
+    wxString prevSelected = wxGetApp().dialToDisplayedFrequency(
+        wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
     m_reportFrequencyList->Clear();
 
+    // Stored as dial frequencies; shown as the box shows them.
+    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    auto offset = wxGetApp().frequencyDisplayOffsetHz();
     for (auto& item : wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get())
     {
-        m_reportFrequencyList->Append(item);
+        wxString shown = offset != 0 ? ReportingConfiguration::OffsetDisplayedFrequency(item, asKhz, offset) : item;
+        m_reportFrequencyList->Append(shown.IsEmpty() ? item : shown);
     }
 
     m_reportFrequencyList->SetStringValue(prevSelected);
-    m_cboReportFrequency->SetValue(prevSelected);
+    setReportFrequencyBoxText_(prevSelected);
     
-    // Update associated label if the units have changed
-    if (wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz)
+    // Update associated label if the units or dial/centre have changed
+    updateFreqBoxLabel_();
+}
+
+// A frequency as the list in the box shows it, as the list's kept: dial.
+wxString MainFrame::listDialString_(wxString const& shown)
+{
+    auto offset = wxGetApp().frequencyDisplayOffsetHz();
+    if (offset == 0)
     {
-        m_freqBox->SetLabel(_("Radio Freq. (kHz)"));
+        return shown;
+    }
+    return ReportingConfiguration::OffsetDisplayedFrequency(
+        shown, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz, -offset);
+}
+
+void MainFrame::updateFreqBoxLabel_()
+{
+    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    if (wxGetApp().showingCentreFrequency())
+    {
+        m_freqBox->SetLabel(asKhz ? _("Center Freq. (kHz)") : _("Center Freq. (MHz)"));
     }
     else
     {
-        m_freqBox->SetLabel(_("Radio Freq. (MHz)"));
+        m_freqBox->SetLabel(asKhz ? _("Radio Freq. (kHz)") : _("Radio Freq. (MHz)"));
     }
+
+    updateFreqBoxTooltip_();
+}
+
+// With centre frequencies shown, each frequency in the open list gives its
+// dial frequency in the list's tooltip, as the box does (USB: the dial the
+// centre's worked out from).
+wxString MainFrame::ReportFrequencyItemToolTip(int item)
+{
+    auto const& list = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyList.get();
+    if (!wxGetApp().showingCentreFrequency() || item < 0 || item >= (int)list.size())
+    {
+        return wxEmptyString;
+    }
+
+    bool asKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
+    uint64_t dialHz = ReportingConfiguration::DisplayedFrequencyToHz(list[item], asKhz);
+    if (dialHz == 0)
+    {
+        return wxEmptyString;
+    }
+    wxString dialFreqString = ReportingConfiguration::HzToDisplayedFrequency(dialHz, asKhz);
+    dialFreqString += asKhz ? _("kHz") : _("MHz");
+    return wxString::Format(_("%s %s dial"), dialFreqString, wxT("USB"));
+}
+
+// With centre frequencies shown, the radio's dial frequency goes in the box's
+// tooltip, with the mode the radio reports (as the mode status beside Clear
+// shows it, e.g. a wrong "LSB"), or USB, the mode the centre is worked out
+// for, when the radio's mode isn't known.
+void MainFrame::updateFreqBoxTooltip_()
+{
+    auto freq = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency.get();
+    if (freq == 0 || !wxGetApp().showingCentreFrequency())
+    {
+        m_cboReportFrequency->UnsetToolTip();
+        return;
+    }
+
+    wxString dialFreqString = ReportingConfiguration::HzToDisplayedFrequency(
+        freq, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz);
+    dialFreqString += wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz ? _("kHz") : _("MHz");
+
+    // A new wxToolTip each time: wxComboCtrl only passes its tooltip on to
+    // the text box and button inside it when the tooltip object is set, so
+    // changing the text of the existing one would leave theirs out of date.
+    // (Just the sideband: USB-D is still a USB dial. The mode status keeps
+    // the "-D".)
+    wxString modeString = m_txtModeStatus->IsEnabled() ? m_txtModeStatus->GetLabel() : wxString(wxT("USB"));
+    modeString.EndsWith(wxT("-D"), &modeString);
+
+    // TRANSLATORS: the first %s is a frequency with its units, e.g.
+    // 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
+    m_cboReportFrequency->SetToolTip(new wxToolTip(wxString::Format(_("%s %s dial"), dialFreqString, modeString)));
+}
+
+// The spectrum and waterfall label their frequencies from the centre while
+// centre frequencies are shown, and across the audio passband otherwise.
+void MainFrame::updatePlotFrequencyLabels_()
+{
+    bool centred = wxGetApp().showingCentreFrequency();
+    m_panelSpectrum->setCentredLabels(centred);
+    m_panelWaterfall->setCentredLabels(centred);
 }
 
 void MainFrame::OnResetMicSpkrLevel(wxMouseEvent&)

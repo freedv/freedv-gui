@@ -22,6 +22,7 @@
 #include <wx/gbsizer.h>
 #include <wx/listctrl.h>
 #include <wx/statline.h>
+#include <wx/scrolwin.h>
 #include <wx/numformatter.h>
 #include "dlg_options.h"
 
@@ -142,10 +143,13 @@ extern std::atomic<int>    g_infifo1_full;
 extern std::atomic<int>    g_outfifo1_empty;
 extern std::atomic<int>    g_infifo2_full;
 extern std::atomic<int>    g_outfifo2_empty;
+extern std::atomic<int>    g_infifo1_empty;
+extern std::atomic<int>    g_infifo2_empty;
 extern std::atomic<int>    g_AEstatus1[4];
 extern std::atomic<int>    g_AEstatus2[4];
 extern wxDatagramSocket    *g_sock;
 extern std::atomic<bool>   g_half_duplex;
+extern std::atomic<bool>   g_tx;
 extern std::atomic<int>    g_dump_fifo_state;
 extern wxConfigBase *pConfig;
 
@@ -162,6 +166,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     }
     
     sessionActive_ = false;
+    changesApplied_ = false;
     isTesting_ = false;
     m_audioPlotThread = nullptr;
 
@@ -172,15 +177,23 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
 
     // Create notebook and tabs.
     m_notebook = new wxNotebook(panel, wxID_ANY);
-    m_radioTab = new wxPanel(m_notebook, wxID_ANY);
-    m_reportingTab = new wxPanel(m_notebook, wxID_ANY);
-    m_rigControlTab = new wxPanel(m_notebook, wxID_ANY);
-    m_displayTab = new wxPanel(m_notebook, wxID_ANY);
-    m_rxAudioTab = new wxPanel(m_notebook, wxID_ANY);
-    m_txAudioTab = new wxPanel(m_notebook, wxID_ANY);
-    m_voiceKeyerTab = new wxPanel(m_notebook, wxID_ANY);
-    m_modemTab = new wxPanel(m_notebook, wxID_ANY);
-    m_debugTab = new wxPanel(m_notebook, wxID_ANY);
+    // Each page scrolls, rather than squeezing what's on it, where the
+    // window can't be made tall enough for it (a screen 768 pixels high,
+    // say, with the notes shown while running).
+    auto newPage_ = [this]() {
+        auto page = new wxScrolledWindow(m_notebook, wxID_ANY);
+        page->SetScrollRate(5, 5);
+        return page;
+    };
+    m_radioTab = newPage_();
+    m_reportingTab = newPage_();
+    m_rigControlTab = newPage_();
+    m_displayTab = newPage_();
+    m_rxAudioTab = newPage_();
+    m_txAudioTab = newPage_();
+    m_voiceKeyerTab = newPage_();
+    m_modemTab = newPage_();
+    m_debugTab = newPage_();
 
     m_notebook->AddPage(m_rxAudioTab, _("RX Audio"));
     m_notebook->AddPage(m_txAudioTab, _("TX Audio"));
@@ -452,6 +465,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     sbSizerReportingGeneral->Add(labelPskCallsign, 0,  static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     
     m_txt_callsign = new wxTextCtrl(sbReporting, wxID_ANY,  wxEmptyString, wxDefaultPosition, wxSize(180,-1), 0, CallsignEntry::Validator());
+    m_txt_callsign->SetMaxLength(REPORTING_CALLSIGN_MAX_LENGTH);
     sbSizerReportingGeneral->Add(m_txt_callsign, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
     m_txt_callsign->Bind(wxEVT_TEXT, [this](wxCommandEvent& event) {
         CallsignEntry::ShowValidity(m_txt_callsign);
@@ -650,6 +664,21 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_ckboxFrequencyEntryAsKHz = new wxCheckBox(sb_hamlib, wxID_ANY, _("Frequency entry in kHz"), wxDefaultPosition, wxDefaultSize, wxCHK_2STATE);
     sbSizer_hamlib->Add(m_ckboxFrequencyEntryAsKHz, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 5);
 
+    // Dial or centre (display only), on its own row.
+    wxSizer* freqDisplaySizer = new wxBoxSizer(wxHORIZONTAL);
+    wxString freqDisplayTip = _("Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial, including in FreeDV Reporter's Frequency column. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency.");
+    wxStaticText* labelFreqDisplay = new wxStaticText(sb_hamlib, wxID_ANY, _("Show frequencies as:"), wxDefaultPosition, wxDefaultSize, 0);
+    labelFreqDisplay->SetToolTip(freqDisplayTip);
+    freqDisplaySizer->Add(labelFreqDisplay, 0, static_cast<int>(wxLEFT) | static_cast<int>(wxTOP) | static_cast<int>(wxBOTTOM) | wxALIGN_CENTER_VERTICAL, 5);
+    freqDisplaySizer->AddSpacer(15);
+    m_rbFrequencyDial = new wxRadioButton(sb_hamlib, wxID_ANY, _("Dial"), wxDefaultPosition, wxDefaultSize, wxRB_GROUP);
+    m_rbFrequencyDial->SetToolTip(freqDisplayTip);
+    freqDisplaySizer->Add(m_rbFrequencyDial, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    m_rbFrequencyCentre = new wxRadioButton(sb_hamlib, wxID_ANY, _("Center"), wxDefaultPosition, wxDefaultSize);
+    m_rbFrequencyCentre->SetToolTip(freqDisplayTip);
+    freqDisplaySizer->Add(m_rbFrequencyCentre, 0, static_cast<int>(wxALL) | wxALIGN_CENTER_VERTICAL, 5);
+    sbSizer_hamlib->Add(freqDisplaySizer, 0, static_cast<int>(wxALL) | wxALIGN_LEFT, 0);
+
     sizerRigControl->Add(sbSizer_hamlib,0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
     sizerRigControl->Add(
         addRunningNote_(m_rigControlTab, _("FreeDV is running: frequency/mode control changes reconnect to the radio when applied."), "runningNoteRigControl"),
@@ -795,7 +824,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     
     sbSizer_PlotSettings->Add(spectrumPanelControlSizer, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
     sizerDisplay->Add(sbSizer_PlotSettings, 0, static_cast<int>(wxALL) | static_cast<int>(wxEXPAND), 5);
-    
+
     m_displayTab->SetSizer(sizerDisplay);
     
     //----------------------------------------------------------------------
@@ -1169,6 +1198,7 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     bSizer30->Add(bSizer31, 0, static_cast<int>(wxALL) | wxALIGN_CENTER, 5);
 
     panel->SetSizer(bSizer30);
+    fitNotebookToPages_();
     
     wxBoxSizer* winSizer = new wxBoxSizer(wxVERTICAL);
     winSizer->Add(panel, 1, static_cast<int>(wxEXPAND));
@@ -1270,6 +1300,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_btnSetPTTKey->SetName("settings.btnSetPTTKey");
     m_txtTxRxDelayMilliseconds->SetName("settings.txtTxRxDelayMilliseconds");
     m_ckboxFrequencyEntryAsKHz->SetName("settings.ckboxFrequencyEntryAsKHz");
+    m_rbFrequencyDial->SetName("settings.rbFrequencyDial");
+    m_rbFrequencyCentre->SetName("settings.rbFrequencyCentre");
     m_ckboxTOTTimerEnabled->SetName("settings.ckboxTOTTimerEnabled");
     m_txtTOTTimerSecs->SetName("settings.txtTOTTimerSecs");
     m_waterfallColorScheme1->SetName("settings.waterfallColorScheme1");
@@ -1650,10 +1682,22 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         m_freedvReporterMsgBackgroundColor->SetColour(msgBackgroundColor);
         m_freedvReporterMsgForegroundColor->SetColour(msgForegroundColor);
 
-        // Populate reporting frequency list.
+        // Populate reporting frequency list: kept as dial frequencies, shown
+        // as the main window shows them.
+        freqListOffsetHz_ = wxGetApp().frequencyDisplayOffsetHz();
+        bool listAsKhz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
         for (auto& item : editedConfig_.reportingConfiguration.reportingFrequencyList.get())
         {
-            m_freqList->Append(item);
+            wxString shown = freqListOffsetHz_ != 0 ? ReportingConfiguration::OffsetDisplayedFrequency(item, listAsKhz, freqListOffsetHz_) : item;
+            m_freqList->Append(shown.IsEmpty() ? item : shown);
+        }
+        if (freqListOffsetHz_ != 0)
+        {
+            m_labelEnterFreq->SetLabel(listAsKhz ? _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
+        }
+        else
+        {
+            m_labelEnterFreq->SetLabel(listAsKhz ? _("Enter frequency (kHz):") : _("Enter frequency (MHz):"));
         }
         
         m_ckboxEnableSpacebarForPTT->SetValue(editedConfig_.enableSpaceBarForPTT);
@@ -1677,6 +1721,8 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         m_ckboxEnableFreqChangesOnly->SetValue(editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly);
         m_ckboxNoFreqModeChanges->SetValue(!editedConfig_.rigControlConfiguration.hamlibEnableFreqModeChanges && !editedConfig_.rigControlConfiguration.hamlibEnableFreqChangesOnly);
         m_ckboxFrequencyEntryAsKHz->SetValue(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz);
+        m_rbFrequencyDial->SetValue(!editedConfig_.reportingConfiguration.reportingFrequencyAsCentre);
+        m_rbFrequencyCentre->SetValue(editedConfig_.reportingConfiguration.reportingFrequencyAsCentre);
         
         /* Plot settings */
         m_cbxNumSpectrumAveraging->SetSelection(editedConfig_.currentSpectrumAveraging);
@@ -1817,7 +1863,13 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
             editedConfig_.waterfallColor = 2;
         }
         
-        if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
+        // (Says "center" when the list shows centre frequencies, as set above.)
+        if (freqListOffsetHz_ != 0)
+        {
+            m_labelEnterFreq->SetLabel(editedConfig_.reportingConfiguration.reportingFrequencyAsKhz ?
+                _("Enter center frequency (kHz):") : _("Enter center frequency (MHz):"));
+        }
+        else if (editedConfig_.reportingConfiguration.reportingFrequencyAsKhz)
         {
             m_labelEnterFreq->SetLabel(_("Enter frequency (kHz):"));
         }
@@ -1861,7 +1913,21 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         tmpList.reserve(m_freqList->GetCount());
         for (unsigned int index = 0; index < m_freqList->GetCount(); index++)
         {
-            tmpList.push_back(m_freqList->GetString(index));
+            wxString item = m_freqList->GetString(index);
+            if (freqListOffsetHz_ != 0)
+            {
+                // Back to the dial frequency it's kept as.
+                wxString dial = ReportingConfiguration::OffsetDisplayedFrequency(
+                    item, wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz, -freqListOffsetHz_);
+                // One the offset can't apply to (not a frequency, or below
+                // the offset) was shown as it's stored, so it's kept as it
+                // is, as it would be with Dial.
+                if (!dial.IsEmpty())
+                {
+                    item = dial;
+                }
+            }
+            tmpList.push_back(item);
         }
         editedConfig_.reportingConfiguration.reportingFrequencyList = tmpList;
         
@@ -2139,6 +2205,7 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         // The frequency units last, as the frequency list is converted to
         // what's stored using the units it was entered in.
         editedConfig_.reportingConfiguration.reportingFrequencyAsKhz = m_ckboxFrequencyEntryAsKHz->GetValue();
+        editedConfig_.reportingConfiguration.reportingFrequencyAsCentre = m_rbFrequencyCentre->GetValue();
 
         // Into the configuration FreeDV runs with. Settings that something
         // running only reads at Start are then applied to it (see
@@ -2263,6 +2330,7 @@ void OptionsDlg::OnApply(wxCommandEvent&)
     bool oldFreqAsKHz = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz;
     
     ExchangeData(EXCHANGE_DATA_OUT, true);
+    changesApplied_ = true;
     
     bool khzChanged = 
         wxGetApp().appConfiguration.reportingConfiguration.reportingFrequencyAsKhz != oldFreqAsKHz;
@@ -2287,6 +2355,7 @@ void OptionsDlg::OnApply(wxCommandEvent&)
     // Reload saved data to ensure the frequency list is properly displayed.
     m_freqList->Clear();
     ExchangeData(EXCHANGE_DATA_IN, false);
+    appliedRadioPttSettings_ = radioPttSettings_();
 }
 
 //-------------------------------------------------------------------------
@@ -2294,7 +2363,9 @@ void OptionsDlg::OnApply(wxCommandEvent&)
 //-------------------------------------------------------------------------
 void OptionsDlg::OnInitDialog(wxInitDialogEvent&)
 {
+    changesApplied_ = false;
     ExchangeData(EXCHANGE_DATA_IN, false);
+    appliedRadioPttSettings_ = radioPttSettings_();
 }
 
 // immediately change flags rather using ExchangeData() so we can switch on and off at run time
@@ -2377,6 +2448,8 @@ void OptionsDlg::OnFifoReset(wxCommandEvent&)
     g_outfifo1_empty.store(0, std::memory_order_relaxed);
     g_infifo2_full.store(0, std::memory_order_relaxed);
     g_outfifo2_empty.store(0, std::memory_order_relaxed);
+    g_infifo1_empty.store(0, std::memory_order_relaxed);
+    g_infifo2_empty.store(0, std::memory_order_relaxed);
     for (int i=0; i<4; i++) {
         g_AEstatus1[i].store(0, std::memory_order_relaxed);
         g_AEstatus2[i].store(0, std::memory_order_relaxed);
@@ -2480,7 +2553,28 @@ void OptionsDlg::setSessionActive(bool active)
         }
         entry.note->Show(active);
         entry.note->GetParent()->Layout();
+        // (And how far it scrolls.)
+        if (auto page = wxDynamicCast(entry.note->GetParent(), wxScrolledWindow))
+        {
+            page->FitInside();
+        }
     }
+
+    // A note makes its page taller than the window was fitted to (with the
+    // notes hidden), which would leave the Radio tab's Test PTT button, at
+    // the bottom of it, out of sight. So the window grows to fit, where the
+    // screen has room (and keeps that size afterwards, which leaves room to
+    // spare rather than too little); where it hasn't, the page scrolls.
+    fitNotebookToPages_();
+    InvalidateBestSize();
+    wxSize fit = GetSizer()->ComputeFittingWindowSize(this);
+    wxSize current = GetSize();
+    wxSize wanted(std::max(current.GetWidth(), fit.GetWidth()), std::max(current.GetHeight(), fit.GetHeight()));
+    if (wanted != current)
+    {
+        SetSize(wanted);
+    }
+    Layout();
 }
 
 // Wrapped to the page it's on, so that it stays on one line wherever it fits,
@@ -2497,6 +2591,25 @@ void OptionsDlg::wrapRunningNote_(RunningNote& entry)
     entry.wrappedWidth = width;
     entry.note->SetLabel(entry.text);
     entry.note->Wrap(width);
+}
+
+// The pages scroll, so they don't ask for room for what's on them: the
+// notebook's made big enough for the biggest of them instead, which the
+// window's then fitted to as it would be without scrolling.
+void OptionsDlg::fitNotebookToPages_()
+{
+    wxSize biggest;
+    for (size_t index = 0; index < m_notebook->GetPageCount(); index++)
+    {
+        auto page = m_notebook->GetPage(index);
+        if (page->GetSizer() != nullptr)
+        {
+            biggest.IncTo(page->GetSizer()->GetMinSize());
+        }
+    }
+    m_notebook->SetMinSize(wxDefaultSize);
+    m_notebook->SetMinSize(m_notebook->CalcSizeFromPage(biggest));
+    m_notebook->InvalidateBestSize();
 }
 
 wxStaticText* OptionsDlg::addRunningNote_(wxWindow* page, wxString const& text, const char* name)
@@ -2622,7 +2735,7 @@ void OptionsDlg::exitPTTCaptureMode_(bool accept, int keyCode)
 void OptionsDlg::DisplayFifoPACounters() {
     if (IsShownOnScreen())
     {
-        wxString fifo_counters = wxString::Format(wxT("Fifos: infull1: %d outempty1: %d infull2: %d outempty2: %d"), g_infifo1_full.load(std::memory_order_relaxed), g_outfifo1_empty.load(std::memory_order_relaxed), g_infifo2_full.load(std::memory_order_relaxed), g_outfifo2_empty.load(std::memory_order_relaxed));
+        wxString fifo_counters = wxString::Format(wxT("Fifos: infull1: %d outempty1: %d infull2: %d outempty2: %d inempty1: %d inempty2: %d"), g_infifo1_full.load(std::memory_order_relaxed), g_outfifo1_empty.load(std::memory_order_relaxed), g_infifo2_full.load(std::memory_order_relaxed), g_outfifo2_empty.load(std::memory_order_relaxed), g_infifo1_empty.load(std::memory_order_relaxed), g_infifo2_empty.load(std::memory_order_relaxed));
         m_textFifos->SetLabel(fifo_counters);
 
         // input: underflow overflow output: underflow overflow
@@ -3040,8 +3153,111 @@ void OptionsDlg::OnHamlibPttMethodChanged(wxCommandEvent&)
     updateRadioControlState();
 }
 
+// The Radio tab's settings that say how the radio is keyed, as one string.
+wxString OptionsDlg::radioPttSettings_()
+{
+    wxString settings;
+    auto add = [&settings](wxString const& value) { settings += value + wxT("\n"); };
+    auto addFlag = [&add](bool value) { add(value ? wxT("1") : wxT("0")); };
+
+    addFlag(m_ckUseHamlibPTT->GetValue());
+    add(wxString::Format(wxT("%d"), m_cbRigName->GetSelection()));
+    add(m_cbSerialPort->GetValue());
+    add(m_cbSerialRate->GetValue());
+    add(m_tcIcomCIVHex->GetValue());
+    add(wxString::Format(wxT("%d"), m_cbSerialHandshake->GetSelection()));
+    add(wxString::Format(wxT("%d"), m_cbPttMethod->GetSelection()));
+    add(m_cbPttSerialPort->GetValue());
+    addFlag(m_ckForceRTSOn->GetValue());
+    addFlag(m_ckForceDTROn->GetValue());
+
+    addFlag(m_ckUseSerialPTT->GetValue());
+    add(m_cbCtlDevicePath->GetValue());
+    addFlag(m_rbUseRTS->GetValue());
+    addFlag(m_ckRTSPos->GetValue());
+    addFlag(m_rbUseDTR->GetValue());
+    addFlag(m_ckDTRPos->GetValue());
+
+    addFlag(m_ckUseTci->GetValue());
+    add(m_tcTciHost->GetValue());
+    add(m_tcTciPort->GetValue());
+    add(wxString::Format(wxT("%d"), m_cbTciTrx->GetCurrentSelection()));
+
+#if defined(WIN32)
+    addFlag(m_ckUseOmniRig->GetValue());
+    add(wxString::Format(wxT("%d"), m_cbOmniRigRigId->GetCurrentSelection()));
+#endif // defined(WIN32)
+    return settings;
+}
+
+void OptionsDlg::testPttWithRunningRadio_()
+{
+    if (radioPttSettings_() != appliedRadioPttSettings_)
+    {
+        wxMessageBox(
+            _("FreeDV is running, so Test PTT uses its connection to the radio. Apply the changes on this page first; the radio is then reconnected with them, and Test PTT tests them."),
+            _("Test PTT"), wxOK | wxICON_INFORMATION, this);
+        return;
+    }
+    if (g_tx.load(std::memory_order_acquire))
+    {
+        wxMessageBox(_("FreeDV is transmitting. Test PTT once it's back to receiving."),
+            _("Test PTT"), wxOK | wxICON_INFORMATION, this);
+        return;
+    }
+
+    auto controller = snapshotRigPttController();
+    if (controller == nullptr || !controller->isConnected())
+    {
+        wxMessageBox(_("FreeDV is running but isn't connected to the radio for PTT. Check the connection, or stop FreeDV and test again."),
+            _("Error"), wxOK | wxICON_ERROR, this);
+        return;
+    }
+
+    if (m_testPttThread.joinable()) m_testPttThread.join();
+
+    // As OnTestPTT() does, so that closing the dialog ends the wait and sees
+    // the thread out.
+    m_testPttMtx = std::make_shared<std::mutex>();
+    m_testPttCv = std::make_shared<std::condition_variable>();
+    m_testPttFinished = std::make_shared<bool>(false);
+    auto mtx = m_testPttMtx;
+    auto cv = m_testPttCv;
+    auto finished = m_testPttFinished;
+    auto gate = m_testPttGate;
+
+    isTesting_ = true;
+    updateRadioControlState();
+
+    // Keyed for a second, as with a connection of its own. FreeDV itself
+    // only acts on its radio going back to receive while it's waiting for
+    // that after a transmission (see MainFrame::onRigPttChange_()).
+    m_testPttThread = std::thread([this, controller, mtx, cv, finished, gate]() {
+        controller->ptt(true);
+        {
+            std::unique_lock<std::mutex> lk(*mtx);
+            cv->wait_for(lk, 1s, [finished]() { return *finished; });
+        }
+        // Unless FreeDV's started transmitting meanwhile (e.g. from the
+        // space bar in the main window): the radio's its to let go of then.
+        if (!g_tx.load(std::memory_order_acquire))
+        {
+            controller->ptt(false);
+        }
+        gate->run([this]() {
+            CallAfter([this]() { isTesting_ = false; updateRadioControlState(); });
+        });
+    });
+}
+
 void OptionsDlg::OnTestPTT(wxCommandEvent&)
 {
+    if (sessionActive_)
+    {
+        testPttWithRunningRadio_();
+        return;
+    }
+
     // The previous test's thread has run out by the time the button can be
     // pressed again (its controller is gone, too: see releaseController
     // below), but it still has to be collected before a new one starts.
