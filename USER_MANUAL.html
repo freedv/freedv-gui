@@ -619,6 +619,11 @@ checked in Settings) for as long as FreeDV stays on that frequency, even
 if that isn’t the sideband usually used on that band (e.g. LSB on 20
 meters). A QSY request you send tells the other station which sideband
 you’re on.</p>
+<p>A station whose FreeDV mode is carried inside another one
+(e.g. FreeDV sent over NBeeTV) can report that as well: its entry in the
+Mode column of the Tools-&gt;FreeDV Reporter window then shows both,
+e.g. “RADEV2 (NBeeTV)”. A station that reports no such mode, or stops
+reporting one, shows just its FreeDV mode as before.</p>
 <p>By default, pushing Start sets the radio to the frequency FreeDV last
 used, and pushing Stop returns the radio to the frequency and mode it
 had before Start. To leave the radio’s frequency alone instead (FreeDV
@@ -1255,6 +1260,11 @@ class="header-section-number">19</span> Release Notes</h1>
 <h2 data-number="19.1" id="v3.0.1-tbd-2027"><span
 class="header-section-number">19.1</span> V3.0.1 TBD 2027</h2>
 <ol type="1">
+<li>Feature enhancements:
+<ul>
+<li>FreeDV Reporter: Display the user’s containing mode if provided by
+their client. (PR #1722)</li>
+</ul></li>
 <li>Bugfixes:
 <ul>
 <li>Switch to the band’s sideband, not the station’s, when going to
