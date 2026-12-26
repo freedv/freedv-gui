@@ -951,7 +951,9 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 
 ## V3.0.1 TBD 2027
 
-1. Other:
+1. Bugfixes:
+    * Switch to the band's sideband, not the station's, when going to analog (PR #1718)
+2. Other:
     * Add attribution for current FreeDV app icon. (PR #1717) - thanks @peterbmarks!
 
 ## V3.0.0 December 2026

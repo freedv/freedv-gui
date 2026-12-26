@@ -48,3 +48,9 @@ xgettext --from-code=UTF-8 --keyword=_ --keyword=wxTRANSLATE --keyword=wxT -o fr
 Mark user-visible strings in the source with `_("...")`. Use `wxPLURAL()` for strings that
 depend on a number, and `wxTRANSLATE()` + `wxGetTranslation()` for strings in static arrays.
 Don't mark config keys, protocol values, mode names (RADEV2, 700D, etc.) or log messages.
+
+## Notes for distribution
+
+1. Developer/CI files should not be included in the tarball uploaded to the GitHub release page. `.gitattributes` should be updated with export-ignore for any new files that fit this description
+   (GitHub releases respect this and will not include them in the generated tarballs and ZIP files).
+2. A separate tarball should be uploaded to the release page that decompresses to freedv-x.y.z (not freedv-gui-x.y.z) per Translation Project guidelines. Simply decompress the GitHub generated tarball, rename the folder and recompress.
