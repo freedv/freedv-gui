@@ -44,21 +44,23 @@ std::shared_ptr<IAudioEngine> AudioEngineFactory::GetAudioEngine()
     // the session up -- whereas checking a shared pointer and then building
     // it lets both build one: the loser is freed while something is still
     // using it, and the sound server is left with two engines' connections.
-    static std::shared_ptr<IAudioEngine> systemEngine = []() -> std::shared_ptr<IAudioEngine> {
+    static std::shared_ptr<IAudioEngine> engine = []() {
+        std::shared_ptr<IAudioEngine> systemEngine;
 #if defined(AUDIO_ENGINE_NATIVE_ENABLE)
 #if defined(__linux)
-        return std::shared_ptr<IAudioEngine>(new PulseAudioEngine());
+        systemEngine = std::make_shared<PulseAudioEngine>();
 #elif defined(__APPLE__)
-        return std::shared_ptr<IAudioEngine>(new MacAudioEngine());
+        systemEngine = std::make_shared<MacAudioEngine>();
 #elif defined(_WIN32)
-        return std::shared_ptr<IAudioEngine>(new WASAPIAudioEngine());
+        systemEngine = std::make_shared<WASAPIAudioEngine>();
 #endif // __linux || __APPLE__ || _WIN32
 #else
-        return std::shared_ptr<IAudioEngine>(new PortAudioEngine());
+        systemEngine = std::make_shared<PortAudioEngine>();
 #endif // defined(AUDIO_ENGINE_NATIVE_ENABLE)
+
+        // With TCI audio added to the system's devices.
+        return std::make_shared<TciAudioEngine>(systemEngine);
     }();
 
-    // With TCI audio added to the system's devices.
-    static std::shared_ptr<IAudioEngine> engine = std::make_shared<TciAudioEngine>(systemEngine);
     return engine;
 }

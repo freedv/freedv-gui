@@ -505,7 +505,7 @@ void TciSession::updateAudio_()
         {
             if (!audioFormatSet_)
             {
-                // Mono: in TCI, two channels of a data mode are I and Q.
+                // Mono, like all of FreeDV's audio to and from the radio.
                 commands += TciText::FormatCommand("audio_samplerate", { std::to_string(AUDIO_SAMPLE_RATE) });
                 commands += TciText::FormatCommand("audio_stream_sample_type", { "float32" });
                 commands += TciText::FormatCommand("audio_stream_channels", { "1" });

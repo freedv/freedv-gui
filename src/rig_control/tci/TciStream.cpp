@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 
 #include "TciStream.h"
 
@@ -41,19 +42,21 @@ enum HeaderWord
     CHANNELS = 7,
 };
 
-uint32_t ReadWord_(std::string const& data, int index)
+}
+
+static uint32_t ReadWord_(std::string const& data, int index)
 {
     uint32_t value = 0;
     memcpy(&value, data.data() + index * sizeof(uint32_t), sizeof(value));
     return value;
 }
 
-void WriteWord_(std::string& data, int index, uint32_t value)
+static void WriteWord_(std::string& data, int index, uint32_t value)
 {
     memcpy(&data[index * sizeof(uint32_t)], &value, sizeof(value));
 }
 
-size_t BytesPerSample_(uint32_t format)
+static size_t BytesPerSample_(uint32_t format)
 {
     switch (format)
     {
@@ -65,6 +68,11 @@ size_t BytesPerSample_(uint32_t format)
     }
 }
 
+// An integer sample as a float (-1..1).
+template<typename T>
+static float ToFloat_(T sample)
+{
+    return (float)(sample / -(double)std::numeric_limits<T>::min());
 }
 
 size_t TciStream::frames() const
@@ -108,21 +116,21 @@ bool TciStream::Parse(std::string const& data, TciStream& stream)
             {
                 int16_t sample = 0;
                 memcpy(&sample, ptr, sizeof(sample));
-                value = sample / 32768.0f;
+                value = ToFloat_(sample);
                 break;
             }
             case INT24:
             {
-                // Little endian, sign extended from the top byte.
-                int32_t sample = (int32_t)((uint32_t)(uint8_t)ptr[0] << 8 | (uint32_t)(uint8_t)ptr[1] << 16 | (uint32_t)(uint8_t)ptr[2] << 24) >> 8;
-                value = sample / 8388608.0f;
+                // Little endian; read as the top three bytes of 32 bits.
+                auto sample = (int32_t)((uint32_t)(uint8_t)ptr[0] << 8 | (uint32_t)(uint8_t)ptr[1] << 16 | (uint32_t)(uint8_t)ptr[2] << 24);
+                value = ToFloat_(sample);
                 break;
             }
             case INT32:
             {
                 int32_t sample = 0;
                 memcpy(&sample, ptr, sizeof(sample));
-                value = (float)(sample / 2147483648.0);
+                value = ToFloat_(sample);
                 break;
             }
             default:

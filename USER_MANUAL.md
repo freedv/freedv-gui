@@ -982,8 +982,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 ## V3.1.0 TBD 2027
 
 1. Enhancements:
-    * Add rig control (PTT, frequency and mode) via TCI, the network interface provided by SDR software such as ExpertSDR, Thetis and AetherSDR. (PR #1679)
-    * Add a "TCI" sound device, for the radio's audio over TCI. The Setup Wizard now sets up radio control before the audio devices, so that it can be chosen there. (PR #1681)
+    * Add support for TCI (Transceiver Control Interface). (PR #1679, #1681)
 
 ## V3.0.1 TBD 2027
 

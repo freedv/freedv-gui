@@ -23,6 +23,7 @@
 #ifndef TCI_AUDIO_DEVICE_H
 #define TCI_AUDIO_DEVICE_H
 
+#include <array>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -64,6 +65,9 @@ public:
     virtual int64_t getLatencyInMicroseconds() override;
 
 private:
+    // The most audio exchanged with the server at once.
+    static constexpr size_t MAX_REQUEST_FRAMES = 8192;
+
     // What a TX_CHRONO frame asks for.
     struct TxRequest
     {
@@ -83,7 +87,7 @@ private:
     std::shared_ptr<TciSession> session_;
 
     // Input: only used on the session's thread.
-    std::vector<short> rxBuffer_;
+    std::array<short, MAX_REQUEST_FRAMES> rxBuffer_;
 
     // Output.
     std::thread txThread_;
@@ -91,7 +95,7 @@ private:
     std::condition_variable txCondition_;
     bool txRunning_; // guarded by txMutex_
     std::vector<TxRequest> txRequests_; // guarded by txMutex_
-    std::vector<short> txBuffer_; // only used on txThread_
+    std::array<short, MAX_REQUEST_FRAMES> txBuffer_; // only used on txThread_
 
     // TciSession::Client; called on the session's thread.
     virtual void onTciReady() override;

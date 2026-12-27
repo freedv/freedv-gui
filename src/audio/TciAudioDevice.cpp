@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "TciAudioDevice.h"
 #include "../rig_control/tci/TciStream.h"
@@ -38,17 +39,22 @@ namespace
 constexpr auto TX_POLL_INTERVAL = 10ms;
 constexpr auto TX_CHRONO_TIMEOUT = 200ms;
 
-// The most audio taken from the application in one go, and the most a
-// server can ask for at once.
+// The most audio taken from the application in one go.
 constexpr size_t MAX_PULL_FRAMES = 256;
-constexpr size_t MAX_REQUEST_FRAMES = 8192;
 
-short ToShort_(float sample)
-{
-    auto value = std::lround(sample * 32767.0f);
-    return (short)std::clamp<long>(value, -32768, 32767);
+using ShortLimits = std::numeric_limits<short>;
+
 }
 
+static short ToShort_(float sample)
+{
+    auto value = std::lround(sample * ShortLimits::max());
+    return (short)std::clamp<long>(value, ShortLimits::min(), ShortLimits::max());
+}
+
+static float ToFloat_(short sample)
+{
+    return sample / -(float)ShortLimits::min();
 }
 
 TciAudioDevice::TciAudioDevice(std::string host, int port, int trx, IAudioEngine::AudioDirection direction)
@@ -57,10 +63,11 @@ TciAudioDevice::TciAudioDevice(std::string host, int port, int trx, IAudioEngine
     , trx_(trx)
     , direction_(direction)
     , running_(false)
+    , rxBuffer_{}
     , txRunning_(false)
+    , txBuffer_{}
 {
-    rxBuffer_.reserve(MAX_REQUEST_FRAMES);
-    txBuffer_.resize(MAX_REQUEST_FRAMES);
+    // empty
 }
 
 TciAudioDevice::~TciAudioDevice()
@@ -166,7 +173,6 @@ void TciAudioDevice::onTciBinary(std::string const& frame)
         // Mono, so only the first channel's taken if there are more.
         size_t channels = std::max<uint32_t>(stream.channels, 1);
         size_t frames = std::min(stream.samples.size() / channels, MAX_REQUEST_FRAMES);
-        rxBuffer_.resize(frames);
         for (size_t index = 0; index < frames; index++)
         {
             rxBuffer_[index] = ToShort_(stream.samples[index * channels]);
@@ -266,7 +272,7 @@ void TciAudioDevice::sendTxAudio_(TxRequest const& request)
     stream.samples.resize(request.frames * request.channels);
     for (size_t index = 0; index < request.frames; index++)
     {
-        float sample = txBuffer_[index] / 32768.0f;
+        float sample = ToFloat_(txBuffer_[index]);
         for (uint32_t channel = 0; channel < request.channels; channel++)
         {
             stream.samples[index * request.channels + channel] = sample;
