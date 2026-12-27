@@ -26,6 +26,10 @@ else()
         set(BUILD_SHARED_LIBS OFF)
         set(HIDAPI_INSTALL_TARGETS OFF)
         set(HIDAPI_WITH_TESTS OFF)
+        # Left out of compile_commands.json (CMake 3.20 and up), so that
+        # clang-tidy, which CI runs on everything in it, checks our code
+        # only and not hidapi's.
+        set(CMAKE_EXPORT_COMPILE_COMMANDS OFF)
         FetchContent_MakeAvailable(hidapi)
     endfunction()
     freedv_build_hidapi()
