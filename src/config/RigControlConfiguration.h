@@ -65,6 +65,14 @@ public:
     ConfigurationDataElement<unsigned int> tciPort;
     ConfigurationDataElement<unsigned int> tciTrx;
     
+    // PTT through a GPIO pin of a CM108-style USB sound interface. The
+    // vendor and product ID find the device again if its path changes.
+    ConfigurationDataElement<bool> useCm108PTT;
+    ConfigurationDataElement<wxString> cm108PTTDevicePath;
+    ConfigurationDataElement<unsigned int> cm108PTTVendorId;
+    ConfigurationDataElement<unsigned int> cm108PTTProductId;
+    ConfigurationDataElement<unsigned int> cm108PTTGpio;
+
     ConfigurationDataElement<bool> useSerialPTTInput;
     ConfigurationDataElement<wxString> serialPTTInputPort;
     ConfigurationDataElement<bool> serialPTTInputPolarityCTS;

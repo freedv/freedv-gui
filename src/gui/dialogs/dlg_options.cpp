@@ -48,6 +48,7 @@
 #include "rig_control/omnirig/OmniRigController.h"
 #endif
 #include "rig_control/tci/TciRigController.h"
+#include "rig_control/cm108/Cm108PttController.h"
 
 #include "audio/AudioEngineFactory.h"
 #include "audio/IAudioDevice.h"
@@ -386,6 +387,39 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     gridSizerPttIn->Add(m_ckCTSPos, 1, wxALIGN_CENTER, 5);
 
     pttInBoxSizer->Add(gridSizerPttIn, 0, static_cast<int>(wxEXPAND), 5);
+
+    // CM108 GPIO PTT: keys the radio through a pin of the USB sound
+    // interface (as many radio interfaces with C-Media sound chips do).
+    wxStaticBox* cm108Box = new wxStaticBox(m_radioTab, wxID_ANY, _("CM108 PTT Settings"));
+    wxStaticBoxSizer* cm108BoxSizer = new wxStaticBoxSizer(cm108Box, wxHORIZONTAL);
+
+    m_ckUseCm108PTT = new wxCheckBox(cm108Box, wxID_ANY, _("Use CM108 GPIO PTT"), wxDefaultPosition, wxSize(-1, -1), 0);
+    m_ckUseCm108PTT->SetValue(false);
+    m_ckUseCm108PTT->SetToolTip(_("Key the radio through a GPIO pin of a USB sound interface with a C-Media CM108 (or similar) chip"));
+    cm108BoxSizer->Add(m_ckUseCm108PTT, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+
+    cm108BoxSizer->Add(new wxStaticText(cm108Box, wxID_ANY, _("Device:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    m_cbCm108Device = new wxComboBox(cm108Box, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0, NULL, wxCB_DROPDOWN | wxCB_READONLY);
+    m_cbCm108Device->SetMinSize(wxSize(220, -1));
+    m_cbCm108Device->SetToolTip(_("The USB sound interface that the radio's PTT line is wired to"));
+    m_cm108DeviceList = std::make_unique<Cm108DeviceList>(m_cbCm108Device);
+    cm108BoxSizer->Add(m_cbCm108Device, 1, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+
+    m_btnCm108Refresh = new wxButton(cm108Box, wxID_ANY, _("Refresh"), wxDefaultPosition, wxDefaultSize, 0);
+    m_btnCm108Refresh->SetToolTip(_("Look again for USB sound interfaces (e.g. after plugging one in)"));
+    cm108BoxSizer->Add(m_btnCm108Refresh, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+
+    cm108BoxSizer->Add(new wxStaticText(cm108Box, wxID_ANY, _("GPIO:"), wxDefaultPosition, wxDefaultSize, 0),
+                      0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    m_cbCm108Gpio = new wxComboBox(cm108Box, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, 0, NULL, wxCB_DROPDOWN | wxCB_READONLY);
+    for (int gpio = Cm108PttController::MIN_GPIO; gpio <= Cm108PttController::MAX_GPIO; gpio++)
+    {
+        m_cbCm108Gpio->Append(wxString::Format(wxT("GPIO%d"), gpio));
+    }
+    m_cbCm108Gpio->SetToolTip(_("The pin wired to the radio's PTT line (GPIO3 on most interfaces)"));
+    cm108BoxSizer->Add(m_cbCm108Gpio, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    sizerRadio->Add(cm108BoxSizer, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
 
 #if defined(WIN32)
     wxStaticBox* omniRigBox = new wxStaticBox(m_radioTab, wxID_ANY, _("OmniRig Settings"));
@@ -1287,6 +1321,10 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_ckUsePTTInput->SetName("settings.ckUsePTTInput");
     m_ckCTSPos->SetName("settings.ckCTSPos");
     m_cbCtlDevicePathPttIn->SetName("settings.cbCtlDevicePathPttIn");
+    m_ckUseCm108PTT->SetName("settings.ckUseCm108PTT");
+    m_cbCm108Device->SetName("settings.cbCm108Device");
+    m_btnCm108Refresh->SetName("settings.btnCm108Refresh");
+    m_cbCm108Gpio->SetName("settings.cbCm108Gpio");
     m_buttonTestPTT->SetName("settings.buttonTestPTT");
     m_ckboxUseAnalogModes->SetName("settings.ckboxUseAnalogModes");
     m_ckboxSaveRestoreFrequency->SetName("settings.ckboxSaveRestoreFrequency");
@@ -1432,6 +1470,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_ckUseOmniRig->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseOmniRigClicked), NULL, this);
 #endif
     m_ckUseTci->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseTciClicked), NULL, this);
+    m_ckUseCm108PTT->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseCm108Clicked), NULL, this);
+    m_btnCm108Refresh->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnCm108Refresh), NULL, this);
     m_ckUsePTTInput->Connect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseSerialInputClicked), NULL, this);
     m_cbRigName->Connect(wxEVT_COMBOBOX, wxCommandEventHandler(OptionsDlg::HamlibRigNameChanged), NULL, this);
     m_buttonTestPTT->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnTestPTT), NULL, this);
@@ -1505,6 +1545,8 @@ OptionsDlg::~OptionsDlg()
     m_ckUseHamlibPTT->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseHamLibClicked), NULL, this);
     m_ckUseSerialPTT->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseSerialClicked), NULL, this);
     m_ckUsePTTInput->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseSerialInputClicked), NULL, this);
+    m_ckUseCm108PTT->Disconnect(wxEVT_COMMAND_CHECKBOX_CLICKED, wxCommandEventHandler(OptionsDlg::PTTUseCm108Clicked), NULL, this);
+    m_btnCm108Refresh->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnCm108Refresh), NULL, this);
     m_cbRigName->Disconnect(wxEVT_COMBOBOX, wxCommandEventHandler(OptionsDlg::HamlibRigNameChanged), NULL, this);
     m_buttonTestPTT->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnTestPTT), NULL, this);
     m_cbSerialPort->Disconnect(wxEVT_TEXT, wxCommandEventHandler(OptionsDlg::OnHamlibSerialPortChanged), NULL, this);
@@ -1645,6 +1687,13 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         m_ckUsePTTInput->SetValue(editedConfig_.rigControlConfiguration.useSerialPTTInput);
         m_cbCtlDevicePathPttIn->SetValue(editedConfig_.rigControlConfiguration.serialPTTInputPort);
         m_ckCTSPos->SetValue(editedConfig_.rigControlConfiguration.serialPTTInputPolarityCTS);
+
+        m_ckUseCm108PTT->SetValue(editedConfig_.rigControlConfiguration.useCm108PTT);
+        m_cm108DeviceList->populate({
+            editedConfig_.rigControlConfiguration.cm108PTTDevicePath,
+            editedConfig_.rigControlConfiguration.cm108PTTVendorId,
+            editedConfig_.rigControlConfiguration.cm108PTTProductId });
+        m_cbCm108Gpio->SetSelection((int)editedConfig_.rigControlConfiguration.cm108PTTGpio.get() - Cm108PttController::MIN_GPIO);
 
 #if defined(WIN32)
         m_ckUseOmniRig->SetValue(editedConfig_.rigControlConfiguration.useOmniRig);
@@ -2167,6 +2216,18 @@ void OptionsDlg::ExchangeData(int inout, bool storePersistent)
         editedConfig_.rigControlConfiguration.useSerialPTTInput = m_ckUsePTTInput->IsChecked();
         editedConfig_.rigControlConfiguration.serialPTTInputPort = m_cbCtlDevicePathPttIn->GetValue();
         editedConfig_.rigControlConfiguration.serialPTTInputPolarityCTS = m_ckCTSPos->IsChecked();
+
+        editedConfig_.rigControlConfiguration.useCm108PTT = m_ckUseCm108PTT->IsChecked();
+        {
+            auto device = m_cm108DeviceList->chosen();
+            editedConfig_.rigControlConfiguration.cm108PTTDevicePath = device.path;
+            editedConfig_.rigControlConfiguration.cm108PTTVendorId = device.vendorId;
+            editedConfig_.rigControlConfiguration.cm108PTTProductId = device.productId;
+        }
+        if (m_cbCm108Gpio->GetSelection() >= 0)
+        {
+            editedConfig_.rigControlConfiguration.cm108PTTGpio = m_cbCm108Gpio->GetSelection() + Cm108PttController::MIN_GPIO;
+        }
 
 #if defined(WIN32)
         editedConfig_.rigControlConfiguration.useOmniRig = m_ckUseOmniRig->GetValue();
@@ -2970,6 +3031,7 @@ void OptionsDlg::updateRadioControlState()
     m_ckUseHamlibPTT->Enable(!isTesting_);
     m_ckUseSerialPTT->Enable(!isTesting_);
     m_ckUsePTTInput->Enable(!isTesting_);
+    m_ckUseCm108PTT->Enable(!isTesting_);
 #if defined(WIN32)
     m_ckUseOmniRig->Enable(!isTesting_);
 #endif
@@ -2992,6 +3054,10 @@ void OptionsDlg::updateRadioControlState()
     m_cbCtlDevicePathPttIn->Enable(!isTesting_ && m_ckUsePTTInput->GetValue());
     m_ckCTSPos->Enable(!isTesting_ && m_ckUsePTTInput->GetValue());
 
+    m_cbCm108Device->Enable(!isTesting_ && m_ckUseCm108PTT->GetValue());
+    m_btnCm108Refresh->Enable(!isTesting_ && m_ckUseCm108PTT->GetValue());
+    m_cbCm108Gpio->Enable(!isTesting_ && m_ckUseCm108PTT->GetValue());
+
 #if defined(WIN32)
     m_cbOmniRigRigId->Enable(!isTesting_ && m_ckUseOmniRig->GetValue());
 #endif
@@ -3000,7 +3066,7 @@ void OptionsDlg::updateRadioControlState()
     m_tcTciPort->Enable(!isTesting_ && m_ckUseTci->GetValue());
     m_cbTciTrx->Enable(!isTesting_ && m_ckUseTci->GetValue());
 
-    m_buttonTestPTT->Enable(!isTesting_ && (m_ckUseHamlibPTT->GetValue() || m_ckUseSerialPTT->GetValue() || m_ckUseTci->GetValue()
+    m_buttonTestPTT->Enable(!isTesting_ && (m_ckUseHamlibPTT->GetValue() || m_ckUseSerialPTT->GetValue() || m_ckUseCm108PTT->GetValue() || m_ckUseTci->GetValue()
 #if defined(WIN32)
         || m_ckUseOmniRig->GetValue()
 #endif
@@ -3017,6 +3083,7 @@ void OptionsDlg::updateRadioControlState()
 void OptionsDlg::PTTUseHamLibClicked(wxCommandEvent&)
 {
     m_ckUseSerialPTT->SetValue(false);
+    m_ckUseCm108PTT->SetValue(false);
 #if defined(WIN32)
     m_ckUseOmniRig->SetValue(false);
 #endif
@@ -3027,7 +3094,25 @@ void OptionsDlg::PTTUseHamLibClicked(wxCommandEvent&)
 void OptionsDlg::PTTUseSerialClicked(wxCommandEvent&)
 {
     m_ckUseHamlibPTT->SetValue(false);
+    m_ckUseCm108PTT->SetValue(false);
     updateRadioControlState();
+}
+
+void OptionsDlg::PTTUseCm108Clicked(wxCommandEvent&)
+{
+    // Like serial port PTT, this can be used alongside OmniRig or TCI (for
+    // frequency control), but not with Hamlib or serial port PTT.
+    if (m_ckUseCm108PTT->GetValue())
+    {
+        m_ckUseHamlibPTT->SetValue(false);
+        m_ckUseSerialPTT->SetValue(false);
+    }
+    updateRadioControlState();
+}
+
+void OptionsDlg::OnCm108Refresh(wxCommandEvent&)
+{
+    m_cm108DeviceList->refresh();
 }
 
 void OptionsDlg::PTTUseSerialInputClicked(wxCommandEvent&)
@@ -3106,6 +3191,10 @@ wxString OptionsDlg::radioPttSettings_()
     addFlag(m_ckRTSPos->GetValue());
     addFlag(m_rbUseDTR->GetValue());
     addFlag(m_ckDTRPos->GetValue());
+
+    addFlag(m_ckUseCm108PTT->GetValue());
+    add(m_cm108DeviceList->chosen().path);
+    add(wxString::Format(wxT("%d"), m_cbCm108Gpio->GetSelection()));
 
     addFlag(m_ckUseTci->GetValue());
     add(m_tcTciHost->GetValue());
@@ -3350,6 +3439,38 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
             isTesting_ = false;
             updateRadioControlState();
         }
+    } else if (m_ckUseCm108PTT->IsChecked()) {
+        auto device = m_cm108DeviceList->chosen();
+        std::shared_ptr<Cm108PttController> cm108 =
+            std::make_shared<Cm108PttController>(
+                (const char*)device.path.ToUTF8(), (uint16_t)device.vendorId, (uint16_t)device.productId,
+                m_cbCm108Gpio->GetSelection() + Cm108PttController::MIN_GPIO);
+
+        cm108->onRigError += [=, this](IRigController*, std::string const& error) {
+            gate->run([&]() {
+                CallAfter([=, this]() {
+                    wxMessageBox(Cm108ErrorMessage(error), _("Error"), wxOK | wxICON_ERROR, this);
+                });
+            });
+            finish();
+        };
+        cm108->onRigConnected += [=](IRigController*) { finish(); };
+
+        m_testPttThread = std::thread([=]() mutable {
+            cm108->connect();
+            {
+                std::unique_lock<std::mutex> lk(*mtx);
+                cv->wait(lk, [finished]() { return *finished; });
+            }
+            if (cm108->isConnected()) {
+                cm108->ptt(true);
+                wxSleep(1);
+                cm108->ptt(false);
+                cm108->disconnect();
+            }
+            // (As above: the controller's destructor waits for the work.)
+            releaseController(std::move(cm108));
+        });
     }
 #if defined(WIN32)
     else if (m_ckUseOmniRig->IsChecked()) {

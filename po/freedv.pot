@@ -1,13 +1,14 @@
-# FreeDV language translation template
-# Copyright (C) 2026 FreeDV Project
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
 # This file is distributed under the same license as the FreeDV package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: FreeDV 3.0.0\n"
-"Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-12-25 11:26+0100\n"
+"Project-Id-Version: FreeDV 3.1.0\n"
+"Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+"POT-Creation-Date: 2026-12-26 16:55-0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -19,6 +20,16 @@ msgstr ""
 
 #: src/gui/controls/MsgListPopup.cpp
 msgid "Right click for more options"
+msgstr ""
+
+#: src/gui/dialogs/Cm108DeviceList.cpp
+msgid "USB sound interface"
+msgstr ""
+
+#. TRANSLATORS: %s is the operating system's name for a USB device that FreeDV was set up to use but can't find now.
+#: src/gui/dialogs/Cm108DeviceList.cpp
+#, c-format
+msgid "%s (not found)"
 msgstr ""
 
 #: src/gui/dialogs/begin_recording.cpp
@@ -397,6 +408,44 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Set Polarity of the CTS line"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "CM108 PTT Settings"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Use CM108 GPIO PTT"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid ""
+"Key the radio through a GPIO pin of a USB sound interface with a C-Media "
+"CM108 (or similar) chip"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Device:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "The USB sound interface that the radio's PTT line is wired to"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Refresh"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Look again for USB sound interfaces (e.g. after plugging one in)"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "GPIO:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "The pin wired to the radio's PTT line (GPIO3 on most interfaces)"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
@@ -1143,6 +1192,14 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Inverted"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "CM108 GPIO PTT"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Enable CM108 GPIO PTT"
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
@@ -2719,6 +2776,25 @@ msgstr ""
 #: src/util.cpp
 #, c-format
 msgid "Couldn't open serial port for PTT output: %s"
+msgstr ""
+
+#. TRANSLATORS: %s is the reason, e.g. that the sound interface wasn't found or the operating system's error message.
+#: src/util.cpp
+#, c-format
+msgid "Couldn't key the radio through the CM108 sound interface: %s"
+msgstr ""
+
+#: src/util.cpp
+msgid ""
+"Please ensure that you have permission to access the device. The user manual "
+"describes the udev rule that gives it (the same one as for Hamlib and "
+"Direwolf)."
+msgstr ""
+
+#: src/util.cpp
+msgid ""
+"If macOS asked whether FreeDV may monitor input, please allow it in System "
+"Settings (Privacy & Security, Input Monitoring)."
 msgstr ""
 
 #. TRANSLATORS: %s is the error message returned by the operating system.

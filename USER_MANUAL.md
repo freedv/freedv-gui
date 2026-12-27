@@ -45,11 +45,12 @@ station, you can check "Receive only" when prompted.
 
 ### CAT/PTT control
 
-Setup Wizard supports three methods of radio control:
+Setup Wizard supports four methods of radio control:
 
 1. No radio control (e.g. using a VOX audio device such as SignaLink),
-2. Hamlib, OmniRig or TCI CAT control, and
-3. Serial port PTT control.
+2. Hamlib, OmniRig or TCI CAT control,
+3. Serial port PTT control, and
+4. CM108 GPIO PTT control.
 
 Simply select the option that matches your radio setup and the required fields will
 appear. For Hamlib, these are typically the type of radio you're using as well as the
@@ -57,7 +58,8 @@ serial port it's connected to (or TCP/IP hostname:port). Serial port PTT control
 the serial port your radio is using as well as whether your radio's PTT is triggered
 via the RTS or DTR pin (and the required polarity for either). TCI needs the host and
 port of your SDR software's TCI server, and which of its transceivers to control (see
-[TCI](#tci) below).
+[TCI](#tci) below). CM108 GPIO PTT needs the USB sound interface your radio is connected
+to and the GPIO pin wired to its PTT line (see [CM108 GPIO PTT](#cm108-gpio-ptt) below).
 
 ### Reporting
 
@@ -152,7 +154,7 @@ Plugging your radio directly into the computer, with the other audio devices on 
 
 ### CAT/PTT Configuration
 
-The Tools->CAT and PTT Config dialog supports three different ways to control PTT on
+The Tools->CAT and PTT Config dialog supports these ways to control PTT on
 your radio:
 
 + VOX: sends a tone to the left channel of the Transmit/To Radio sound card
@@ -160,6 +162,7 @@ your radio:
 + Serial Port: direct access to the serial port pins
 + OmniRig (Windows only): control via the OmniRig COM server
 + TCI: control via the TCI (Transceiver Control Interface) server built into SDR software such as ExpertSDR, Thetis or AetherSDR (see [TCI](#tci) below)
++ CM108 GPIO: keys the radio through a GPIO pin of a USB sound interface with a C-Media CM108 (or similar) chip (see [CM108 GPIO PTT](#cm108-gpio-ptt) below)
 
 You may also optionally configure an additional serial port for PTT input.
 This can be useful for interfacing devices like foot switches to 
@@ -226,6 +229,45 @@ only follows and changes its frequency and mode.
 
 Audio is not exchanged over TCI: the From Radio and To Radio sound devices are still
 needed, e.g. the virtual audio devices that come with your SDR software.
+
+#### CM108 GPIO PTT
+
+Many radio interfaces are built around a USB sound chip from C-Media's CM108 family
+(CM108, CM108AH, CM108B, CM109, CM119, CM119A, CM119B), or one that works the same way
+(SSS1621/SSS1623, or the AIOC "All-In-One-Cable"), with one of the chip's GPIO pins
+wired to the radio's PTT line. FreeDV can key the radio through that pin, as Hamlib
+and Direwolf can: check "Use CM108 GPIO PTT" in the "CM108 PTT Settings" section of
+the Radio tab of Settings->Edit Settings (or "Enable CM108 GPIO PTT" on the Setup
+Wizard's CAT/PTT page) and choose:
+
++ Device: the sound interface. Those plugged in are listed by name and USB ID (with
+  the device's name in the operating system, e.g. `/dev/hidraw2` on Linux). Push
+  "Refresh" after plugging one in. If it's later plugged into a different USB port,
+  FreeDV finds it again by its USB ID (unless there's more than one of the same kind).
++ GPIO: the pin wired to the radio's PTT line. This is GPIO3 for most interfaces;
+  check your interface's documentation.
+
+The pin is set high to transmit. The sound interface is still chosen separately as
+the From Radio and To Radio sound devices on the Audio tab. Like serial port PTT,
+CM108 GPIO PTT can be combined with OmniRig or TCI, which then only follow and change
+the radio's frequency and mode, but not with Hamlib or serial port PTT.
+
+On Linux, FreeDV needs permission to write to the interface's `/dev/hidraw` device,
+which by default only root has. The same udev rule as for Hamlib or Direwolf gives
+it; for example, save the following as `/etc/udev/rules.d/99-freedv-cm108.rules`:
+
+```
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0d8c", MODE="0660", GROUP="audio"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0c76", MODE="0660", GROUP="audio"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="7388", MODE="0660", GROUP="audio"
+```
+
+Then make sure you're in the `audio` group (e.g. `sudo usermod -aG audio $USER`, then log out
+and back in) and unplug and replug the interface.
+
+On macOS, the system may ask whether FreeDV can monitor input from your keyboard the
+first time it opens the interface (as some interfaces have volume buttons): allow it
+in System Settings (Privacy & Security, Input Monitoring) for PTT to work.
 
 #### Icom Radio Configuration 
 
@@ -976,6 +1018,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 
 1. Enhancements:
     * Add rig control (PTT, frequency and mode) via TCI, the network interface provided by SDR software such as ExpertSDR, Thetis and AetherSDR. (PR #1679)
+    * Add PTT through a GPIO pin of a CM108-style USB sound interface, as used by many radio interfaces. (PR #XXXX)
 
 ## V3.0.1 TBD 2027
 

@@ -7,7 +7,16 @@ add_library(fdv_rig_control STATIC
     tci/TciSession.cpp
     tci/TciText.cpp
     tci/TciWebSocket.cpp
+    cm108/Cm108PttController.cpp
 )
+
+# CM108 PTT: Linux's hidraw driver is used directly; elsewhere, hidapi.
+if(CMAKE_SYSTEM_NAME MATCHES "Linux")
+    target_sources(fdv_rig_control PRIVATE cm108/HidDevicesLinux.cpp)
+else()
+    target_sources(fdv_rig_control PRIVATE cm108/HidDevicesHidapi.cpp)
+    target_link_libraries(fdv_rig_control PRIVATE hidapi::hidapi)
+endif()
 
 target_include_directories(fdv_rig_control PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
 
@@ -59,4 +68,9 @@ if(NOT WIN32)
     target_include_directories(TciRigControllerTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
     target_include_directories(TciRigControllerTest BEFORE PRIVATE ${freedv_backend_SOURCE_DIR}/src/3rdparty)
 endif(NOT WIN32)
+
+    # Uses a stand-in for the operating system's HID devices (and, on Linux,
+    # a stand-in for /sys/class/hidraw and /dev).
+    DefineFreeDVUnitTest(rig_control Cm108PttControllerTest fdv_rig_control)
+    target_include_directories(Cm108PttControllerTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
 endif(UNITTEST)

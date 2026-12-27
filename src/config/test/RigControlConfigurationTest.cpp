@@ -35,6 +35,11 @@ bool defaultsMatchApplication()
     result &= check("serialPTTPolarityRTS", rig.serialPTTPolarityRTS.get(), true);
     result &= check("serialPTTUseDTR", rig.serialPTTUseDTR.get(), false);
     result &= check("serialPTTPolarityDTR", rig.serialPTTPolarityDTR.get(), false);
+    result &= check("useCm108PTT", rig.useCm108PTT.get(), false);
+    result &= check("cm108PTTDevicePath", rig.cm108PTTDevicePath.get(), "");
+    result &= check("cm108PTTVendorId", rig.cm108PTTVendorId.get(), 0u);
+    result &= check("cm108PTTProductId", rig.cm108PTTProductId.get(), 0u);
+    result &= check("cm108PTTGpio", rig.cm108PTTGpio.get(), 3u);
     result &= check("useSerialPTTInput", rig.useSerialPTTInput.get(), false);
     result &= check("serialPTTInputPort", rig.serialPTTInputPort.get(), "");
     result &= check("serialPTTInputPolarityCTS", rig.serialPTTInputPolarityCTS.get(), false);
@@ -71,6 +76,11 @@ bool roundTripPreservesValues()
     rig.serialPTTUseRTS = false;
     rig.serialPTTUseDTR = true;
     rig.serialPTTPolarityDTR = true;
+    rig.useCm108PTT = true;
+    rig.cm108PTTDevicePath = wxString::FromUTF8("/dev/hidraw2");
+    rig.cm108PTTVendorId = 0x0d8c;
+    rig.cm108PTTProductId = 0x013c;
+    rig.cm108PTTGpio = 4;
     rig.useSerialPTTInput = true;
     rig.serialPTTInputPort = wxString::FromUTF8("/dev/ttyS1");
     rig.serialPTTInputPolarityCTS = true;
@@ -103,6 +113,11 @@ bool roundTripPreservesValues()
     result &= check("serialPTTUseRTS", afterRestart.serialPTTUseRTS.get(), false);
     result &= check("serialPTTUseDTR", afterRestart.serialPTTUseDTR.get(), true);
     result &= check("serialPTTPolarityDTR", afterRestart.serialPTTPolarityDTR.get(), true);
+    result &= check("useCm108PTT", afterRestart.useCm108PTT.get(), true);
+    result &= check("cm108PTTDevicePath", afterRestart.cm108PTTDevicePath.get(), "/dev/hidraw2");
+    result &= check("cm108PTTVendorId", afterRestart.cm108PTTVendorId.get(), 0x0d8cu);
+    result &= check("cm108PTTProductId", afterRestart.cm108PTTProductId.get(), 0x013cu);
+    result &= check("cm108PTTGpio", afterRestart.cm108PTTGpio.get(), 4u);
     result &= check("useSerialPTTInput", afterRestart.useSerialPTTInput.get(), true);
     result &= check("serialPTTInputPort", afterRestart.serialPTTInputPort.get(), "/dev/ttyS1");
     result &= check("serialPTTInputPolarityCTS", afterRestart.serialPTTInputPolarityCTS.get(), true);

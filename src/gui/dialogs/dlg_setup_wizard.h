@@ -20,6 +20,7 @@
 #include <vector>
 #include "audio/IAudioEngine.h"
 #include "../../main.h"
+#include "Cm108DeviceList.h"
 
 class SetupWizard : public wxDialog
 {
@@ -81,6 +82,13 @@ private:
     wxCheckBox*    m_ckRTSPos;
     wxRadioButton* m_rbUseDTR;
     wxCheckBox*    m_ckDTRPos;
+    // CM108 PTT section
+    wxCheckBox*    m_ckCm108;
+    wxStaticText*  m_stCm108Device;
+    wxComboBox*    m_cbCm108Device;
+    wxStaticText*  m_stCm108Gpio;
+    wxComboBox*    m_cbCm108Gpio;
+    std::unique_ptr<Cm108DeviceList> m_cm108DeviceList;
 #if defined(WIN32)
     // OmniRig section (Windows only)
     wxCheckBox*    m_ckOmniRig;
@@ -137,6 +145,7 @@ private:
     void OnReceiveOnlyChanged(wxCommandEvent&);
     void OnHamlibChanged(wxCommandEvent&);
     void OnSerialPTTChanged(wxCommandEvent&);
+    void OnCm108Changed(wxCommandEvent&);
     void OnTciChanged(wxCommandEvent&);
     void OnRigNameChanged(wxCommandEvent&);
     void OnReportingEnableChanged(wxCommandEvent&);

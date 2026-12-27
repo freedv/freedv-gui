@@ -633,6 +633,13 @@ else(HAMLIB_USABLE)
     include(cmake/BuildHamlib.cmake)
 endif(HAMLIB_USABLE)
 
+#
+# hidapi, for CM108 GPIO PTT (not needed on Linux)
+#
+if(APPLE OR WIN32)
+    include(cmake/BuildHidapi.cmake)
+endif(APPLE OR WIN32)
+
 # r8brain-free-src (header-only, bundled in src/3rdparty/r8brain)
 
 #
@@ -977,7 +984,7 @@ endif(APPLE)
 # sanitizer's report in FreeDV's output fails them (the scripts show that
 # output whenever there's one in it).
 if(LINUX OR APPLE)
-foreach(scenario first_run second_run receive_only odd_starting_points cancel auto_select radio_control tci hamlib_start reporting invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign import import_more)
+foreach(scenario first_run second_run receive_only odd_starting_points cancel auto_select radio_control tci cm108 hamlib_start reporting invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign import import_more)
     add_test(NAME gui_setup_wizard_${scenario}
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_setup_wizard.py ${scenario})
     set_tests_properties(gui_setup_wizard_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
@@ -1042,6 +1049,17 @@ foreach(scenario rts polarity ptt_input errors settings_ptt_test settings_ptt_te
     set_tests_properties(gui_serial_ptt_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
     freedv_set_test_pass_criteria(gui_serial_ptt_${scenario})
 endforeach(scenario)
+
+# These stand in for CM108 sound interfaces as Linux's hidraw driver presents
+# them (see test/gui/freedvtest/cm108.py), so they only run on Linux.
+if(LINUX)
+foreach(scenario keying gpio moved errors settings settings_ptt_test settings_ptt_test_while_running)
+    add_test(NAME gui_cm108_ptt_${scenario}
+             COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_cm108_ptt.py ${scenario})
+    set_tests_properties(gui_cm108_ptt_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
+    freedv_set_test_pass_criteria(gui_cm108_ptt_${scenario})
+endforeach(scenario)
+endif(LINUX)
 
 # device_removed and sound_server_restarted run a sound server of their own
 # (PipeWire), and are skipped if they can't.

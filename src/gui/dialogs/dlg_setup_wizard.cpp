@@ -31,6 +31,7 @@
 #include "audio/AudioEngineFactory.h"
 #include "audio/IAudioDevice.h"
 #include "rig_control/HamlibRigController.h"
+#include "rig_control/cm108/Cm108PttController.h"
 #include "../util/CallsignEntry.h"
 #include "../util/GridSquareEntry.h"
 
@@ -121,6 +122,9 @@ SetupWizard::SetupWizard(wxWindow* parent)
     m_ckRTSPos->SetName("wizard.ckRTSPos");
     m_rbUseDTR->SetName("wizard.rbUseDTR");
     m_ckDTRPos->SetName("wizard.ckDTRPos");
+    m_ckCm108->SetName("wizard.ckCm108");
+    m_cbCm108Device->SetName("wizard.cbCm108Device");
+    m_cbCm108Gpio->SetName("wizard.cbCm108Gpio");
     m_ckUseAnalogModes->SetName("wizard.ckUseAnalogModes");
     m_ckReportingEnable->SetName("wizard.ckReportingEnable");
     m_txtCallsign->SetName("wizard.txtCallsign");
@@ -160,6 +164,7 @@ SetupWizard::SetupWizard(wxWindow* parent)
 
     m_ckHamlib->Bind(wxEVT_CHECKBOX,    &SetupWizard::OnHamlibChanged,    this);
     m_ckSerialPTT->Bind(wxEVT_CHECKBOX, &SetupWizard::OnSerialPTTChanged, this);
+    m_ckCm108->Bind(wxEVT_CHECKBOX,     &SetupWizard::OnCm108Changed,     this);
     m_ckTci->Bind(wxEVT_CHECKBOX,       &SetupWizard::OnTciChanged,       this);
     m_cbRigName->Bind(wxEVT_COMBOBOX,   &SetupWizard::OnRigNameChanged,   this);
     // Whether the PTT serial device applies depends on the PTT method.
@@ -169,6 +174,7 @@ SetupWizard::SetupWizard(wxWindow* parent)
         m_ckHamlib->SetValue(false);
         m_ckSerialPTT->SetValue(false);
         m_ckTci->SetValue(false);
+        m_ckCm108->SetValue(false);
         updateRadioState();
     });
 #endif
@@ -401,6 +407,38 @@ wxPanel* SetupWizard::makeRadioPage()
 
     serialBox->Add(sGrid, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 4);
     vs->Add(serialBox, 0, static_cast<int>(wxEXPAND) | wxBOTTOM, 8);
+
+    // --- CM108 PTT section ---
+    wxStaticBoxSizer* cm108Box = new wxStaticBoxSizer(wxVERTICAL,
+        page, _("CM108 GPIO PTT"));
+    wxStaticBox* cm108SB = cm108Box->GetStaticBox();
+
+    m_ckCm108 = new wxCheckBox(cm108SB, wxID_ANY, _("Enable CM108 GPIO PTT"));
+    m_ckCm108->SetToolTip(_("Key the radio through a GPIO pin of a USB sound interface with a C-Media CM108 (or similar) chip"));
+    cm108Box->Add(m_ckCm108, 0, static_cast<int>(wxALL), 4);
+
+    wxFlexGridSizer* cGrid = new wxFlexGridSizer(1, 4, 6, 8);
+    cGrid->AddGrowableCol(1, 1);
+    m_stCm108Device = new wxStaticText(cm108SB, wxID_ANY, _("Device:"));
+    cGrid->Add(m_stCm108Device, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
+    m_cbCm108Device = new wxComboBox(cm108SB, wxID_ANY, wxEmptyString,
+                                     wxDefaultPosition, wxDefaultSize, 0, nullptr,
+                                     wxCB_DROPDOWN | wxCB_READONLY);
+    m_cbCm108Device->SetMinSize(wxSize(200, -1));
+    cGrid->Add(m_cbCm108Device, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALIGN_CENTER_VERTICAL));
+    m_cm108DeviceList = std::make_unique<Cm108DeviceList>(m_cbCm108Device);
+    m_stCm108Gpio = new wxStaticText(cm108SB, wxID_ANY, _("GPIO:"));
+    cGrid->Add(m_stCm108Gpio, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
+    m_cbCm108Gpio = new wxComboBox(cm108SB, wxID_ANY, wxEmptyString,
+                                   wxDefaultPosition, wxDefaultSize, 0, nullptr,
+                                   wxCB_DROPDOWN | wxCB_READONLY);
+    for (int gpio = Cm108PttController::MIN_GPIO; gpio <= Cm108PttController::MAX_GPIO; gpio++)
+    {
+        m_cbCm108Gpio->Append(wxString::Format(wxT("GPIO%d"), gpio));
+    }
+    cGrid->Add(m_cbCm108Gpio, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
+    cm108Box->Add(cGrid, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 4);
+    vs->Add(cm108Box, 0, static_cast<int>(wxEXPAND) | wxBOTTOM, 8);
 
 #if defined(WIN32)
     // --- OmniRig section (Windows only) ---
@@ -827,6 +865,7 @@ void SetupWizard::importSettings(const ImportSource& source)
         m_ckOmniRig->SetValue(false);
 #endif
         m_ckTci->SetValue(false);
+        m_ckCm108->SetValue(false);
         m_cbRigName->SetSelection(rigIndex);
         populateBaudRates(rigIndex);
         m_cbSerialPort->SetValue(catPort);
@@ -859,6 +898,7 @@ void SetupWizard::importSettings(const ImportSource& source)
         m_ckHamlib->SetValue(false);
         m_ckSerialPTT->SetValue(false);
         m_ckTci->SetValue(false);
+        m_ckCm108->SetValue(false);
         m_cbOmniRigRigId->SetSelection(rigName.EndsWith("2") ? 1 : 0);
         importDataMode(dataMode);
         imported.Add(wxString::Format(_("OmniRig rig control (%s)"), rigName.Mid(8)));
@@ -875,6 +915,7 @@ void SetupWizard::importSettings(const ImportSource& source)
             m_ckOmniRig->SetValue(false);
 #endif
             m_ckTci->SetValue(false);
+            m_ckCm108->SetValue(false);
             m_cbCtlDevicePath->SetValue(pttPort);
             m_rbUseRTS->SetValue(pttRts);
             m_rbUseDTR->SetValue(pttDtr);
@@ -1159,6 +1200,14 @@ void SetupWizard::loadConfig()
     m_rbUseDTR->SetValue(cfg.rigControlConfiguration.serialPTTUseDTR);
     m_ckDTRPos->SetValue(cfg.rigControlConfiguration.serialPTTPolarityDTR);
 
+    // CM108 PTT
+    m_ckCm108->SetValue(cfg.rigControlConfiguration.useCm108PTT);
+    m_cm108DeviceList->populate({
+        cfg.rigControlConfiguration.cm108PTTDevicePath,
+        cfg.rigControlConfiguration.cm108PTTVendorId,
+        cfg.rigControlConfiguration.cm108PTTProductId });
+    m_cbCm108Gpio->SetSelection((int)cfg.rigControlConfiguration.cm108PTTGpio.get() - Cm108PttController::MIN_GPIO);
+
 #if defined(WIN32)
     m_ckOmniRig->SetValue(cfg.rigControlConfiguration.useOmniRig);
     m_cbOmniRigRigId->SetSelection(cfg.rigControlConfiguration.omniRigRigId);
@@ -1262,6 +1311,19 @@ void SetupWizard::saveConfig()
     cfg.rigControlConfiguration.serialPTTPolarityRTS  = m_ckRTSPos->GetValue();
     cfg.rigControlConfiguration.serialPTTUseDTR       = m_rbUseDTR->GetValue();
     cfg.rigControlConfiguration.serialPTTPolarityDTR  = m_ckDTRPos->GetValue();
+
+    // CM108 PTT
+    cfg.rigControlConfiguration.useCm108PTT = m_ckCm108->GetValue();
+    {
+        auto device = m_cm108DeviceList->chosen();
+        cfg.rigControlConfiguration.cm108PTTDevicePath = device.path;
+        cfg.rigControlConfiguration.cm108PTTVendorId = device.vendorId;
+        cfg.rigControlConfiguration.cm108PTTProductId = device.productId;
+    }
+    if (m_cbCm108Gpio->GetSelection() >= 0)
+    {
+        cfg.rigControlConfiguration.cm108PTTGpio = m_cbCm108Gpio->GetSelection() + Cm108PttController::MIN_GPIO;
+    }
 
 #if defined(WIN32)
     cfg.rigControlConfiguration.useOmniRig   = m_ckOmniRig->GetValue();
@@ -1373,6 +1435,12 @@ void SetupWizard::updateRadioState()
     m_rbUseDTR->Enable(sp);
     m_ckDTRPos->Enable(sp);
 
+    bool cm108 = m_ckCm108->GetValue();
+    m_stCm108Device->Enable(cm108);
+    m_cbCm108Device->Enable(cm108);
+    m_stCm108Gpio->Enable(cm108);
+    m_cbCm108Gpio->Enable(cm108);
+
     bool omni = false;
 #if defined(WIN32)
     omni = m_ckOmniRig->GetValue();
@@ -1472,6 +1540,7 @@ void SetupWizard::OnHamlibChanged(wxCommandEvent&)
         m_ckOmniRig->SetValue(false);
 #endif
         m_ckTci->SetValue(false);
+        m_ckCm108->SetValue(false);
     }
     updateRadioState();
 }
@@ -1480,6 +1549,21 @@ void SetupWizard::OnSerialPTTChanged(wxCommandEvent&)
 {
     if (m_ckSerialPTT->GetValue()) {
         m_ckHamlib->SetValue(false);
+#if defined(WIN32)
+        m_ckOmniRig->SetValue(false);
+#endif
+        m_ckTci->SetValue(false);
+        m_ckCm108->SetValue(false);
+    }
+    updateRadioState();
+}
+
+void SetupWizard::OnCm108Changed(wxCommandEvent&)
+{
+    // (As for serial port PTT.)
+    if (m_ckCm108->GetValue()) {
+        m_ckHamlib->SetValue(false);
+        m_ckSerialPTT->SetValue(false);
 #if defined(WIN32)
         m_ckOmniRig->SetValue(false);
 #endif
@@ -1495,6 +1579,7 @@ void SetupWizard::OnTciChanged(wxCommandEvent&)
     if (m_ckTci->GetValue()) {
         m_ckHamlib->SetValue(false);
         m_ckSerialPTT->SetValue(false);
+        m_ckCm108->SetValue(false);
 #if defined(WIN32)
         m_ckOmniRig->SetValue(false);
 #endif

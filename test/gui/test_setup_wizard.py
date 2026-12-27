@@ -862,6 +862,75 @@ def test_tci():
         quit_and_check_log(app)
 
 
+CM108_CONTROLS = ["cbCm108Device", "cbCm108Gpio"]
+
+
+def test_cm108():
+    """The Radio Control page's CM108 PTT section. (On Linux, with stand-ins
+    for the sound interfaces: see freedvtest/cm108.py. Elsewhere, whatever
+    there is, which isn't looked at.)"""
+    devices = None
+    env = None
+    if sys.platform.startswith("linux"):
+        from freedvtest.cm108 import Cm108Devices
+        devices = Cm108Devices()
+        devices.add_other()
+        radio = devices.add()
+        env = devices.env
+    try:
+        with freedvtest.start(env=env) as app:
+            app.wait_for_window("wizard")
+            go_to_page(app, 2)
+
+            # The defaults, unusable until CM108 PTT's chosen.
+            check_values(app, {"ckCm108": False, "cbCm108Gpio": "GPIO3"})
+            check_enabled(app, CM108_CONTROLS, False)
+            app.set_value("wizard.ckCm108", True)
+            check_enabled(app, CM108_CONTROLS, True)
+            check_enabled(app, ["ckUseAnalogModes"], False)
+
+            # One way of keying the radio at a time.
+            others = ["ckHamlib", "ckSerialPTT", "ckTci"]
+            if sys.platform == "win32":
+                others.append("ckOmniRig")
+            for other in others:
+                app.set_value("wizard." + other, True)
+                check_values(app, {"ckCm108": False})
+                check_enabled(app, CM108_CONTROLS, False)
+                app.set_value("wizard.ckCm108", True)
+                check_values(app, {other: False})
+            check_enabled(app, HAMLIB_CONTROLS + SERIAL_PTT_CONTROLS, False)
+
+            expected = {"useCm108PTT": True, "cm108PTTGpio": 4, "hamlibUseForPTT": False, "useSerialPTT": False,
+                        "useTci": False}
+            if devices is not None:
+                label = "C-Media Electronics Inc. USB PnP Sound Device (0d8c:013c) - %s" % radio.path
+                check_equal([item["label"] for item in app.get("wizard.cbCm108Device")["items"]], [label],
+                            "Devices listed")
+                check_values(app, {"cbCm108Device": label})
+                expected.update(cm108PTTDevicePath=radio.path, cm108PTTVendorId=0x0D8C, cm108PTTProductId=0x013C)
+            app.set_value("wizard.cbCm108Gpio", "GPIO4")
+            finish_wizard(app)
+            check_config(app, "rigControl", expected)
+
+            # Shown as chosen next time.
+            reopen_wizard(app)
+            go_to_page(app, 2)
+            check_values(app, {"ckCm108": True, "cbCm108Gpio": "GPIO4"})
+            check_enabled(app, CM108_CONTROLS, True)
+
+            # Turning it off again.
+            app.set_value("wizard.ckCm108", False)
+            check_enabled(app, CM108_CONTROLS, False)
+            finish_wizard(app)
+            check_config(app, "rigControl", {"useCm108PTT": False})
+
+            quit_and_check_log(app)
+    finally:
+        if devices is not None:
+            devices.__exit__(None, None, None)
+
+
 def test_hamlib_start():
     """FreeDV can control a radio that was set up in the wizard. Hamlib's
     "Dummy" rig stands in for the radio."""
@@ -1539,6 +1608,7 @@ SCENARIOS = {
     "cancel": test_cancel,
     "auto_select": test_auto_select,
     "radio_control": test_radio_control,
+    "cm108": test_cm108,
     "tci": test_tci,
     "hamlib_start": test_hamlib_start,
     "reporting": test_reporting,

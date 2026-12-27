@@ -2087,6 +2087,11 @@ void TestAgent::commandGetState_(yyjson_val* id)
     yyjson_mut_obj_add_bool(doc, rigControl, "serialPTTPolarityRTS", rigConfig.serialPTTPolarityRTS.get());
     yyjson_mut_obj_add_bool(doc, rigControl, "serialPTTUseDTR", rigConfig.serialPTTUseDTR.get());
     yyjson_mut_obj_add_bool(doc, rigControl, "serialPTTPolarityDTR", rigConfig.serialPTTPolarityDTR.get());
+    yyjson_mut_obj_add_bool(doc, rigControl, "useCm108PTT", rigConfig.useCm108PTT.get());
+    AddString_(doc, rigControl, "cm108PTTDevicePath", rigConfig.cm108PTTDevicePath.get());
+    yyjson_mut_obj_add_uint(doc, rigControl, "cm108PTTVendorId", rigConfig.cm108PTTVendorId.get());
+    yyjson_mut_obj_add_uint(doc, rigControl, "cm108PTTProductId", rigConfig.cm108PTTProductId.get());
+    yyjson_mut_obj_add_uint(doc, rigControl, "cm108PTTGpio", rigConfig.cm108PTTGpio.get());
     yyjson_mut_obj_add_bool(doc, rigControl, "useTci", rigConfig.useTci.get());
     AddString_(doc, rigControl, "tciHost", rigConfig.tciHost.get());
     yyjson_mut_obj_add_uint(doc, rigControl, "tciPort", rigConfig.tciPort.get());

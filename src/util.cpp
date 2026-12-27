@@ -275,6 +275,60 @@ void MainFrame::OpenSerialPort(void)
 }
 
 //----------------------------------------------------------------
+// OpenCm108Ptt()
+//----------------------------------------------------------------
+
+wxString Cm108ErrorMessage(std::string const& error)
+{
+    // TRANSLATORS: %s is the reason, e.g. that the sound interface wasn't found or the operating system's error message.
+    wxString message = wxString::Format(_("Couldn't key the radio through the CM108 sound interface: %s"), wxString::FromUTF8(error.c_str()));
+#if defined(__linux__)
+    if (error.find("Permission denied") != std::string::npos)
+    {
+        message += wxT(" ");
+        message += _("Please ensure that you have permission to access the device. The user manual describes the udev rule that gives it (the same one as for Hamlib and Direwolf).");
+    }
+#elif defined(__APPLE__)
+    if (error.rfind("could not open", 0) == 0)
+    {
+        message += wxT(" ");
+        message += _("If macOS asked whether FreeDV may monitor input, please allow it in System Settings (Privacy & Security, Input Monitoring).");
+    }
+#endif // defined(__linux__)
+    return message;
+}
+
+void MainFrame::OpenCm108Ptt(void)
+{
+    auto& rigConfig = wxGetApp().appConfiguration.rigControlConfiguration;
+    auto pttController = std::make_shared<Cm108PttController>(
+        (const char*)rigConfig.cm108PTTDevicePath.get().ToUTF8(),
+        (uint16_t)rigConfig.cm108PTTVendorId.get(),
+        (uint16_t)rigConfig.cm108PTTProductId.get(),
+        (int)rigConfig.cm108PTTGpio.get());
+
+    // (Each through rigCallbackGate_, as the controller can outlive us.)
+    auto gate = rigCallbackGate_;
+    pttController->onRigError += [this, gate](IRigController*, std::string const& err) {
+        gate->run([&]() {
+            CallAfter([&, err]()
+            {
+                wxMessageBox(Cm108ErrorMessage(err), _("Error"), wxOK | wxICON_ERROR, this);
+            });
+        });
+    };
+
+    pttController->onPttChange += [this, gate](IRigPttController*, bool state) {
+        gate->run([&]() { onRigPttChange_(state); });
+    };
+
+    // (As in OpenSerialPort().)
+    publishRigPttController(pttController);
+    publishRigFrequencyController(nullptr);
+    pttController->connect();
+}
+
+//----------------------------------------------------------------
 // OpenPTTInPort()
 //----------------------------------------------------------------
 

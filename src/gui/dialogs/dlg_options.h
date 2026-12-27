@@ -31,6 +31,7 @@
 #include <mutex>
 #include <functional>
 #include "rig_control/CallbackGate.h"
+#include "Cm108DeviceList.h"
 #include <wx/propgrid/property.h>
 #include <wx/propgrid/props.h>
 
@@ -132,6 +133,13 @@ class OptionsDlg : public wxDialog
         wxStaticText  *m_pttInSerialDeviceLabel;
         wxCheckBox    *m_ckCTSPos;
         wxComboBox    *m_cbCtlDevicePathPttIn;
+
+        /* Radio tab - CM108 PTT Settings */
+        wxCheckBox    *m_ckUseCm108PTT;
+        wxComboBox    *m_cbCm108Device;
+        wxButton      *m_btnCm108Refresh;
+        wxComboBox    *m_cbCm108Gpio;
+        std::unique_ptr<Cm108DeviceList> m_cm108DeviceList;
 
 #if defined(WIN32)
         /* Radio tab - OmniRig Settings */
@@ -313,6 +321,8 @@ class OptionsDlg : public wxDialog
         void PTTUseOmniRigClicked(wxCommandEvent& event);
 #endif
         void PTTUseTciClicked(wxCommandEvent& event);
+        void PTTUseCm108Clicked(wxCommandEvent& event);
+        void OnCm108Refresh(wxCommandEvent& event);
         void PTTUseSerialInputClicked(wxCommandEvent& event);
         void HamlibRigNameChanged(wxCommandEvent& event);
         void OnHamlibSerialPortChanged(wxCommandEvent& event);
