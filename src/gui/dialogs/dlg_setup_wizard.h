@@ -86,6 +86,7 @@ private:
     wxCheckBox*    m_ckCm108;
     wxStaticText*  m_stCm108Device;
     wxComboBox*    m_cbCm108Device;
+    wxButton*      m_btnCm108Refresh;
     wxStaticText*  m_stCm108Gpio;
     wxComboBox*    m_cbCm108Gpio;
     std::unique_ptr<Cm108DeviceList> m_cm108DeviceList;

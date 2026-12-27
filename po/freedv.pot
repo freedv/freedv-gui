@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-26 16:55-0800\n"
+"POT-Creation-Date: 2026-12-27 01:12-0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -432,11 +432,11 @@ msgstr ""
 msgid "The USB sound interface that the radio's PTT line is wired to"
 msgstr ""
 
-#: src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Refresh"
 msgstr ""
 
-#: src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Look again for USB sound interfaces (e.g. after plugging one in)"
 msgstr ""
 

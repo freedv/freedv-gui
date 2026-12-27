@@ -80,6 +80,20 @@ public:
     // controller (see SerialPortRigController::stopReporting()).
     void stopReporting();
 
+    // What the last onRigError was about, for its handler to choose what to
+    // suggest by. (Its message includes the operating system's, which is in
+    // the user's language.)
+    enum class Problem
+    {
+        None,
+        NotFound,      // No device at its path or with its ID.
+        Ambiguous,     // More than one with its ID, and none at its path.
+        CannotOpen,    // Found, but couldn't be opened.
+        AccessDenied,  // Found, but the operating system refused access.
+        CannotWrite    // Opened, but the report couldn't be sent.
+    };
+    Problem lastProblem() const;
+
 private:
     std::string devicePath_;
     uint16_t vendorId_;
@@ -94,13 +108,15 @@ private:
 
     std::atomic<bool> connected_;
     std::atomic<int> rigResponseTime_;
+    std::atomic<Problem> lastProblem_;
 
     void connectImpl_();
     void disconnectImpl_();
     void pttImpl_(bool state);
 
     bool writePtt_(bool state, std::string& error);
-    bool findDevice_(std::string& path, std::string& error);
+    bool findDevice_(std::string& path, std::string& error, Problem& problem);
+    void reportError_(Problem problem, std::string const& error);
 };
 
 #endif // CM108_PTT_CONTROLLER_H

@@ -141,12 +141,20 @@ public:
         return devices;
     }
 
-    std::unique_ptr<IHidDevice> open(std::string const& path, std::string& error) override
+    std::unique_ptr<IHidDevice> open(std::string const& path, HidOpenError& error) override
     {
         hid_device* dev = hid_open_path(path.c_str());
         if (dev == nullptr)
         {
-            error = LastError(nullptr);
+            error.message = LastError(nullptr);
+#if defined(__APPLE__)
+            // hidapi gives IOHIDDeviceOpen()'s result in hexadecimal, which,
+            // unlike the rest of the message, isn't translated:
+            // kIOReturnNotPermitted is what macOS returns without Input
+            // Monitoring permission. (On Windows, there's only Windows' own
+            // translated message to go by.)
+            error.accessDenied = error.message.find("0xE00002E2") != std::string::npos;
+#endif // defined(__APPLE__)
             return nullptr;
         }
         return std::make_unique<HidapiDevice>(dev);

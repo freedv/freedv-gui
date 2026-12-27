@@ -933,7 +933,7 @@ void publishPTTInSerialPort(std::shared_ptr<SerialPortInRigController> ptr);
 
 // What to tell the user when CM108 PTT fails, given the controller's error
 // (for the running radio and for Settings' Test PTT alike).
-wxString Cm108ErrorMessage(std::string const& error);
+wxString Cm108ErrorMessage(Cm108PttController::Problem problem, std::string const& error);
 
 // The same for MainFrame's rxIn/rxOut/txIn/txOutSoundDevice, which the
 // Start/Stop worker threads set and clear while the UI thread reads them

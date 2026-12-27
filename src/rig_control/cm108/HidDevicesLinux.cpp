@@ -119,12 +119,14 @@ public:
         return devices;
     }
 
-    std::unique_ptr<IHidDevice> open(std::string const& path, std::string& error) override
+    std::unique_ptr<IHidDevice> open(std::string const& path, HidOpenError& error) override
     {
         int fd = ::open(path.c_str(), O_WRONLY | O_CLOEXEC);
         if (fd < 0)
         {
-            error = std::system_category().message(errno);
+            int err = errno;
+            error.message = std::system_category().message(err);
+            error.accessDenied = (err == EACCES || err == EPERM);
             return nullptr;
         }
         return std::make_unique<HidrawDevice>(fd);

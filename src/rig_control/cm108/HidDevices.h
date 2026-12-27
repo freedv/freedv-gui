@@ -55,6 +55,19 @@ protected:
     IHidDevice() = default;
 };
 
+// Why a device couldn't be opened.
+struct HidOpenError
+{
+    // The operating system's description (in the user's language).
+    std::string message;
+
+    // Whether the operating system refused access to it (as without a udev
+    // rule on Linux, or Input Monitoring permission on macOS), rather than
+    // it not being there or not working. (For choosing what to suggest,
+    // which the message, being translated, can't be relied on for.)
+    bool accessDenied = false;
+};
+
 class IHidDeviceProvider
 {
 public:
@@ -64,7 +77,7 @@ public:
     virtual std::vector<HidDeviceInfo> enumerate() = 0;
 
     // Returns nullptr, with error set, if the device couldn't be opened.
-    virtual std::unique_ptr<IHidDevice> open(std::string const& path, std::string& error) = 0;
+    virtual std::unique_ptr<IHidDevice> open(std::string const& path, HidOpenError& error) = 0;
 
 protected:
     IHidDeviceProvider() = default;

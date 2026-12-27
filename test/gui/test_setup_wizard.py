@@ -862,7 +862,7 @@ def test_tci():
         quit_and_check_log(app)
 
 
-CM108_CONTROLS = ["cbCm108Device", "cbCm108Gpio"]
+CM108_CONTROLS = ["cbCm108Device", "btnCm108Refresh", "cbCm108Gpio"]
 
 
 def test_cm108():
@@ -907,6 +907,15 @@ def test_cm108():
                 label = "C-Media Electronics Inc. USB PnP Sound Device (0d8c:013c) - %s" % radio.path
                 check_equal([item["label"] for item in app.get("wizard.cbCm108Device")["items"]], [label],
                             "Devices listed")
+                check_values(app, {"cbCm108Device": label})
+
+                # One plugged in after the wizard was opened shows up with
+                # Refresh, and what was chosen stays chosen.
+                later = devices.add(product_id=0x0012, product="USB Audio Device")
+                app.click("wizard.btnCm108Refresh")
+                later_label = "USB Audio Device (0d8c:0012) - %s" % later.path
+                check_equal(sorted(item["label"] for item in app.get("wizard.cbCm108Device")["items"]),
+                            sorted([label, later_label]), "Devices listed after Refresh")
                 check_values(app, {"cbCm108Device": label})
                 expected.update(cm108PTTDevicePath=radio.path, cm108PTTVendorId=0x0D8C, cm108PTTProductId=0x013C)
             app.set_value("wizard.cbCm108Gpio", "GPIO4")

@@ -104,6 +104,7 @@ Cm108PttController::Cm108PttController(std::string devicePath, uint16_t vendorId
     , reportedWriteError_(false)
     , connected_(false)
     , rigResponseTime_(0)
+    , lastProblem_(Problem::None)
 {
 }
 
@@ -162,7 +163,19 @@ int Cm108PttController::getRigResponseTimeMicroseconds()
     return rigResponseTime_.load(std::memory_order_relaxed);
 }
 
-bool Cm108PttController::findDevice_(std::string& path, std::string& error)
+Cm108PttController::Problem Cm108PttController::lastProblem() const
+{
+    return lastProblem_.load(std::memory_order_acquire);
+}
+
+void Cm108PttController::reportError_(Problem problem, std::string const& error)
+{
+    // (Before raising the event, for its handlers to see.)
+    lastProblem_.store(problem, std::memory_order_release);
+    onRigError(this, error);
+}
+
+bool Cm108PttController::findDevice_(std::string& path, std::string& error, Problem& problem)
 {
     std::vector<HidDeviceInfo> devices = FindDevices(*provider_);
 
@@ -200,13 +213,17 @@ bool Cm108PttController::findDevice_(std::string& path, std::string& error)
         return true;
     }
 
+    // (Shown after "Couldn't key the radio through the CM108 sound
+    // interface: ", hence "it".)
     if (candidates.empty())
     {
-        error = "the CM108 sound interface wasn't found. Please check that it's plugged in.";
+        problem = Problem::NotFound;
+        error = "it wasn't found. Please check that it's plugged in.";
     }
     else
     {
-        error = "more than one CM108 sound interface was found, and it's not clear which to use. Please choose one in Tools->Options.";
+        problem = Problem::Ambiguous;
+        error = "more than one was found, and it's not clear which to use. Please choose one in Settings->Edit Settings.";
     }
     return false;
 }
@@ -230,16 +247,19 @@ void Cm108PttController::connectImpl_()
 
     std::string path;
     std::string error;
-    if (!findDevice_(path, error))
+    Problem problem = Problem::None;
+    if (!findDevice_(path, error, problem))
     {
-        onRigError(this, error);
+        reportError_(problem, error);
         return;
     }
 
-    std::unique_ptr<IHidDevice> device = provider_->open(path, error);
+    HidOpenError openError;
+    std::unique_ptr<IHidDevice> device = provider_->open(path, openError);
     if (device == nullptr)
     {
-        onRigError(this, "could not open " + path + ": " + error);
+        reportError_(openError.accessDenied ? Problem::AccessDenied : Problem::CannotOpen,
+                     "could not open " + path + ": " + openError.message);
         return;
     }
     device_ = std::move(device);
@@ -249,7 +269,7 @@ void Cm108PttController::connectImpl_()
     if (!writePtt_(false, error))
     {
         device_.reset();
-        onRigError(this, "could not set PTT through " + path + ": " + error);
+        reportError_(Problem::CannotWrite, "could not set PTT through " + path + ": " + error);
         return;
     }
 
@@ -297,7 +317,7 @@ void Cm108PttController::pttImpl_(bool state)
         if (!reportedWriteError_)
         {
             reportedWriteError_ = true;
-            onRigError(this, std::string("could not ") + (state ? "key" : "unkey") + " the radio: " + error);
+            reportError_(Problem::CannotWrite, std::string("could not ") + (state ? "key" : "unkey") + " the radio: " + error);
         }
         return;
     }

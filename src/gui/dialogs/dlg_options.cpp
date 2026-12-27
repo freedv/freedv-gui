@@ -3441,15 +3441,19 @@ void OptionsDlg::OnTestPTT(wxCommandEvent&)
         }
     } else if (m_ckUseCm108PTT->IsChecked()) {
         auto device = m_cm108DeviceList->chosen();
+        int gpioSelection = m_cbCm108Gpio->GetSelection();
+        int gpio = gpioSelection >= 0 ? gpioSelection + Cm108PttController::MIN_GPIO : Cm108PttController::DEFAULT_GPIO;
         std::shared_ptr<Cm108PttController> cm108 =
             std::make_shared<Cm108PttController>(
-                (const char*)device.path.ToUTF8(), (uint16_t)device.vendorId, (uint16_t)device.productId,
-                m_cbCm108Gpio->GetSelection() + Cm108PttController::MIN_GPIO);
+                (const char*)device.path.ToUTF8(), (uint16_t)device.vendorId, (uint16_t)device.productId, gpio);
 
+        // (The problem's read here, on the controller's thread, as it's raised.)
+        auto controller = cm108.get();
         cm108->onRigError += [=, this](IRigController*, std::string const& error) {
+            auto problem = controller->lastProblem();
             gate->run([&]() {
                 CallAfter([=, this]() {
-                    wxMessageBox(Cm108ErrorMessage(error), _("Error"), wxOK | wxICON_ERROR, this);
+                    wxMessageBox(Cm108ErrorMessage(problem, error), _("Error"), wxOK | wxICON_ERROR, this);
                 });
             });
             finish();

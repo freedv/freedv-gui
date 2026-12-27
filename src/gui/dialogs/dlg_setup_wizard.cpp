@@ -124,6 +124,7 @@ SetupWizard::SetupWizard(wxWindow* parent)
     m_ckDTRPos->SetName("wizard.ckDTRPos");
     m_ckCm108->SetName("wizard.ckCm108");
     m_cbCm108Device->SetName("wizard.cbCm108Device");
+    m_btnCm108Refresh->SetName("wizard.btnCm108Refresh");
     m_cbCm108Gpio->SetName("wizard.cbCm108Gpio");
     m_ckUseAnalogModes->SetName("wizard.ckUseAnalogModes");
     m_ckReportingEnable->SetName("wizard.ckReportingEnable");
@@ -165,6 +166,7 @@ SetupWizard::SetupWizard(wxWindow* parent)
     m_ckHamlib->Bind(wxEVT_CHECKBOX,    &SetupWizard::OnHamlibChanged,    this);
     m_ckSerialPTT->Bind(wxEVT_CHECKBOX, &SetupWizard::OnSerialPTTChanged, this);
     m_ckCm108->Bind(wxEVT_CHECKBOX,     &SetupWizard::OnCm108Changed,     this);
+    m_btnCm108Refresh->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { m_cm108DeviceList->refresh(); });
     m_ckTci->Bind(wxEVT_CHECKBOX,       &SetupWizard::OnTciChanged,       this);
     m_cbRigName->Bind(wxEVT_COMBOBOX,   &SetupWizard::OnRigNameChanged,   this);
     // Whether the PTT serial device applies depends on the PTT method.
@@ -417,7 +419,7 @@ wxPanel* SetupWizard::makeRadioPage()
     m_ckCm108->SetToolTip(_("Key the radio through a GPIO pin of a USB sound interface with a C-Media CM108 (or similar) chip"));
     cm108Box->Add(m_ckCm108, 0, static_cast<int>(wxALL), 4);
 
-    wxFlexGridSizer* cGrid = new wxFlexGridSizer(1, 4, 6, 8);
+    wxFlexGridSizer* cGrid = new wxFlexGridSizer(1, 5, 6, 8);
     cGrid->AddGrowableCol(1, 1);
     m_stCm108Device = new wxStaticText(cm108SB, wxID_ANY, _("Device:"));
     cGrid->Add(m_stCm108Device, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
@@ -427,6 +429,10 @@ wxPanel* SetupWizard::makeRadioPage()
     m_cbCm108Device->SetMinSize(wxSize(200, -1));
     cGrid->Add(m_cbCm108Device, 1, static_cast<int>(wxEXPAND) | static_cast<int>(wxALIGN_CENTER_VERTICAL));
     m_cm108DeviceList = std::make_unique<Cm108DeviceList>(m_cbCm108Device);
+    // (For one plugged in after the wizard was opened.)
+    m_btnCm108Refresh = new wxButton(cm108SB, wxID_ANY, _("Refresh"));
+    m_btnCm108Refresh->SetToolTip(_("Look again for USB sound interfaces (e.g. after plugging one in)"));
+    cGrid->Add(m_btnCm108Refresh, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
     m_stCm108Gpio = new wxStaticText(cm108SB, wxID_ANY, _("GPIO:"));
     cGrid->Add(m_stCm108Gpio, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL) | wxALIGN_RIGHT);
     m_cbCm108Gpio = new wxComboBox(cm108SB, wxID_ANY, wxEmptyString,
@@ -1438,6 +1444,7 @@ void SetupWizard::updateRadioState()
     bool cm108 = m_ckCm108->GetValue();
     m_stCm108Device->Enable(cm108);
     m_cbCm108Device->Enable(cm108);
+    m_btnCm108Refresh->Enable(cm108);
     m_stCm108Gpio->Enable(cm108);
     m_cbCm108Gpio->Enable(cm108);
 
@@ -1575,7 +1582,7 @@ void SetupWizard::OnCm108Changed(wxCommandEvent&)
 void SetupWizard::OnTciChanged(wxCommandEvent&)
 {
     // One way of controlling the radio at a time, as for the others here.
-    // (Settings can add serial port PTT alongside TCI.)
+    // (Settings can add serial port or CM108 PTT alongside TCI.)
     if (m_ckTci->GetValue()) {
         m_ckHamlib->SetValue(false);
         m_ckSerialPTT->SetValue(false);

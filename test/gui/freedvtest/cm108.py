@@ -90,8 +90,15 @@ class Cm108Device:
         return history[-1] if history else False
 
     def deny_access(self):
-        """As if a udev rule didn't give the user access."""
+        """As if a udev rule didn't give the user access. (Root has access
+        anyway: see can_deny_access().)"""
         os.chmod(self.path, 0)
+
+
+def can_deny_access():
+    """Whether Cm108Device.deny_access() keeps FreeDV out, which it doesn't
+    when the tests run as root."""
+    return os.geteuid() != 0
 
 
 class Cm108Devices:

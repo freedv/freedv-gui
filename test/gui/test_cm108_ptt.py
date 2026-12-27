@@ -23,7 +23,7 @@ from test_main_window import (audio_devices, check, check_equal, quit_and_check_
                               stop_modem, transmitting, wait_for_transmit)
 
 if sys.platform.startswith("linux"):
-    from freedvtest.cm108 import Cm108Devices
+    from freedvtest.cm108 import Cm108Devices, can_deny_access
 
 CM108_NAME = "C-Media Electronics Inc. USB PnP Sound Device"
 
@@ -174,7 +174,9 @@ def test_errors():
         with freedvtest.start(settings=config, env=devices.env) as app:
             app.wait_for_window("main")
             message = start_with_error(app)
-            check("sound interface wasn't found" in message, "Message displayed is %r" % message)
+            check(message.startswith("Couldn't key the radio through the CM108 sound interface: it wasn't found."),
+                  "Message displayed is %r" % message)
+            check("udev rule" not in message, "Message displayed is %r" % message)
             key(app)
             unkey(app)
             stop_modem(app)
@@ -184,16 +186,19 @@ def test_errors():
         # Not one FreeDV may use (no udev rule giving access).
         denied = devices.add()
         denied.deny_access()
-        with freedvtest.start(settings=cm108_ptt(denied), env=devices.env) as app:
-            app.wait_for_window("main")
-            message = start_with_error(app)
-            check(message.startswith("Couldn't key the radio through the CM108 sound interface: could not open %s: "
-                                     "Permission denied" % denied.path), "Message displayed is %r" % message)
-            check("udev rule" in message, "Message displayed is %r" % message)
-            key(app)
-            unkey(app)
-            stop_modem(app)
-            check_equal(app.quit(), 0, "FreeDV's exit code")
+        if not can_deny_access():
+            print("Skipping the device FreeDV may not use, as root may use any.")
+        else:
+            with freedvtest.start(settings=cm108_ptt(denied), env=devices.env) as app:
+                app.wait_for_window("main")
+                message = start_with_error(app)
+                check(message.startswith("Couldn't key the radio through the CM108 sound interface: could not open %s: "
+                                         "Permission denied" % denied.path), "Message displayed is %r" % message)
+                check("udev rule" in message, "Message displayed is %r" % message)
+                key(app)
+                unkey(app)
+                stop_modem(app)
+                check_equal(app.quit(), 0, "FreeDV's exit code")
 
     with Cm108Devices() as devices, audio_devices():
         # Moved, but there are two like it, and no telling which it was.
@@ -203,7 +208,8 @@ def test_errors():
         with freedvtest.start(settings=config, env=devices.env) as app:
             app.wait_for_window("main")
             message = start_with_error(app)
-            check("more than one CM108 sound interface" in message, "Message displayed is %r" % message)
+            check(message.startswith("Couldn't key the radio through the CM108 sound interface: more than one was found")
+                  and "Settings->Edit Settings" in message, "Message displayed is %r" % message)
             key(app)
             unkey(app)
             stop_modem(app)
@@ -334,13 +340,15 @@ def test_settings_ptt_test():
             app.wait_until(lambda: not radio.pin(1), timeout=5, description="the radio to be unkeyed by GPIO1")
 
             # One that can't be used.
-            radio.deny_access()
-            app.click("settings.buttonTestPTT")
-            app.wait_until(lambda: app.message_boxes(), timeout=10, description="a message to be displayed")
-            boxes = app.message_boxes(clear=True)
-            check(len(boxes) == 1 and "Permission denied" in boxes[0]["message"], "Messages displayed are %r" % boxes)
-            app.wait_until(lambda: app.get("settings.buttonTestPTT")["enabled"], timeout=10,
-                           description="Test PTT to be usable again")
+            if can_deny_access():
+                radio.deny_access()
+                app.click("settings.buttonTestPTT")
+                app.wait_until(lambda: app.message_boxes(), timeout=10, description="a message to be displayed")
+                boxes = app.message_boxes(clear=True)
+                check(len(boxes) == 1 and "Permission denied" in boxes[0]["message"]
+                      and "udev rule" in boxes[0]["message"], "Messages displayed are %r" % boxes)
+                app.wait_until(lambda: app.get("settings.buttonTestPTT")["enabled"], timeout=10,
+                               description="Test PTT to be usable again")
 
             app.click("settings.sdbSizer5Cancel")
             app.wait_for_window_closed("settings")

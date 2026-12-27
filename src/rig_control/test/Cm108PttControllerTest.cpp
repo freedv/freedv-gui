@@ -80,8 +80,10 @@ public:
     std::mutex mtx;
     std::vector<HidDeviceInfo> devices;
     std::map<std::string, std::vector<Report>> reports;
-    std::set<std::string> refuseToOpen;
+    std::set<std::string> refuseToOpen; // As without permission.
+    std::set<std::string> failToOpen;   // For any other reason.
     bool failWrites = false;
+    std::chrono::microseconds writeDelay{0};
     int numOpen = 0;
     int numOpened = 0;
 
@@ -93,12 +95,18 @@ public:
         return devices;
     }
 
-    std::unique_ptr<IHidDevice> open(std::string const& path, std::string& error) override
+    std::unique_ptr<IHidDevice> open(std::string const& path, HidOpenError& error) override
     {
         std::unique_lock<std::mutex> lk(mtx);
         if (refuseToOpen.count(path) > 0)
         {
-            error = "Permission denied";
+            error.message = "Permission denied";
+            error.accessDenied = true;
+            return nullptr;
+        }
+        if (failToOpen.count(path) > 0)
+        {
+            error.message = "Input/output error";
             return nullptr;
         }
         numOpen++;
@@ -131,6 +139,13 @@ private:
 
         bool writeReport(Report const& report, std::string& error) override
         {
+            std::chrono::microseconds delay;
+            {
+                std::unique_lock<std::mutex> lk(owner_.mtx);
+                delay = owner_.writeDelay;
+            }
+            std::this_thread::sleep_for(delay);
+
             std::unique_lock<std::mutex> lk(owner_.mtx);
             if (owner_.failWrites)
             {
@@ -235,6 +250,17 @@ bool ReportsAre(FakeHidDevices& hid, std::string const& path, std::vector<Report
             std::cout << " }";
         }
         std::cout << "; expected " << expected.size() << " different] ";
+        return false;
+    }
+    return true;
+}
+
+bool ProblemIs(Cm108PttController& controller, Cm108PttController::Problem expected)
+{
+    auto problem = controller.lastProblem();
+    if (problem != expected)
+    {
+        std::cout << "[problem was " << (int)problem << "; expected " << (int)expected << "] ";
         return false;
     }
     return true;
@@ -407,7 +433,7 @@ bool doesNotGuessWhenNoneChosen()
 {
     Setup s({ CM108AH, Device("hid:aioc", 0x1209, 0x7388) }, "", 0, 0);
     s.controller->connect();
-    return s.events.errored() && s.hid->numOpened == 0;
+    return s.events.errored() && s.hid->numOpened == 0 && ProblemIs(*s.controller, Cm108PttController::Problem::Ambiguous);
 }
 
 bool doesNotUseOtherKindOfDevice()
@@ -415,19 +441,20 @@ bool doesNotUseOtherKindOfDevice()
     // Chosen, then unplugged; another kind is there.
     Setup s({ KEYBOARD, Device("hid:aioc", 0x1209, 0x7388) }, CM108AH.path, CM108AH.vendorId, CM108AH.productId);
     s.controller->connect();
-    return s.events.errored() && s.hid->numOpened == 0;
+    return s.events.errored() && s.hid->numOpened == 0 && ProblemIs(*s.controller, Cm108PttController::Problem::NotFound);
 }
 
 bool doesNotUseUnsupportedDeviceAtChosenPath()
 {
     Setup s({ KEYBOARD }, KEYBOARD.path, KEYBOARD.vendorId, KEYBOARD.productId);
     s.controller->connect();
-    return s.events.errored() && s.hid->numOpened == 0;
+    return s.events.errored() && s.hid->numOpened == 0 && ProblemIs(*s.controller, Cm108PttController::Problem::NotFound);
 }
 
 bool reportsDeviceThatCannotBeOpened()
 {
     Setup s({ CM108AH }, CM108AH.path, CM108AH.vendorId, CM108AH.productId);
+    if (!ProblemIs(*s.controller, Cm108PttController::Problem::None)) return false;
     s.hid->refuseToOpen.insert(CM108AH.path);
     s.controller->connect();
     if (!s.events.errored()) return false;
@@ -437,7 +464,17 @@ bool reportsDeviceThatCannotBeOpened()
         std::cout << "[error was \"" << s.events.errors[0] << "\"] ";
         return false;
     }
-    return !s.controller->isConnected();
+    return !s.controller->isConnected() && ProblemIs(*s.controller, Cm108PttController::Problem::AccessDenied);
+}
+
+bool reportsDeviceThatFailsToOpen()
+{
+    // (Not for want of permission, so there's nothing to suggest about it.)
+    Setup s({ CM108AH }, CM108AH.path, CM108AH.vendorId, CM108AH.productId);
+    s.hid->failToOpen.insert(CM108AH.path);
+    s.controller->connect();
+    return s.events.errored() && !s.controller->isConnected() &&
+           ProblemIs(*s.controller, Cm108PttController::Problem::CannotOpen);
 }
 
 bool reportsDeviceThatTakesNoReports()
@@ -452,7 +489,7 @@ bool reportsDeviceThatTakesNoReports()
         std::cout << "[left open] ";
         return false;
     }
-    return true;
+    return ProblemIs(*s.controller, Cm108PttController::Problem::CannotWrite);
 }
 
 bool reportsWriteErrorsOnce()
@@ -577,10 +614,22 @@ bool recordsResponseTime()
 {
     Setup s({ CM108AH }, CM108AH.path, CM108AH.vendorId, CM108AH.productId);
     if (s.controller->getRigResponseTimeMicroseconds() != 0) return false;
+    {
+        std::unique_lock<std::mutex> lk(s.hid->mtx);
+        s.hid->writeDelay = 5ms;
+    }
     s.controller->connect();
     s.controller->ptt(true);
     if (!s.events.pttChangesAre({ false, true })) return false;
-    return s.controller->getRigResponseTimeMicroseconds() >= 0;
+
+    // The longest write, which took at least as long as the device did.
+    int time = s.controller->getRigResponseTimeMicroseconds();
+    if (time < 5000 || time > 5000000)
+    {
+        std::cout << "[response time was " << time << " us] ";
+        return false;
+    }
+    return true;
 }
 
 #if defined(__linux__)
@@ -724,7 +773,23 @@ bool hidrawReportsPermissionProblem()
         std::cout << "[error was \"" << events.errors[0] << "\"] ";
         return false;
     }
-    return true;
+    lk.unlock();
+    return ProblemIs(controller, Cm108PttController::Problem::AccessDenied);
+}
+
+bool hidrawReportsOtherOpenProblem()
+{
+    // Listed in sysfs, but with no /dev node (as briefly while it's being
+    // plugged in or out): not a permission problem.
+    FakeHidraw fake;
+    fake.add("hidraw2", CM108_UEVENT);
+    std::filesystem::remove(fake.dev / "hidraw2");
+
+    Events events;
+    Cm108PttController controller((fake.dev / "hidraw2").string(), 0x0D8C, 0x013C, 3, fake.provider());
+    events.listenTo(controller);
+    controller.connect();
+    return events.errored() && ProblemIs(controller, Cm108PttController::Problem::CannotOpen);
 }
 
 #endif // defined(__linux__)
@@ -749,6 +814,7 @@ int main()
     executeTestCase("doesNotUseOtherKindOfDevice", doesNotUseOtherKindOfDevice);
     executeTestCase("doesNotUseUnsupportedDeviceAtChosenPath", doesNotUseUnsupportedDeviceAtChosenPath);
     executeTestCase("reportsDeviceThatCannotBeOpened", reportsDeviceThatCannotBeOpened);
+    executeTestCase("reportsDeviceThatFailsToOpen", reportsDeviceThatFailsToOpen);
     executeTestCase("reportsDeviceThatTakesNoReports", reportsDeviceThatTakesNoReports);
     executeTestCase("reportsWriteErrorsOnce", reportsWriteErrorsOnce);
     executeTestCase("ignoresPttWhenNotConnected", ignoresPttWhenNotConnected);
@@ -764,6 +830,7 @@ int main()
     executeTestCase("hidrawFindsNothingWithoutDriver", hidrawFindsNothingWithoutDriver);
     executeTestCase("hidrawKeysRadio", hidrawKeysRadio);
     executeTestCase("hidrawReportsPermissionProblem", hidrawReportsPermissionProblem);
+    executeTestCase("hidrawReportsOtherOpenProblem", hidrawReportsOtherOpenProblem);
 #endif // defined(__linux__)
     return testResult();
 }
