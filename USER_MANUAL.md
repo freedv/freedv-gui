@@ -1018,7 +1018,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 
 1. Enhancements:
     * Add rig control (PTT, frequency and mode) via TCI, the network interface provided by SDR software such as ExpertSDR, Thetis and AetherSDR. (PR #1679)
-    * Add PTT through a GPIO pin of a CM108-style USB sound interface, as used by many radio interfaces. (PR #XXXX)
+    * Add PTT through a GPIO pin of a CM108-style USB sound interface, as used by many radio interfaces. (PR #1725)
 
 ## V3.0.1 TBD 2027
 
