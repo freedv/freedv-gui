@@ -5,18 +5,18 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: freedv 3.0.0-dev1\n"
+"Project-Id-Version: freedv 3.0.0\n"
 "Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-10-31 14:25-0700\n"
-"PO-Revision-Date: 2026-11-07 20:35+0200\n"
+"POT-Creation-Date: 2026-12-19 19:07-0800\n"
+"PO-Revision-Date: 2026-12-25 12:43+0200\n"
 "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
 "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
 "Language: lv\n"
-"X-Bugs: Report translation errors to the Language-Team address.\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 0 : n%10==1 && n%100!=11 ? 1 : 2);\n"
+"X-Bugs: Report translation errors to the Language-Team address.\n"
 "X-Generator: Poedit 3.10\n"
 
 #: src/gui/controls/MsgListPopup.cpp
@@ -33,7 +33,7 @@ msgstr "Ierakstīšanas iestatījumi"
 
 #: src/gui/dialogs/begin_recording.cpp
 msgid "Recording suffix:"
-msgstr "Ieraksta piedēklis:"
+msgstr "Ieraksta sufikss:"
 
 #: src/gui/dialogs/begin_recording.cpp
 msgid "Recording type:"
@@ -95,7 +95,8 @@ msgstr "Paplašina RADE RX audio līdz 24 kHz. Nepieciešami skaļruņi vai aust
 msgid "Enable"
 msgstr "Iespējot"
 
-#: src/gui/dialogs/dlg_filter.cpp
+#: src/gui/dialogs/dlg_filter.cpp src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Default"
 msgstr "Noklusējums"
 
@@ -255,6 +256,10 @@ msgid "Left Channel Vox Tone"
 msgstr "Kreisā kanāla VOX tonis"
 
 #: src/gui/dialogs/dlg_options.cpp
+msgid "FreeDV is running: CAT and PTT port changes reconnect to the radio when applied."
+msgstr "FreeDV darbojas: lietojot CAT un PTT porta izmaiņas, savienojums ar radio tiks izveidots no jauna."
+
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Hamlib Settings"
 msgstr "Hamlib iestatījumi"
 
@@ -279,16 +284,28 @@ msgid "Serial Rate:"
 msgstr "Seriālais ātrums:"
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Serial Handshake:"
+msgstr "Seriālā plūsmas vadība:"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Flow control on the Hamlib serial port; choose None for radios whose USB interface has no RTS/CTS lines"
+msgstr "Hamlib seriālā porta plūsmas vadība; ja radio USB saskarnei nav RTS/CTS līniju, izvēlieties „Nav”"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "None"
+msgstr "Nav"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Hardware"
+msgstr "Aparatūras"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "PTT uses:"
 msgstr "PTT izmanto:"
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "PTT Serial Device:"
 msgstr "PTT seriālā ierīce:"
-
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "None"
-msgstr "Nav"
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "CAT via Data port"
@@ -553,11 +570,31 @@ msgstr "Saglabāt un atjaunot frekvenci startējot un apturot"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "When checked, Start sets the radio to the frequency FreeDV last used, and Stop returns the radio to the frequency and mode it had before Start. When unchecked, FreeDV shows the radio's current frequency on Start and leaves the radio where it is on Stop."
-msgstr "Ja atzīmēts, Start iestata radio uz frekvenci, ko FreeDV izmantoja pēdējoreiz, un Stop atgriež radio uz frekvenci un režīmu, kāds bija pirms Start. Ja nav atzīmēts, FreeDV startējot parāda radio pašreizējo frekvenci un apturot atstāj radio esošajā stāvoklī."
+msgstr "Ja atzīmēts, „Palaist modemu” iestata radio uz frekvenci, ko FreeDV izmantoja pēdējoreiz, un „Apturēt modemu” atjauno radio frekvenci un režīmu, kāds bija pirms palaišanas. Ja nav atzīmēts, FreeDV palaišanas brīdī parāda radio pašreizējo frekvenci un apturot atstāj radio esošajā stāvoklī."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Frequency entry in kHz"
 msgstr "Frekvences ievade kHz"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Center shows and takes frequencies as the center of the signal, 1.5kHz above the USB dial, including in FreeDV Reporter's Frequency column. Analog mode always shows the dial. Only the display changes: the radio, FreeDV Reporter, PSK Reporter and logs still use the dial frequency."
+msgstr "Izvēloties „Centra”, frekvences tiek rādītas un ievadītas kā signāla centrs — 1,5 kHz virs USB skalas frekvences; tas attiecas arī uz FreeDV Reporter kolonnu „Frekvence”. Analogajā režīmā vienmēr tiek rādīta skalas frekvence. Mainās tikai attēlojums: radio, FreeDV Reporter, PSK Reporter un žurnāli joprojām izmanto skalas frekvenci."
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Show frequencies as:"
+msgstr "Rādāmā frekvence:"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Dial"
+msgstr "Skalas"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Center"
+msgstr "Centra"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "FreeDV is running: frequency/mode control changes reconnect to the radio when applied."
+msgstr "FreeDV darbojas: lietojot frekvences/režīma vadības izmaiņas, savienojums ar radio tiks izveidots no jauna."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Predefined Frequencies"
@@ -631,6 +668,10 @@ msgstr "Vidējot spektra grafiku pa"
 msgid "sample(s)"
 msgstr "paraugu(-iem)"
 
+#: src/gui/dialogs/dlg_options.cpp
+msgid "FreeDV is running: changes on this page briefly restart the audio when applied."
+msgstr "FreeDV darbojas: lietojot šīs lapas izmaiņas, audio uz īsu brīdi tiks pārstartēts."
+
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Input To Computer From Radio:"
 msgstr "Ievade no radio uz datoru:"
@@ -693,7 +734,7 @@ msgstr "Neapstrādāto ierakstu saglabāšanas vieta: "
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Location which to save raw recordings started via the Record button in the main window."
-msgstr "Vieta, kurā saglabāt neapstrādātos ierakstus, kas sākti, izmantojot galvenā loga pogu \"Ierakstīt\"."
+msgstr "Vieta, kurā saglabāt neapstrādātos ierakstus, kas sākti, izmantojot galvenā loga pogu „Ierakstīt”."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Location to save decoded recordings: "
@@ -701,7 +742,7 @@ msgstr "Dekodēto ierakstu saglabāšanas vieta: "
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Location which to save decoded recordings started via the Record button in the main window."
-msgstr "Vieta, kurā saglabāt dekodētos ierakstus, kas sākti, izmantojot galvenā loga pogu \"Ierakstīt\"."
+msgstr "Vieta, kurā saglabāt dekodētos ierakstus, kas sākti, izmantojot galvenā loga pogu „Ierakstīt”."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Modem Options"
@@ -753,7 +794,7 @@ msgstr "Atiestatīt"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Debug: Application Options"
-msgstr "Atkļūdošana: lietojumprogrammas opcijas"
+msgstr "Atkļūdošana: lietotnes opcijas"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Verbose"
@@ -762,6 +803,10 @@ msgstr "Detalizēts"
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Enable Experimental Features"
 msgstr "Iespējot eksperimentālās funkcijas"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "FreeDV is running: FIFO size and Verbose changes briefly restart the audio when applied."
+msgstr "FreeDV darbojas: lietojot FIFO izmēra un opcijas „Detalizēts” izmaiņas, audio uz īsu brīdi tiks pārstartēts."
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Simulated Interference Tone"
@@ -778,6 +823,22 @@ msgstr "Frekvence (Hz):"
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Amplitude (pk): "
 msgstr "Amplitūda (pk): "
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Enter center frequency (MHz):"
+msgstr "Ievadiet centra frekvenci (MHz):"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Enter center frequency (kHz):"
+msgstr "Ievadiet centra frekvenci (kHz):"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Reporting needs a callsign FreeDV Reporter accepts (an amateur radio callsign, e.g. W1AW, 2E0ABC or 3DA0RU) and a valid grid square/locator (e.g. FN31 or FN31pr). Enter them, or turn off reporting, and try again."
+msgstr "Ziņošanai nepieciešams izsaukuma signāls, ko FreeDV Reporter pieņem (radioamatiera izsaukuma signāls, piemēram, W1AW, 2E0ABC vai 3DA0RU), un derīgs režģa kvadrāts/lokators (piemēram, FN31 vai FN31pr). Ievadiet tos vai izslēdziet ziņošanu un mēģiniet vēlreiz."
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_options.h
+msgid "Settings"
+msgstr "Iestatījumi"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Voice Keyer file location"
@@ -810,13 +871,25 @@ msgid "Cancel"
 msgstr "Atcelt"
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Testing of tone based PTT not supported; try PTT after pressing Start on main window"
-msgstr "Uz toni balstīta PTT testēšana netiek atbalstīta; izmēģiniet PTT pēc pogas \"Sākt\" nospiešanas galvenajā logā"
+msgid "FreeDV is running, so Test PTT uses its connection to the radio. Apply the changes on this page first; the radio is then reconnected with them, and Test PTT tests them."
+msgstr "FreeDV darbojas, tāpēc „Pārbaudīt PTT” izmanto tā savienojumu ar radio. Vispirms lietojiet šīs lapas izmaiņas; tad savienojums ar radio tiks izveidots no jauna, un „Pārbaudīt PTT” pārbaudīs jaunos iestatījumus."
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "FreeDV is transmitting. Test PTT once it's back to receiving."
+msgstr "FreeDV pašlaik raida. Pārbaudiet PTT, kad FreeDV būs atgriezies uztveršanas režīmā."
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "FreeDV is running but isn't connected to the radio for PTT. Check the connection, or stop FreeDV and test again."
+msgstr "FreeDV darbojas, bet nav izveidots savienojums ar radio PTT vadībai. Pārbaudiet savienojumu vai apturiet FreeDV un mēģiniet vēlreiz."
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp src/main.cpp
 #: src/ongui.cpp src/util.cpp
 msgid "Error"
 msgstr "Kļūda"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Testing of tone based PTT not supported; try PTT after pressing Start on main window"
+msgstr "Uz toni balstīta PTT testēšana netiek atbalstīta; izmēģiniet PTT pēc pogas „Palaist modemu” nospiešanas galvenajā logā"
 
 #. TRANSLATORS: %s is the error message returned by Hamlib.
 #: src/gui/dialogs/dlg_options.cpp
@@ -872,10 +945,6 @@ msgstr "Lūdzu, vispirms atlasiet audio ievades ierīci."
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Recording"
 msgstr "Ieraksta"
-
-#: src/gui/dialogs/dlg_options.h
-msgid "Settings"
-msgstr "Iestatījumi"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "FreeDV Setup Wizard"
@@ -1042,8 +1111,18 @@ msgid "callsign"
 msgstr "izsaukuma signāls"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
+#, c-format
+msgid "callsign (%s is not an amateur radio callsign FreeDV Reporter accepts)"
+msgstr "izsaukuma signāls (%s nav radioamatiera izsaukuma signāls, ko FreeDV Reporter pieņem)"
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "grid square"
 msgstr "režģa kvadrāts"
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+#, c-format
+msgid "grid square (%s is not a valid grid square/locator)"
+msgstr "režģa kvadrāts (%s nav derīgs režģa kvadrāts/lokators)"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "reporting enabled"
@@ -1071,6 +1150,19 @@ msgstr "Nav importēts: %s."
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Review each page before clicking Finish."
 msgstr "Pārskatiet katru lapu, pirms noklikšķināt uz „Pabeigt”."
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Setup Wizard"
+msgstr "Iestatīšanas vednis"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr MHz"
+msgstr "Centr. MHz"
+
+#. TRANSLATORS: Abbreviation of "Center" (centre frequency).
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr kHz"
+msgstr "Centr. kHz"
 
 #: src/gui/dialogs/freedv_reporter.cpp src/topFrame.cpp
 msgid "Callsign"
@@ -1357,6 +1449,27 @@ msgstr "Maksimālais dīkstāves laiks"
 msgid "QSY request sent to %s"
 msgstr "QSY pieprasījums nosūtīts uz %s"
 
+#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
+msgid "MHz"
+msgstr "MHz"
+
+#: src/gui/dialogs/freedv_reporter.cpp src/main.cpp src/ongui.cpp
+msgid "kHz"
+msgstr "kHz"
+
+#. TRANSLATORS: the first %s is a frequency with its units, e.g.
+#. 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
+#: src/gui/dialogs/freedv_reporter.cpp src/ongui.cpp
+#, c-format
+msgid "%s %s dial"
+msgstr "Skalas frekvence: %s %s"
+
+#. TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "%s dial"
+msgstr "Skalas frekvence: %s"
+
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid ">= (Greater or equal to)"
 msgstr ">= (Lielāks vai vienāds ar)"
@@ -1469,6 +1582,10 @@ msgstr "Frekvence (MHz):"
 msgid "Frequency and DX Call must be filled in in order to log the contact."
 msgstr "Lai reģistrētu kontaktu, ir jānorāda frekvence un DX izsaukums."
 
+#: src/gui/dialogs/log_entry.cpp
+msgid "The frequency isn't a valid frequency."
+msgstr "Norādītā frekvence nav derīga."
+
 #: src/gui/dialogs/log_entry.h
 msgid "Confirm Log Entry"
 msgstr "Apstiprināt žurnāla ierakstu"
@@ -1500,6 +1617,10 @@ msgid_plural "%d seconds remaining"
 msgstr[0] "%d sekunžu atlicis"
 msgstr[1] "%d sekunde atlikusi"
 msgstr[2] "%d sekundes atlikušas"
+
+#: src/gui/util/CallsignEntry.h
+msgid "Not a callsign FreeDV Reporter accepts, so it will not be saved. An amateur radio callsign has a digit after its first one to three characters and ends in a letter (e.g. W1AW, 2E0ABC or 3DA0RU)."
+msgstr "FreeDV Reporter šādu izsaukuma signālu nepieņem, tāpēc tas netiks saglabāts. Radioamatiera izsaukuma signālā aiz pirmajām 1–3 rakstzīmēm ir cipars, un tas beidzas ar burtu (piemēram, W1AW, 2E0ABC vai 3DA0RU)."
 
 #: src/gui/util/GridSquare.cpp
 msgid "ENE"
@@ -1565,33 +1686,21 @@ msgstr "R"
 msgid "WNW"
 msgstr "RZR"
 
+#: src/gui/util/GridSquareEntry.h
+msgid "Not a valid grid square/locator, so it will not be saved. A locator is two letters A-R, optionally followed by two digits, two letters A-X and two more digits (e.g. FN31 or FN31pr)."
+msgstr "Režģa kvadrāts/lokators nav derīgs, tāpēc tas netiks saglabāts. Lokators ir divi burti A–R, aiz kuriem var būt divi cipari, divi burti A–X un vēl divi cipari (piemēram, FN31 vai FN31pr)."
+
 #: src/main.cpp
 msgid "Use different configuration file instead of the default."
 msgstr "Izmantot citu konfigurācijas failu noklusējuma vietā."
 
 #: src/main.cpp
 msgid "Application Expired"
-msgstr "Lietojumprogrammas derīguma termiņš beidzies"
+msgstr "Lietotnes derīguma termiņš beidzies"
 
 #: src/main.cpp
 msgid "This version of FreeDV has expired. Please download a new version from freedv.org."
 msgstr "Šīs FreeDV versijas derīguma termiņš ir beidzies. Lūdzu, lejupielādējiet jaunu versiju no freedv.org."
-
-#: src/main.cpp src/ongui.cpp
-msgid "Radio Freq. (kHz)"
-msgstr "Radio frekvence (kHz)"
-
-#: src/main.cpp src/ongui.cpp
-msgid "kHz"
-msgstr "kHz"
-
-#: src/main.cpp src/ongui.cpp src/topFrame.cpp
-msgid "Radio Freq. (MHz)"
-msgstr "Radio frekvence (MHz)"
-
-#: src/main.cpp src/ongui.cpp
-msgid "MHz"
-msgstr "MHz"
 
 #: src/main.cpp src/ongui.cpp
 msgid "Turn On"
@@ -1606,7 +1715,7 @@ msgstr "Izslēgt"
 msgid "Toggle Voice Keyer using file %s. Right-click for additional options."
 msgstr "Pārslēgt balss manipulatoru, izmantojot failu %s. Noklikšķiniet ar peles labo pogu, lai skatītu papildu opcijas."
 
-#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV1, 700D).
+#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV2, 700D).
 #: src/main.cpp src/topFrame.cpp
 #, c-format
 msgid "Mode: %s"
@@ -1716,7 +1825,7 @@ msgstr "No mikrofona"
 
 #: src/main.cpp
 msgid "Frm Decoder"
-msgstr "No dekodera"
+msgstr "No dekodētāja"
 
 #: src/main.cpp
 msgid "AGC dB"
@@ -1728,7 +1837,7 @@ msgstr "&Izmantot citu balss manipulatora failu..."
 
 #: src/main.cpp
 msgid "&Record new voice keyer file..."
-msgstr "&Ierakstīt jaunu balss manipulatora failu..."
+msgstr "Ie&rakstīt jaunu balss manipulatora failu..."
 
 #: src/main.cpp
 msgid "Monitor transmitted audio"
@@ -1736,23 +1845,23 @@ msgstr "Pārraudzīt pārraidīto audio"
 
 #: src/main.cpp
 msgid "Adjust Monitor Volume..."
-msgstr "Noregulēt monitora skaļumu..."
-
-#: src/main.cpp
-msgid "Reporting requires a valid callsign and grid square in Tools->Settings. Reporting will be disabled."
-msgstr "Ziņošanai nepieciešams derīgs izsaukuma signāls un režģa kvadrāts sadaļā Rīki->Iestatījumi. Ziņošana tiks atspējota."
+msgstr "Noregulēt monitorēšanas skaļumu..."
 
 #: src/main.cpp
 msgid "Microphone permissions must be granted to FreeDV for it to function properly."
 msgstr "FreeDV ir jāpiešķir mikrofona atļaujas, lai tas darbotos pareizi."
 
 #: src/main.cpp
-msgid "&Stop Modem"
-msgstr "A&pturēt modemu"
+msgid "Reporting requires a valid callsign and grid square in Tools->Settings. Reporting will be disabled."
+msgstr "Ziņošanai nepieciešams derīgs izsaukuma signāls un režģa kvadrāts sadaļā Rīki->Iestatījumi. Ziņošana tiks atspējota."
 
 #: src/main.cpp src/topFrame.cpp
 msgid "&Start Modem"
 msgstr "&Palaist modemu"
+
+#: src/main.cpp
+msgid "&Stop Modem"
+msgstr "A&pturēt modemu"
 
 #: src/main.cpp
 msgid "No Sound Cards configured, use Tools->Settings to configure"
@@ -1818,17 +1927,51 @@ msgstr ""
 msgid "Low Sample Rate"
 msgstr "Zema iztveršanas frekvence"
 
+#: src/main.cpp
+#, c-format
+msgid ""
+"FreeDV Reporter refused to let \"%s\" report, so your station won't be reported. The other stations are still shown.\n"
+"\n"
+"FreeDV Reporter accepts amateur radio callsigns only (e.g. W1AW, 2E0ABC or 3DA0RU). Correct the callsign in Settings->Edit Settings."
+msgstr ""
+"FreeDV Reporter atteicās pieņemt ziņojumus no \"%s\", tāpēc par jūsu staciju netiks ziņots. Pārējās stacijas joprojām tiek rādītas.\n"
+"\n"
+"FreeDV Reporter pieņem tikai radioamatieru izsaukuma signālus (piemēram, W1AW, 2E0ABC vai 3DA0RU). Izlabojiet izsaukuma signālu sadaļā Iestatījumi->Rediģēt iestatījumus."
+
+#: src/main.cpp
+#, c-format
+msgid ""
+"\n"
+"\n"
+"The server said: %s"
+msgstr ""
+"\n"
+"\n"
+"Servera atbilde: %s"
+
+#. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
+#: src/main.cpp
+#, c-format
+msgid "%s has requested that you QSY to %s kHz %s."
+msgstr "%s lūdz jums pārslēgties uz %s kHz %s."
+
 #. TRANSLATORS: First %s is a callsign, second %s is a frequency.
 #: src/main.cpp
 #, c-format
 msgid "%s has requested that you QSY to %s kHz."
-msgstr "%s ir pieprasījis, lai jūs pārslēgtos uz %s kHz."
+msgstr "%s lūdz jums pārslēgties uz %s kHz."
+
+#. TRANSLATORS: First %s is a callsign, second %s is a frequency and third %s is the sideband (USB or LSB).
+#: src/main.cpp
+#, c-format
+msgid "%s has requested that you QSY to %s MHz %s."
+msgstr "%s lūdz jums pārslēgties uz %s MHz %s."
 
 #. TRANSLATORS: First %s is a callsign, second %s is a frequency.
 #: src/main.cpp
 #, c-format
 msgid "%s has requested that you QSY to %s MHz."
-msgstr "%s ir pieprasījis, lai jūs pārslēgtos uz %s MHz."
+msgstr "%s lūdz jums pārslēgties uz %s MHz."
 
 #. TRANSLATORS: %s is the QSY request message.
 #: src/main.cpp
@@ -1871,7 +2014,7 @@ msgstr ""
 "Izveidojuši David Witten KD0EAG un David Rowe VK5DGR (2012).  Pašlaik uztur Mooneer Salem K6AQ un David Rowe VK5DGR.\n"
 "\n"
 "freedv-gui versija: %s\n"
-"freedv-gui git hash: %s\n"
+"freedv-gui git hešs: %s\n"
 "Izmanto %s\n"
 
 #: src/ongui.cpp
@@ -1885,7 +2028,7 @@ msgstr "nezināms"
 
 #: src/ongui.cpp
 msgid "The radio's model is empty. This is likely due to changes in Hamlib between FreeDV releases. Please click Stop Modem, double-check your CAT settings and push Start Modem again."
-msgstr "Radio modelis nav norādīts. Tas, visticamāk, ir saistīts ar izmaiņām Hamlib starp FreeDV laidieniem. Lūdzu, noklikšķiniet uz \"Apturēt modemu\", vēlreiz pārbaudiet CAT iestatījumus un vēlreiz nospiediet \"Palaist modemu\"."
+msgstr "Radio modelis nav norādīts. Tas, visticamāk, ir saistīts ar izmaiņām Hamlib starp FreeDV laidieniem. Lūdzu, noklikšķiniet uz „Apturēt modemu”, vēlreiz pārbaudiet CAT iestatījumus un vēlreiz nospiediet „Palaist modemu”."
 
 #. TRANSLATORS: %s is the error message returned by Hamlib.
 #: src/ongui.cpp
@@ -1974,13 +2117,13 @@ msgid "Switch to A&nalog"
 msgstr "Pārslēgt uz a&nalogo"
 
 #: src/ongui.cpp
+msgid "&Add frequency to list"
+msgstr "&Pievienot frekvenci sarakstam"
+
+#: src/ongui.cpp
 #, c-format
 msgid "&Add %s%s to list"
 msgstr "&Pievienot %s%s sarakstam"
-
-#: src/ongui.cpp
-msgid "&Add frequency to list"
-msgstr "&Pievienot frekvenci sarakstam"
 
 #: src/ongui.cpp
 msgid "&Cut"
@@ -1998,6 +2141,22 @@ msgstr "Ie&līmēt"
 #, c-format
 msgid "&Delete %s%s from list"
 msgstr "&Dzēst %s%s no saraksta"
+
+#: src/ongui.cpp
+msgid "Center Freq. (MHz)"
+msgstr "Centra frekvence (MHz)"
+
+#: src/ongui.cpp
+msgid "Center Freq. (kHz)"
+msgstr "Centra frekvence (kHz)"
+
+#: src/ongui.cpp src/topFrame.cpp
+msgid "Radio Freq. (MHz)"
+msgstr "Radio frekvence (MHz)"
+
+#: src/ongui.cpp
+msgid "Radio Freq. (kHz)"
+msgstr "Radio frekvence (kHz)"
 
 #: src/ongui.cpp
 msgid "Export FreeDV Configuration"
@@ -2025,7 +2184,7 @@ msgstr "Atlasīto failu neizdevās parsēt kā FreeDV konfigurāciju."
 
 #: src/ongui.cpp
 msgid "This will load the default FreeDV configuration. Are you sure?"
-msgstr "Tiks ielādēta FreeDV noklusējuma konfigurācija. Vai esat pārliecināts?"
+msgstr "Tiks ielādēta FreeDV noklusējuma konfigurācija. Vai tiešām turpināt?"
 
 #: src/ongui.cpp
 msgid "Load Default Configuration"
@@ -2067,7 +2226,7 @@ msgstr "Atskaņo failu %s kā radio ievadi"
 
 #: src/playrec.cpp
 msgid "Stop Play File - From Radio..."
-msgstr "Apturēt faila atskaņošanu — no radio..."
+msgstr "Apturēt faila atskaņošanu - no radio..."
 
 #: src/playrec.cpp
 #, c-format
@@ -2380,7 +2539,7 @@ msgstr "Lūdzu, pārliecinieties, vai neviena cita lietotne neizmanto šo portu.
 
 #: src/util.cpp
 msgid "Please ensure that you have permission to access the port. Adding yourself to the 'dialout' group (and logging out/back in) along with reattaching your radio to your PC will typically ensure this."
-msgstr "Lūdzu, pārliecinieties, vai jums ir tiesības piekļūt šim portam. To parasti var nodrošināt, pievienojot savu kontu grupai 'dialout' (un izrakstoties no sistēmas un piesakoties no jauna), kā arī atkārtoti pievienojot radio datoram."
+msgstr "Lūdzu, pārliecinieties, vai jums ir tiesības piekļūt šim portam. To parasti var nodrošināt, pievienojot savu kontu grupai 'dialout' (un izrakstoties no sistēmas un pierakstoties no jauna), kā arī atkārtoti pievienojot radio datoram."
 
 #: src/util.cpp
 msgid "Please ensure that you have permission to access the port."
