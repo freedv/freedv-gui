@@ -323,6 +323,7 @@ class OptionsDlg : public wxDialog
         void PTTUseTciClicked(wxCommandEvent& event);
         void PTTUseCm108Clicked(wxCommandEvent& event);
         void OnCm108Refresh(wxCommandEvent& event);
+        void OnTciServerChanged(wxCommandEvent& event);
         void PTTUseSerialInputClicked(wxCommandEvent& event);
         void HamlibRigNameChanged(wxCommandEvent& event);
         void OnHamlibSerialPortChanged(wxCommandEvent& event);
@@ -351,6 +352,9 @@ class OptionsDlg : public wxDialog
          void populateBaudRateList(int min = 0, int max = 0);
 
          void populateAudioDeviceList(wxListCtrl* list, IAudioEngine::AudioDirection direction);
+         void repopulateAudioDeviceLists_();
+         void updateTciAudioServer_();
+         void updateTciAudioDevices_();
          void selectListDevice(wxListCtrl* list, wxTextCtrl* tc, const wxString& devName);
          void onAudioDeviceSelected(wxListCtrl* list, wxTextCtrl* tc, long index);
          static wxString getSelectedAudioDeviceName(wxTextCtrl* tc);
@@ -380,6 +384,7 @@ class OptionsDlg : public wxDialog
          void wrapRunningNote_(RunningNote& entry);
          void fitNotebookToPages_();
          bool isTesting_;
+         bool tciAudioListed_ = false; // whether the audio device lists have the TCI sound device
          std::thread* m_audioPlotThread;
 
          // What a Test PTT's thread waits on. The dialog keeps hold of them so
