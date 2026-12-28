@@ -234,7 +234,7 @@ def test_ptt_test():
             app.menu("Settings/Edit Settings...")
             app.wait_for_window("settings")
             app.set_value("settings.notebook", "Radio")
-            check_equal(app.get("settings.ckUseTci")["value"], True, "TCI chosen")
+            check_equal(app.get("settings.chRigControl").get("data"), "tci", "TCI chosen")
 
             for attempt in range(2):
                 app.click("settings.buttonTestPTT")

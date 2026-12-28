@@ -38,15 +38,16 @@ Note that you can always return to this dialog by going to *Settings->Setup Wiza
 
 ### CAT/PTT control
 
-Setup Wizard supports four methods of radio control:
+The Setup Wizard's Radio Control page offers these ways of controlling the radio, one
+at a time, in its "Radio control" list:
 
-1. No radio control (e.g. using a VOX audio device such as SignaLink),
-2. Hamlib, OmniRig or TCI CAT control,
+1. None: no radio control (e.g. using a VOX audio device such as SignaLink),
+2. Hamlib, OmniRig (Windows only) or TCI CAT control,
 3. Serial port PTT control, and
 4. CM108 GPIO PTT control.
 
-Simply select the option that matches your radio setup and the required fields will
-appear. For Hamlib, these are typically the type of radio you're using as well as the
+Simply choose the one that matches your radio setup and its settings will appear below
+the list. For Hamlib, these are typically the type of radio you're using as well as the
 serial port it's connected to (or TCP/IP hostname:port). Serial port PTT control requires 
 the serial port your radio is using as well as whether your radio's PTT is triggered
 via the RTS or DTR pin (and the required polarity for either). TCI needs the host and
@@ -154,15 +155,22 @@ Plugging your radio directly into the computer, with the other audio devices on 
 
 ### CAT/PTT Configuration
 
-The Tools->CAT and PTT Config dialog supports these ways to control PTT on
-your radio:
+The Radio tab of Settings->Edit Settings supports these ways to control PTT on
+your radio. Except for the VOX tone, one of them is chosen in the "Radio control"
+list, and only its settings are shown below the list:
 
-+ VOX: sends a tone to the left channel of the Transmit/To Radio sound card
++ VOX: sends a tone to the left channel of the Transmit/To Radio sound card ("Left
+  Channel Vox Tone", which goes with any of the others; choose "None" to key the radio
+  with only the tone, or with the radio's own VOX)
 + Hamlib: support for many different radios via the Hamlib library and a serial port (or via TCP/IP for some devices, e.g. SDRs or FLrig/rigctld).
 + Serial Port: direct access to the serial port pins
 + OmniRig (Windows only): control via the OmniRig COM server
 + TCI: control via the TCI (Transceiver Control Interface) server built into SDR software such as ExpertSDR, Thetis or AetherSDR (see [TCI](#tci) below)
 + CM108 GPIO: keys the radio through a GPIO pin of a USB sound interface with a C-Media CM108 (or similar) chip (see [CM108 GPIO PTT](#cm108-gpio-ptt) below)
+
+Older versions of FreeDV could combine serial port or CM108 GPIO PTT with OmniRig or TCI
+following the radio's frequency. Settings made that way are shown, and saved, as the
+serial port or CM108 GPIO PTT that keyed the radio.
 
 You may also optionally configure an additional serial port for PTT input.
 This can be useful for interfacing devices like foot switches to 
@@ -211,9 +219,9 @@ using the command line ```rigctl``` program.
 TCI is a network protocol (running over a WebSocket) that SDR software such as
 ExpertSDR (SunSDR), Thetis (Apache Labs/Hermes Lite), AetherSDR (FlexRadio) and
 others, as well as servers for conventional radios, provide for control by other
-programs. To use it, enable the TCI server in your SDR software, then check "Enable
-CAT control via TCI" on the Radio tab of Settings->Edit Settings (or on the Setup
-Wizard's CAT/PTT page) and enter:
+programs. To use it, enable the TCI server in your SDR software, then choose "TCI" in
+the "Radio control" list on the Radio tab of Settings->Edit Settings (or on the Setup
+Wizard's Radio Control page) and enter:
 
 + Host: the name or IP address of the computer running the SDR software (`localhost`
   if it's the same computer as FreeDV),
@@ -223,19 +231,16 @@ Wizard's CAT/PTT page) and enter:
   the first.
 
 FreeDV then uses TCI to key the radio as well as to follow and change its frequency
-and mode, as it does with Hamlib (see Settings->Edit Settings->Rig Control). TCI can
-be combined with serial port PTT, in which case the serial port keys the radio and TCI
-only follows and changes its frequency and mode.
+and mode, as it does with Hamlib (see Settings->Edit Settings->Rig Control).
 
 The radio's audio can be exchanged over TCI as well, in place of sound devices (or
-the virtual audio devices that come with your SDR software): once TCI is enabled, a
+the virtual audio devices that come with your SDR software): once TCI is chosen, a
 sound device named "TCI" can be chosen as the *Input To Computer From Radio* device
 (RX Audio tab) and the *Output From Computer To Radio* device (TX Audio tab). In the
-Setup Wizard, it's offered on the audio pages once TCI is checked on the CAT/PTT page,
-which comes before them. It's the audio of the transceiver chosen above,
+Setup Wizard, it's offered on the audio pages once TCI is chosen on the Radio Control
+page, which comes before them. It's the audio of the transceiver chosen above,
 in mono at 48 kHz. When TCI is the To Radio device, FreeDV keys the radio with TCI as
-the source of the audio to transmit, so TCI has to key the radio (not serial port PTT)
-for that audio to be transmitted.
+the source of the audio to transmit.
 
 #### CM108 GPIO PTT
 
@@ -243,9 +248,8 @@ Many radio interfaces are built around a USB sound chip from C-Media's CM108 fam
 (CM108, CM108AH, CM108B, CM109, CM119, CM119A, CM119B), or one that works the same way
 (SSS1621/SSS1623, or the AIOC "All-In-One-Cable"), with one of the chip's GPIO pins
 wired to the radio's PTT line. FreeDV can key the radio through that pin, as Hamlib
-and Direwolf can: check "Use CM108 GPIO PTT" in the "CM108 PTT Settings" section of
-the Radio tab of Settings->Edit Settings (or "Enable CM108 GPIO PTT" on the Setup
-Wizard's CAT/PTT page) and choose:
+and Direwolf can: choose "CM108 GPIO PTT" in the "Radio control" list on the Radio tab
+of Settings->Edit Settings (or on the Setup Wizard's Radio Control page) and choose:
 
 + Device: the sound interface. Those plugged in are listed by name and USB ID (with
   the device's name in the operating system, e.g. `/dev/hidraw2` on Linux). Push
@@ -255,9 +259,7 @@ Wizard's CAT/PTT page) and choose:
   check your interface's documentation.
 
 The pin is set high to transmit. The sound interface is still chosen separately as
-the From Radio and To Radio sound devices on the Audio tab. Like serial port PTT,
-CM108 GPIO PTT can be combined with OmniRig or TCI, which then only follow and change
-the radio's frequency and mode, but not with Hamlib or serial port PTT.
+the From Radio and To Radio sound devices on the Audio tab.
 
 On Linux, FreeDV needs permission to write to the interface's `/dev/hidraw` device,
 which by default only root has. The same udev rule as for Hamlib or Direwolf gives
@@ -1026,6 +1028,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 1. Enhancements:
     * Add support for TCI (Transceiver Control Interface). (PR #1679, #1681) - thanks @sq9fk!
     * Add PTT through a GPIO pin of a CM108-style USB sound interface, as used by many radio interfaces. (PR #1725)
+    * Choose how the radio is controlled from a list in Settings and the Setup Wizard, which shows only the chosen way's settings. (PR #1725)
 
 ## V3.0.1 TBD 2027
 

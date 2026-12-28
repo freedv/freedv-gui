@@ -61,6 +61,8 @@ def name(control):
 
 
 def value(app, control):
+    if control == RIG_CONTROL:
+        return app.get(name(control)).get("data")
     return app.get(name(control))["value"]
 
 
@@ -68,8 +70,18 @@ def label(app, control):
     return app.get(name(control))["label"].replace("&", "")
 
 
+# How the radio is controlled, chosen in the Radio tab's list (by the name
+# attached to each item): "none", "hamlib", "omnirig" (Windows only), "tci",
+# "serial" or "cm108". set_value() and check_values() take these as
+# "chRigControl"'s value.
+RIG_CONTROL = "chRigControl"
+
+
 def set_value(app, control, new_value):
-    app.set_value(name(control), new_value)
+    if control == RIG_CONTROL:
+        app.set_value(name(control), data=new_value)
+    else:
+        app.set_value(name(control), new_value)
 
 
 def check_values(app, expected):
@@ -80,6 +92,11 @@ def check_values(app, expected):
 def check_enabled(app, controls, enabled):
     for control in controls:
         check_equal(app.get(name(control))["enabled"], enabled, control + " enabled")
+
+
+def check_shown(app, controls, shown):
+    for control in controls:
+        check_equal(app.get(name(control))["shown"], shown, control + " shown")
 
 
 def open_settings(app, tab=None):
@@ -506,6 +523,8 @@ def find_rig(app, rig):
 HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbSerialHandshake", "cbPttMethod"]
 SERIAL_PTT_CONTROLS = ["cbCtlDevicePath", "rbUseRTS", "ckRTSPos", "rbUseDTR", "ckDTRPos"]
 PTT_INPUT_CONTROLS = ["cbCtlDevicePathPttIn", "ckCTSPos"]
+CM108_CONTROLS = ["cbCm108Device", "btnCm108Refresh", "cbCm108Gpio"]
+TCI_CONTROLS = ["tcTciHost", "tcTciPort", "cbTciTrx"]
 
 
 def test_radio():
@@ -521,12 +540,23 @@ def test_radio():
             check_equal([port for port in other_serial_ports() if port not in listed], [],
                         "Serial ports missing from %s" % control)
 
-        # Nothing's usable until the way of keying the radio is chosen.
-        check_values(app, {"ckUseHamlibPTT": False, "ckUseSerialPTT": False, "ckUsePTTInput": False})
+        # The ways of controlling the radio, one at a time.
+        expected = ["None", "Hamlib"] + (["OmniRig"] if sys.platform == "win32" else []) + \
+            ["TCI", "Serial port PTT", "CM108 GPIO PTT"]
+        check_equal([item["label"] for item in app.get(name(RIG_CONTROL))["items"]], expected,
+                    "Ways of controlling the radio")
+
+        # Only the chosen one's settings are shown (and usable), so with
+        # none chosen, none are; PTT input's always are.
+        check_values(app, {RIG_CONTROL: "none", "ckUsePTTInput": False})
+        check_shown(app, HAMLIB_CONTROLS + SERIAL_PTT_CONTROLS + CM108_CONTROLS + TCI_CONTROLS, False)
+        check_shown(app, ["ckUsePTTInput"] + PTT_INPUT_CONTROLS, True)
         check_enabled(app, HAMLIB_CONTROLS + ["cbPttSerialPort", "buttonTestPTT"], False)
         check_enabled(app, SERIAL_PTT_CONTROLS + PTT_INPUT_CONTROLS, False)
 
-        set_value(app, "ckUseHamlibPTT", True)
+        set_value(app, RIG_CONTROL, "hamlib")
+        check_shown(app, HAMLIB_CONTROLS, True)
+        check_shown(app, SERIAL_PTT_CONTROLS + CM108_CONTROLS + TCI_CONTROLS, False)
         check_enabled(app, HAMLIB_CONTROLS + ["buttonTestPTT"], True)
         check_enabled(app, SERIAL_PTT_CONTROLS, False)
 
@@ -570,19 +600,22 @@ def test_radio():
         check_values(app, {"cbSerialHandshake": "Default"})
         set_value(app, "cbSerialHandshake", "None")
 
-        # Hamlib and serial port PTT can't both be used...
-        set_value(app, "ckUseSerialPTT", True)
-        check_values(app, {"ckUseHamlibPTT": False})
+        # Serial port PTT's settings take Hamlib's place, and the other way
+        # round...
+        set_value(app, RIG_CONTROL, "serial")
+        check_shown(app, HAMLIB_CONTROLS, False)
+        check_shown(app, SERIAL_PTT_CONTROLS, True)
         check_enabled(app, HAMLIB_CONTROLS + ["cbPttSerialPort"], False)
         check_enabled(app, SERIAL_PTT_CONTROLS + ["buttonTestPTT"], True)
-        set_value(app, "ckUseHamlibPTT", True)
-        check_values(app, {"ckUseSerialPTT": False})
+        set_value(app, RIG_CONTROL, "hamlib")
+        check_shown(app, HAMLIB_CONTROLS, True)
+        check_shown(app, SERIAL_PTT_CONTROLS, False)
         check_enabled(app, HAMLIB_CONTROLS + ["cbPttSerialPort"], True)
         check_enabled(app, SERIAL_PTT_CONTROLS, False)
 
-        # ...but PTT input goes with either, or neither.
+        # ...and PTT input goes with any of them, or none.
         set_value(app, "ckUsePTTInput", True)
-        check_values(app, {"ckUseHamlibPTT": True})
+        check_values(app, {RIG_CONTROL: "hamlib"})
         check_enabled(app, PTT_INPUT_CONTROLS, True)
         set_value(app, "cbCtlDevicePathPttIn", "/dev/ttyFreeDVTest3")
         set_value(app, "ckCTSPos", True)
@@ -618,9 +651,9 @@ def test_radio():
         set_value(app, "cbSerialRate", "19200")
 
         hamlib_values = {
-            "ckUseHamlibPTT": True, "cbRigName": icom, "cbSerialPort": "/dev/ttyFreeDVTest2", "cbSerialRate": "19200",
+            RIG_CONTROL: "hamlib", "cbRigName": icom, "cbSerialPort": "/dev/ttyFreeDVTest2", "cbSerialRate": "19200",
             "tcIcomCIVHex": "94", "cbPttMethod": "RTS", "cbPttSerialPort": "/dev/ttyFreeDVTest1",
-            "ckForceRTSOn": True, "ckForceDTROn": False, "ckUseSerialPTT": False,
+            "ckForceRTSOn": True, "ckForceDTROn": False,
             "ckUsePTTInput": True, "cbCtlDevicePathPttIn": "/dev/ttyFreeDVTest3", "ckCTSPos": True,
             "cbSerialHandshake": "None",
         }
@@ -638,7 +671,7 @@ def test_radio():
 
         # Serial port PTT instead, and the default serial rate.
         set_value(app, "cbSerialRate", "default")
-        set_value(app, "ckUseSerialPTT", True)
+        set_value(app, RIG_CONTROL, "serial")
         set_value(app, "cbCtlDevicePath", "/dev/ttyFreeDVTest4")
         app.click(name("rbUseDTR"))
         check_values(app, {"rbUseDTR": True, "rbUseRTS": False})
@@ -656,7 +689,7 @@ def test_radio():
 
         open_settings(app, "Radio")
         check_values(app, {
-            "ckUseHamlibPTT": False, "ckUseSerialPTT": True, "cbCtlDevicePath": "/dev/ttyFreeDVTest4",
+            RIG_CONTROL: "serial", "cbCtlDevicePath": "/dev/ttyFreeDVTest4",
             "rbUseDTR": True, "rbUseRTS": False, "ckDTRPos": True, "ckRTSPos": False, "ckUsePTTInput": False,
             "ckLeftChannelVoxTone": True, "cbRigName": icom, "cbSerialRate": "default",
         })
@@ -669,7 +702,7 @@ def test_radio():
 
 def test_ptt_test():
     """The Radio tab's Test PTT button."""
-    everything_else = ["ckUseHamlibPTT", "ckUseSerialPTT", "ckUsePTTInput", "ckLeftChannelVoxTone",
+    everything_else = [RIG_CONTROL, "ckUsePTTInput", "ckLeftChannelVoxTone",
                        "sdbSizer5OK", "sdbSizer5Cancel", "sdbSizer5Apply"]
 
     def wait_for_test_to_finish(app):
@@ -682,7 +715,7 @@ def test_ptt_test():
 
         # A radio that works: Hamlib's "Dummy" rig. It's keyed for a second,
         # during which nothing else can be done.
-        set_value(app, "ckUseHamlibPTT", True)
+        set_value(app, RIG_CONTROL, "hamlib")
         set_value(app, "cbRigName", find_rig(app, "Hamlib Dummy"))
         app.click(name("buttonTestPTT"))
         check_enabled(app, ["buttonTestPTT"] + everything_else, False)
@@ -733,7 +766,7 @@ def test_ptt_test():
               "Unexpected message: %r" % messages[0])
 
         # A serial port that isn't there.
-        set_value(app, "ckUseSerialPTT", True)
+        set_value(app, RIG_CONTROL, "serial")
         set_value(app, "cbCtlDevicePath", "/dev/ttyFreeDVTestMissing")
         app.click(name("buttonTestPTT"))
         wait_for_test_to_finish(app)
@@ -743,7 +776,7 @@ def test_ptt_test():
 
         # Somewhere that FreeDV can't check for itself beforehand: what goes
         # wrong is whatever Hamlib or the system says did.
-        set_value(app, "ckUseHamlibPTT", True)
+        set_value(app, RIG_CONTROL, "hamlib")
         set_value(app, "cbRigName", find_rig(app, "Hamlib NET rigctl"))
         set_value(app, "cbSerialPort", "127.0.0.1:9")
         set_value(app, "cbSerialRate", "9600")
@@ -755,7 +788,7 @@ def test_ptt_test():
               and messages[0].endswith("Make sure the Hamlib serial Device, Rate, and Params match your radio"),
               "Unexpected message: %r" % messages[0])
 
-        set_value(app, "ckUseSerialPTT", True)
+        set_value(app, RIG_CONTROL, "serial")
         set_value(app, "cbCtlDevicePath", "freedv-test-no-such-port")
         app.click(name("buttonTestPTT"))
         wait_for_test_to_finish(app)
@@ -779,8 +812,6 @@ def test_ptt_test():
         check_equal(errors, [], "Errors logged by FreeDV")
 
 
-TCI_CONTROLS = ["tcTciHost", "tcTciPort", "cbTciTrx"]
-
 
 def test_tci():
     """The Radio tab's TCI settings."""
@@ -788,24 +819,23 @@ def test_tci():
         open_settings(app, "Radio")
 
         # The defaults, unusable until TCI's chosen.
-        check_values(app, {"ckUseTci": False, "tcTciHost": "localhost", "tcTciPort": "40001", "cbTciTrx": "1"})
+        check_values(app, {RIG_CONTROL: "none", "tcTciHost": "localhost", "tcTciPort": "40001", "cbTciTrx": "1"})
+        check_shown(app, TCI_CONTROLS, False)
         check_enabled(app, TCI_CONTROLS + ["buttonTestPTT"], False)
-        set_value(app, "ckUseTci", True)
+        set_value(app, RIG_CONTROL, "tci")
+        check_shown(app, TCI_CONTROLS, True)
         check_enabled(app, TCI_CONTROLS + ["buttonTestPTT"], True)
 
-        # TCI and Hamlib can't both be used...
-        set_value(app, "ckUseHamlibPTT", True)
-        check_values(app, {"ckUseTci": False})
-        check_enabled(app, TCI_CONTROLS, False)
-        set_value(app, "ckUseTci", True)
-        check_values(app, {"ckUseHamlibPTT": False})
-        check_enabled(app, HAMLIB_CONTROLS, False)
-
-        # ...but serial port PTT goes with it, to key the radio instead.
-        set_value(app, "ckUseSerialPTT", True)
-        check_values(app, {"ckUseTci": True})
-        check_enabled(app, TCI_CONTROLS + SERIAL_PTT_CONTROLS, True)
-        set_value(app, "ckUseSerialPTT", False)
+        # Another way of controlling the radio takes its place.
+        for other, controls in [("hamlib", HAMLIB_CONTROLS), ("serial", SERIAL_PTT_CONTROLS),
+                                ("cm108", CM108_CONTROLS)]:
+            set_value(app, RIG_CONTROL, other)
+            check_shown(app, TCI_CONTROLS, False)
+            check_enabled(app, TCI_CONTROLS, False)
+            check_shown(app, controls, True)
+            set_value(app, RIG_CONTROL, "tci")
+            check_shown(app, controls, False)
+            check_shown(app, TCI_CONTROLS, True)
 
         set_value(app, "tcTciHost", " sdr.example ")
         set_value(app, "tcTciPort", "50001")
@@ -823,12 +853,11 @@ def test_tci():
         press_ok(app)
 
         open_settings(app, "Radio")
-        check_values(app, {"ckUseTci": True, "tcTciHost": "sdr.example", "tcTciPort": "50001", "cbTciTrx": "2",
-                           "ckUseHamlibPTT": False})
+        check_values(app, {RIG_CONTROL: "tci", "tcTciHost": "sdr.example", "tcTciPort": "50001", "cbTciTrx": "2"})
         check_enabled(app, TCI_CONTROLS, True)
 
         # Turning it off again.
-        set_value(app, "ckUseTci", False)
+        set_value(app, RIG_CONTROL, "none")
         check_enabled(app, TCI_CONTROLS + ["buttonTestPTT"], False)
         press_ok(app)
         check_saved(app, {"/Rig/UseTCI": 0})
@@ -836,8 +865,23 @@ def test_tci():
         quit_and_check_log(app)
 
 
+def test_radio_combined():
+    """A configuration from an older version that keys the radio with serial
+    port PTT while TCI follows its frequency: it's shown as serial port PTT,
+    which keys the radio, and saved as only that."""
+    with freedvtest.start(settings={"/Rig/UseTCI": 1, "/Rig/UseSerialPTT": 1,
+                                    "/Rig/Port": "/dev/ttyFreeDVTest4"}) as app:
+        open_settings(app, "Radio")
+        check_values(app, {RIG_CONTROL: "serial", "cbCtlDevicePath": "/dev/ttyFreeDVTest4"})
+        check_shown(app, SERIAL_PTT_CONTROLS, True)
+        check_shown(app, TCI_CONTROLS, False)
+        press_ok(app)
+        check_saved(app, {"/Rig/UseSerialPTT": 1, "/Rig/UseTCI": 0, "/Rig/UseCM108PTT": 0, "/Hamlib/UseForPTT": 0})
+        quit_and_check_log(app)
+
+
 def test_tci_audio():
-    """The TCI sound device, offered in the audio lists while TCI is ticked."""
+    """The TCI sound device, offered in the audio lists while TCI is chosen."""
     lists = ["lcSoundCard1InDevice", "lcSoundCard1OutDevice", "lcSoundCard2InDevice", "lcSoundCard2OutDevice"]
 
     def tci_listed(app):
@@ -847,13 +891,13 @@ def test_tci_audio():
         open_settings(app, "Radio")
         check_equal(tci_listed(app), [False] * 4, "TCI sound device listed without TCI")
 
-        # Listed as soon as TCI's ticked, and no longer once another way of
+        # Listed as soon as TCI's chosen, and no longer once another way of
         # controlling the radio takes its place.
-        set_value(app, "ckUseTci", True)
-        check_equal(tci_listed(app), [True] * 4, "TCI sound device listed with TCI ticked")
-        set_value(app, "ckUseHamlibPTT", True)
+        set_value(app, RIG_CONTROL, "tci")
+        check_equal(tci_listed(app), [True] * 4, "TCI sound device listed with TCI chosen")
+        set_value(app, RIG_CONTROL, "hamlib")
         check_equal(tci_listed(app), [False] * 4, "TCI sound device listed with Hamlib instead")
-        set_value(app, "ckUseTci", True)
+        set_value(app, RIG_CONTROL, "tci")
 
         # Nothing's kept on Cancel.
         press_cancel(app)
@@ -863,7 +907,7 @@ def test_tci_audio():
         # Chosen as the radio's audio, both ways, with the computer's own
         # microphone and speaker.
         go_to_tab(app, "Radio")
-        set_value(app, "ckUseTci", True)
+        set_value(app, RIG_CONTROL, "tci")
         go_to_tab(app, "RX Audio")
         set_value(app, "lcSoundCard1InDevice", "TCI")
         set_value(app, "lcSoundCard1OutDevice", SPEAKER)
@@ -885,8 +929,8 @@ def test_tci_audio():
 
         # The other devices chosen stay chosen as the lists change.
         go_to_tab(app, "Radio")
-        set_value(app, "ckUseTci", False)
-        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed with TCI unticked")
+        set_value(app, RIG_CONTROL, "none")
+        check_equal(tci_listed(app), [False] * 4, "TCI sound device listed without TCI chosen")
         check_values(app, {"tcSoundCard1InDevice": "", "tcSoundCard1OutDevice": SPEAKER,
                            "tcSoundCard2InDevice": VirtualAudioDevices.input_label(MICROPHONE),
                            "tcSoundCard2OutDevice": ""})
@@ -2396,6 +2440,7 @@ SCENARIOS = {
     "audio": test_audio,
     "audio_tests": test_audio_tests,
     "radio": test_radio,
+    "radio_combined": test_radio_combined,
     "ptt_test": test_ptt_test,
     "tci": test_tci,
     "tci_audio": test_tci_audio,

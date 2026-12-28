@@ -32,6 +32,7 @@
 #include <functional>
 #include "rig_control/CallbackGate.h"
 #include "Cm108DeviceList.h"
+#include "RigControlChoice.h"
 #include <wx/propgrid/property.h>
 #include <wx/propgrid/props.h>
 
@@ -106,8 +107,18 @@ class OptionsDlg : public wxDialog
         /* Radio tab - VOX PTT Settings */
         wxCheckBox* m_ckLeftChannelVoxTone;
 
+        /* Radio tab - how the radio is controlled: one of the sections
+           below, the only one shown (see updateRadioControlState()) */
+        wxChoice *m_chRigControl;
+        std::unique_ptr<RigControlChoice> m_rigControlChoice;
+        wxStaticBoxSizer *m_sizerHamlib;
+        wxStaticBoxSizer *m_sizerSerialPtt;
+        wxStaticBoxSizer *m_sizerCm108;
+        wxStaticBoxSizer *m_sizerTci;
+
+        bool rigControlIs_(RigControlChoice::Type type) const { return m_rigControlChoice->selected() == type; }
+
         /* Radio tab - Hamlib Settings */
-        wxCheckBox *m_ckUseHamlibPTT;
         wxComboBox *m_cbRigName;
         wxComboBox *m_cbSerialPort;
         wxComboBox *m_cbPttSerialPort;
@@ -120,7 +131,6 @@ class OptionsDlg : public wxDialog
         wxCheckBox *m_ckForceDTROn;
 
         /* Radio tab - Serial Port Settings */
-        wxCheckBox    *m_ckUseSerialPTT;
         wxStaticText  *m_staticTextSerialDevice;
         wxComboBox    *m_cbCtlDevicePath;
         wxRadioButton *m_rbUseDTR;
@@ -135,7 +145,6 @@ class OptionsDlg : public wxDialog
         wxComboBox    *m_cbCtlDevicePathPttIn;
 
         /* Radio tab - CM108 PTT Settings */
-        wxCheckBox    *m_ckUseCm108PTT;
         wxComboBox    *m_cbCm108Device;
         wxButton      *m_btnCm108Refresh;
         wxComboBox    *m_cbCm108Gpio;
@@ -143,12 +152,11 @@ class OptionsDlg : public wxDialog
 
 #if defined(WIN32)
         /* Radio tab - OmniRig Settings */
-        wxCheckBox    *m_ckUseOmniRig;
+        wxStaticBoxSizer *m_sizerOmniRig;
         wxComboBox    *m_cbOmniRigRigId;
 #endif
 
         /* Radio tab - TCI Settings */
-        wxCheckBox    *m_ckUseTci;
         wxTextCtrl    *m_tcTciHost;
         wxTextCtrl    *m_tcTciPort;
         wxComboBox    *m_cbTciTrx;
@@ -315,13 +323,7 @@ class OptionsDlg : public wxDialog
         void OnChooseCsvLogFilePath(wxCommandEvent& event);
 
         /* Radio tab event handlers */
-        void PTTUseHamLibClicked(wxCommandEvent& event);
-        void PTTUseSerialClicked(wxCommandEvent& event);
-#if defined(WIN32)
-        void PTTUseOmniRigClicked(wxCommandEvent& event);
-#endif
-        void PTTUseTciClicked(wxCommandEvent& event);
-        void PTTUseCm108Clicked(wxCommandEvent& event);
+        void OnRigControlChanged(wxCommandEvent& event);
         void OnCm108Refresh(wxCommandEvent& event);
         void OnTciServerChanged(wxCommandEvent& event);
         void PTTUseSerialInputClicked(wxCommandEvent& event);

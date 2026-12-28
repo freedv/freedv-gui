@@ -229,27 +229,25 @@ def test_settings():
 
             # The defaults: the only interface there is, and GPIO3.
             first_label = "%s (0d8c:013c) - %s" % (CM108_NAME, first.path)
-            check_equal(app.get("settings.ckUseCm108PTT")["value"], False, "CM108 PTT chosen")
+            check_equal(app.get("settings.chRigControl").get("data"), "none", "Radio control chosen")
             check_equal(device_labels(app), [first_label], "Devices listed")
             check_equal(app.get("settings.cbCm108Device")["value"], first_label, "Device chosen")
             check_equal(app.get("settings.cbCm108Gpio")["value"], "GPIO3", "Pin chosen")
             for control in controls + ["buttonTestPTT"]:
                 check_equal(app.get("settings." + control)["enabled"], False, control + " enabled")
-            app.set_value("settings.ckUseCm108PTT", True)
+            for control in controls:
+                check_equal(app.get("settings." + control)["shown"], False, control + " shown")
+            app.set_value("settings.chRigControl", data="cm108")
             for control in controls + ["buttonTestPTT"]:
                 check_equal(app.get("settings." + control)["enabled"], True, control + " enabled")
+                check_equal(app.get("settings." + control)["shown"], True, control + " shown")
 
-            # Hamlib and serial port PTT key the radio too, so only one of
-            # them can be used...
-            for other in ("ckUseHamlibPTT", "ckUseSerialPTT"):
-                app.set_value("settings." + other, True)
-                check_equal(app.get("settings.ckUseCm108PTT")["value"], False, "CM108 PTT chosen with " + other)
-                app.set_value("settings.ckUseCm108PTT", True)
-                check_equal(app.get("settings." + other)["value"], False, other + " chosen with CM108 PTT")
-            # ...but TCI can be used alongside, for the frequency.
-            app.set_value("settings.ckUseTci", True)
-            check_equal(app.get("settings.ckUseCm108PTT")["value"], True, "CM108 PTT chosen with TCI")
-            app.set_value("settings.ckUseTci", False)
+            # Another way of keying the radio takes its place.
+            for other in ("hamlib", "serial", "tci"):
+                app.set_value("settings.chRigControl", data=other)
+                for control in controls:
+                    check_equal(app.get("settings." + control)["shown"], False, control + " shown with " + other)
+                app.set_value("settings.chRigControl", data="cm108")
 
             # One plugged in while Settings is open is there once looked for.
             second = devices.add(product_id=0x0012, product="USB Audio Device")
@@ -313,7 +311,7 @@ def test_settings_ptt_test():
         with freedvtest.start(settings=cm108_ptt(radio), env=devices.env) as app:
             app.wait_for_window("main")
             open_radio_settings(app)
-            check_equal(app.get("settings.ckUseCm108PTT")["value"], True, "CM108 PTT chosen")
+            check_equal(app.get("settings.chRigControl").get("data"), "cm108", "CM108 PTT chosen")
 
             # The radio's keyed for a second.
             for attempt in range(3):
