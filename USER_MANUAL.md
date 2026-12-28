@@ -957,6 +957,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Switch to the band's sideband, not the station's, when going to analog (PR #1718)
     * AppImage: use the system's GTK where there's a usable one (PR #1716)
     * Windows: don't show an error at startup when there's no microphone (PR #1728)
+    * macOS: don't treat a Mac with no microphone as an audio engine error (PR #1729)
 3. Other:
     * Add attribution for current FreeDV app icon. (PR #1717) - thanks @peterbmarks!
 
