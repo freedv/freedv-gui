@@ -28,6 +28,13 @@ else
     wget https://github.com/linuxdeploy/linuxdeploy/releases/latest/download/linuxdeploy-${MACH_ARCH}.AppImage
     chmod +x linuxdeploy-${MACH_ARCH}.AppImage linuxdeploy-plugin-gtk.sh
 fi
+# The AppImage is made with appimagetool itself rather than linuxdeploy's
+# --output appimage, as that would bundle again the libraries split-gtk.sh
+# moves (see below).
+if [ ! -f appimagetool-${MACH_ARCH}.AppImage ]; then
+    wget https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${MACH_ARCH}.AppImage
+    chmod +x appimagetool-${MACH_ARCH}.AppImage
+fi
 
 # The GTK plugin's AppRun hook forces GDK_BACKEND=x11, overwriting whatever the user
 # set. On Wayland desktops that runs the bundled (older) GTK under XWayland, where
@@ -71,21 +78,46 @@ fi
 mkdir -p "$APPDIR/etc/ssl/certs"
 cp -aL /etc/ssl/certs/* "$APPDIR/etc/ssl/certs"
 
-# Create the output
+# Bundle GTK
 ./linuxdeploy-${MACH_ARCH}.AppImage \
   --appdir "$APPDIR" \
-  --plugin gtk \
-  --output appimage
-
-# Likewise without the icon shown for the AppImage itself (appimagetool makes
-# .DirIcon, so this can only be checked now).
-[ -e "$APPDIR/.DirIcon" ] || { echo "The AppImage has no .DirIcon"; exit 1; }
+  --plugin gtk
 
 # Fail rather than ship an AppImage that still forces X11 (e.g. if the plugin changes).
 if grep -q "GDK_BACKEND" "$APPDIR"/apprun-hooks/*.sh; then
     echo "AppRun hook still sets GDK_BACKEND"
     exit 1
 fi
+
+# Use the system's GTK where there's a usable one, the bundled one only
+# where there isn't (see split-gtk.sh and AppRun.sh).
+./split-gtk.sh "$APPDIR"
+
+# This machine has GTK (it's just been built with it), so the check has to
+# find it usable: if not, the check's gone wrong, and would never choose the
+# system's GTK anywhere.
+echo "Checking the build machine's GTK as the AppImage would:"
+"$APPDIR/usr/bin/host-gtk-check" "$APPDIR/usr/share/freedv-appimage"
+
+# The icon shown for the AppImage itself.
+if [ ! -e "$APPDIR/.DirIcon" ]; then
+    ln -s usr/share/icons/hicolor/256x256/apps/freedv.png "$APPDIR/.DirIcon"
+fi
+[ -e "$APPDIR/.DirIcon" ] || { echo "The AppImage has no .DirIcon"; exit 1; }
+
+# (Readable by everyone who runs it, which appimagetool insists on.)
+chmod -R a+rX "$APPDIR"
+
+# Create the output. (LDAI_SIGN and LDAI_SIGN_KEY as for linuxdeploy's
+# AppImage plugin, which made it before.)
+SIGN_ARGS=()
+if [ "${LDAI_SIGN:-0}" = 1 ]; then
+    SIGN_ARGS=(--sign)
+    if [ -n "${LDAI_SIGN_KEY:-}" ]; then
+        SIGN_ARGS+=(--sign-key "$LDAI_SIGN_KEY")
+    fi
+fi
+ARCH=${MACH_ARCH} ./appimagetool-${MACH_ARCH}.AppImage "${SIGN_ARGS[@]}" "$APPDIR" ${APPNAME}-${MACH_ARCH}.AppImage
 
 # Include version number in AppImage filename
 FREEDV_VERSION=`cat ../build_linux/freedv-version.txt`
