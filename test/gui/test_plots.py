@@ -24,7 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import freedvtest
 import freedvtest.audio
-from freedvtest.audio import Loopback, Tone
+from freedvtest.audio import Loopback, Speech, Tone
 from test_main_window import (CALLSIGN, MICROPHONE, RADIO_RX, RADIO_TX, TABS, audio_devices, check, check_equal,
                               quit_and_check_log, settings, start_modem, stop_modem, wait_for_transmit)
 
@@ -185,15 +185,18 @@ def test_tuned_away():
             app.wait_until(lambda: app.state()["sync"] == 1, timeout=20, description="FreeDV to sync")
             show(app, "Waterfall")  # (transmitting shows what's coming from the microphone instead)
 
-            # Transmit moves with receive, so FreeDV still hears itself in
-            # the same place after tuning both.
+            # Only receive moves (what's transmitted stays at the centre), so
+            # FreeDV now hears itself well off frequency. RADE V2 only syncs
+            # to a signal within about 31 Hz, and treats anything further off
+            # as a false sync, so it loses it.
             app.mouse(PLOTS["Waterfall"], "left_dclick", x=0.7, y=0.5)
             check(tuned_to(app) > CENTRE + 100, "Double-clicking the waterfall tuned to %d" % tuned_to(app))
-            time.sleep(4)
-            app.wait_until(lambda: app.state()["sync"] == 1, timeout=20,
-                           description="FreeDV to sync having tuned transmit and receive together")
+            app.wait_until(lambda: app.state()["sync"] == 0, timeout=20,
+                           description="FreeDV to lose sync having tuned away")
 
+            # Tuning back to the middle finds it again.
             app.mouse(PLOTS["Waterfall"], "middle_down")
+            check_equal(tuned_to(app), CENTRE, "Tuned to after middle-clicking the waterfall")
             time.sleep(4)
             app.wait_until(lambda: app.state()["sync"] == 1, timeout=20, description="FreeDV to sync back at the middle")
 
@@ -216,7 +219,9 @@ def test_drawing():
                 show(app, tab)
 
             start_modem(app)
-            with Tone(MICROPHONE):
+            # (Speech, not a tone: a tone isn't something RADE carries, and
+            # its receiver can take one for the end of an over.)
+            with Speech(MICROPHONE):
                 app.click("main.btnPTT")
                 wait_for_transmit(app)
                 app.wait_until(lambda: app.state()["sync"] == 1, timeout=20, description="FreeDV to sync")

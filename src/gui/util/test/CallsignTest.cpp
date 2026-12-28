@@ -3,6 +3,7 @@
 #include <wx/init.h>
 
 #include "../Callsign.h"
+#include "../CallsignEntry.h"
 #include "../../../test/UnitTestCommon.h"
 
 // Callsign::IsValid() is what FreeDV Reporter's server checks a reporting
@@ -105,15 +106,41 @@ bool keepsThePreviousCallsignWhenWhatWasTypedIsNotOne()
     return result;
 }
 
-bool theCharacterSetsAreExactlyWhatTheySay()
+bool theCharacterSetIsExactlyWhatItSays()
 {
-    // The alphabet the format accepts, and the one a box lets you type, which
-    // leaves "/" out on purpose (see Callsign.h). Pinned as strings: adding,
-    // dropping or duplicating a character changes what a dialog accepts.
+    // The alphabet the format accepts, which a box also lets be typed (see
+    // Callsign.h). Pinned as a string: adding, dropping or duplicating a
+    // character changes what a dialog accepts.
     return wxString(Callsign::ALLOWED_CHARACTERS) ==
-               "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/" &&
-           wxString(Callsign::TYPABLE_CHARACTERS) ==
-               "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+               "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789/";
+}
+
+bool theValidatorTakesWhatACallsignHas()
+{
+    // What the box checks the characters typed or pasted into it against:
+    // IsValid() answers with an error message when one isn't on its include
+    // list. "/" is on the list because RADEV2 carries it.
+    //
+    // IsValid() is protected before wxWidgets 3.1.3 (Ubuntu 22.04 ships
+    // 3.0), so reach it through a copy that re-exports it.
+    struct ValidatorProbe : wxTextValidator
+    {
+        explicit ValidatorProbe(const wxTextValidator& v) : wxTextValidator(v) {}
+        using wxTextValidator::IsValid;
+    };
+    ValidatorProbe validator(CallsignEntry::Validator());
+
+    if (!validator.IsValid("VE3/K1ABC").IsEmpty())
+    {
+        std::cout << "[the callsign box refuses \"VE3/K1ABC\"] ";
+        return false;
+    }
+    if (validator.IsValid("W1-AW!").IsEmpty())
+    {
+        std::cout << "[the callsign box accepts \"W1-AW!\"] ";
+        return false;
+    }
+    return true;
 }
 
 } // namespace
@@ -131,7 +158,8 @@ int main()
     executeTestCase("rejectsWhatTheServerRejects", rejectsWhatTheServerRejects);
     executeTestCase("acceptsCallsignsAndNothingElseIgnoringSurroundingSpace", acceptsCallsignsAndNothingElseIgnoringSurroundingSpace);
     executeTestCase("keepsThePreviousCallsignWhenWhatWasTypedIsNotOne", keepsThePreviousCallsignWhenWhatWasTypedIsNotOne);
-    executeTestCase("theCharacterSetsAreExactlyWhatTheySay", theCharacterSetsAreExactlyWhatTheySay);
+    executeTestCase("theCharacterSetIsExactlyWhatItSays", theCharacterSetIsExactlyWhatItSays);
+    executeTestCase("theValidatorTakesWhatACallsignHas", theValidatorTakesWhatACallsignHas);
 
     return testResult();
 }

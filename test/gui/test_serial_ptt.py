@@ -360,12 +360,46 @@ def test_settings_ptt_test():
             check_equal(app.quit(), 0, "FreeDV's exit code")
 
 
+def test_settings_ptt_test_while_running():
+    """Test PTT with a serial port while FreeDV is running: FreeDV has the
+    port open already (on Windows, that's the only time it can be), so the
+    radio's keyed through FreeDV's own hold of it."""
+    with SerialPorts() as ports:
+        radio = ports.add()
+        with audio_devices():
+            with freedvtest.start(settings=serial_ptt(radio), env=ports.env) as app:
+                app.wait_for_window("main")
+                start_modem(app)
+                app.menu("Settings/Edit Settings...")
+                app.wait_for_window("settings")
+                app.set_value("settings.notebook", "Radio")
+
+                before = len(radio.history())
+                app.click("settings.buttonTestPTT")
+                app.wait_until(lambda: radio.rts, timeout=5, description="the radio to be keyed")
+                keyed = time.time()
+                check_equal(transmitting(app), False, "FreeDV transmitting during Test PTT")
+                app.wait_until(lambda: not radio.rts, timeout=5, description="the radio to be unkeyed")
+                check(0.7 < time.time() - keyed < 2.5, "The radio was keyed for %.1f s" % (time.time() - keyed))
+                app.wait_until(lambda: app.get("settings.buttonTestPTT")["enabled"], timeout=10,
+                               description="the PTT test to finish")
+                check_equal([state["rts"] for state in radio.history()[before:]], [True, False],
+                            "RTS during the test")
+                check_equal(app.message_boxes(), [], "Messages displayed")
+                check(app.state()["running"], "Test PTT stopped FreeDV")
+
+                app.click("settings.sdbSizer5Cancel")
+                app.wait_for_window_closed("settings")
+                stop_modem(app)
+                quit_and_check_log(app)
+
 SCENARIOS = {
     "rts": test_rts,
     "polarity": test_polarity,
     "ptt_input": test_ptt_input,
     "errors": test_errors,
     "settings_ptt_test": test_settings_ptt_test,
+    "settings_ptt_test_while_running": test_settings_ptt_test_while_running,
 }
 
 

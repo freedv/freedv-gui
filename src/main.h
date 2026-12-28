@@ -269,6 +269,21 @@ class MainApp : public wxApp
                 m_followedSideband : IReporter::Sideband::UNKNOWN;
         }
         
+        // RADE V2's centre frequency, above the dial (V2 is USB only).
+        static constexpr int64_t RADE_V2_CENTRE_OFFSET_HZ = 1500;
+
+        // What's added to a dial frequency to show it in the GUI: the centre
+        // offset when centre frequencies are to be shown, except in analog,
+        // where the radio's SSB dial frequency is shown. Display only: FreeDV
+        // keeps, sends and logs dial frequencies.
+        int64_t frequencyDisplayOffsetHz();
+
+        // Whether the GUI's showing centre frequencies right now.
+        bool showingCentreFrequency() { return frequencyDisplayOffsetHz() != 0; }
+
+        // A dial frequency as the GUI shows it.
+        wxString dialToDisplayedFrequency(uint64_t dialHz);
+
         bool                loadConfig();
         bool                saveConfig();
 
@@ -530,6 +545,9 @@ class MainFrame : public TopFrame
         void OnDeleteConfigUI( wxUpdateUIEvent& event );
 #ifdef _USE_TIMER
         void OnTimer(wxTimerEvent &evt);
+
+        // The demodulator's tuning verdict for the spectrum and waterfall.
+        MistuneState plotMistuneState_();
 #endif
 
         int VoiceKeyerStartTx(void);
@@ -556,6 +574,7 @@ class MainFrame : public TopFrame
         void OnReportFrequencyContextMenu(wxContextMenuEvent& event) override;
         void OnReportFrequencyItemMenu(int item) override;
         void OnReportFrequencyItemDelete(int item) override;
+        wxString ReportFrequencyItemToolTip(int item) override;
 
         void OnSystemColorChanged(wxSysColourChangedEvent& event) override;
         
@@ -658,9 +677,12 @@ class MainFrame : public TopFrame
         float      vk_rx_sync_time;
         bool suppressFreqModeUpdates_;
 
-        // Whether the frequency box's text was written in kHz (see
-        // setReportFrequencyBoxText_()), which it's read in.
+        // Whether the frequency box's text was written in kHz, and what was
+        // added to the dial frequency for it (the centre's offset, if the
+        // centre frequency was shown): see setReportFrequencyBoxText_(). It's
+        // read as it was written.
         bool reportFrequencyBoxAsKhz_;
+        int64_t reportFrequencyBoxOffsetHz_;
         bool firstFreqUpdateOnConnect_;
 
         // The sideband last told to the reporters (see reportSideband_()).
@@ -691,6 +713,22 @@ class MainFrame : public TopFrame
         bool onOffInProgress_ = false; // set while a Start/Stop worker runs; UI thread only
         bool realigned_; // used to inhibit resize hack once already done
         bool syncState_; // GUI copy of current sync state
+
+        // The callsign last reported to the reporting services, and on what
+        // frequency: a decode of the same callsign on the same frequency
+        // isn't reported to them again during the same over (PSK Reporter
+        // gets one report per callsign and frequency per over). Kept here
+        // rather than read back from the "stations heard" controls, which
+        // the user can change or clear. Reset when sync is lost (the over
+        // has ended) and when the modem starts.
+        std::string lastReportedCallsign_;
+        int64_t lastReportedFrequency_;
+
+        // The callsign decoded since sync was last gained, if any: what's
+        // reported as being received while there's sync but no new callsign.
+        // Cleared on losing sync, so another station synced to later isn't
+        // reported under this one's callsign.
+        std::string syncedCallsign_;
 
         // Signalled once the detached rig PTT/frequency controller disconnect
         // threads (see performFreeDVOff_()) finish tearing down. Only waited on,
@@ -777,11 +815,12 @@ class MainFrame : public TopFrame
         void executeOnUiThreadAndWait_(std::function<void()> fn);
         
         void updateReportingFreqList_();
-        // FreeDV's frequency as shown in the frequency box.
-        static wxString reportFrequencyString_(uint64_t hz);
-        static wxString reportFrequencyString_(uint64_t hz, bool asKhz);
         void setReportFrequencyBoxText_(wxString const& text);
         wxString reportFrequencyListString_(wxString const& text);
+        wxString listDialString_(wxString const& shown);
+        void updateFreqBoxLabel_();
+        void updateFreqBoxTooltip_();
+        void updatePlotFrequencyLabels_();
         void addReportFrequencyToList_(wxString const& freq);
         
         void initializeFreeDVReporter_();

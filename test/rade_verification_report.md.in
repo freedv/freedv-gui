@@ -1,0 +1,99 @@
+# RADE Integration Verification Report
+
+## Application Under Test
+
+| Field | Value |
+|---|---|
+| Application name | {{APP_NAME}} |
+| Application version / git hash | {{APP_VERSION}} |
+| Platform (OS + version) | {{PLATFORM}} |
+| Tester name / callsign | {{TESTER}} |
+| Date | {{DATE}} |
+| radae repo commit hash | {{RADAE_COMMIT}} |
+| rade_c repo commit hash | {{RADE_C_COMMIT}} |
+
+## Signal Path Declaration
+
+- [x] No additional signal processing (AGC, noise gate, resampler, EQ,
+      compression) between WAV file input and RADE encoder input during
+      this verification test
+      <!-- Asserted automatically: test/freedv-ctest-loss.conf.tmpl disables
+           AGC, the mic/speaker EQ and Speex noise suppression, and the RADE
+           path runs at a fixed 8/16 kHz with no resampling. -->
+
+## Baseline Loss (Step 1)
+
+Re-run with the current repository version before filling in this section.
+
+| Field | Value |
+|---|---|
+| Baseline loss | {{BASELINE}} |
+| 10% tolerance window | {{TOLERANCE}} |
+
+Command used:
+```
+{{BASELINE_CMD}}
+```
+{{BASELINE_NOTE}}
+## Level 1 — Software Loopback (mandatory)
+
+{{LEVEL1_CHECK}}
+
+| Field | Value |
+|---|---|
+| Loss result | {{LEVEL1_LOSS}} |
+
+Command used / reproduction notes:
+```
+{{LEVEL1_REPRO}}
+```
+
+## Level 2 — OTAC: Over The Audio Cable (mandatory for hardware integrations)
+
+- [ ] Pass (loss within ±10% of baseline)
+- [ ] N/A (software-only integration)
+
+| Field | Value |
+|---|---|
+| Loss result | |
+| Sound card (Tx) | |
+| Sound card (Rx) | |
+| Cable description | |
+
+Photo of test setup:
+_(attach or link)_
+
+Reproduction notes:
+```
+(paste notes here)
+```
+
+## Level 3 — OTC: Over The Coax (optional)
+
+- [ ] Pass (loss within ±10% of baseline)
+- [ ] Not performed
+
+| Field | Value |
+|---|---|
+| Loss result | |
+| Tx radio | |
+| Rx radio | |
+| Attenuator(s) | |
+
+Photo of test setup:
+_(attach or link)_
+
+Reproduction notes:
+```
+(paste notes here)
+```
+
+## Summary
+
+| Level | Result |
+|---|---|
+| Level 1 — Software loopback | {{LEVEL1_SUMMARY}} |
+| Level 2 — OTAC | PASS / FAIL / N/A |
+| Level 3 — OTC | PASS / FAIL / N/A |
+
+Additional notes:

@@ -47,4 +47,4 @@ xgettext --from-code=UTF-8 --keyword=_ --keyword=wxTRANSLATE --keyword=wxT -o fr
 
 Mark user-visible strings in the source with `_("...")`. Use `wxPLURAL()` for strings that
 depend on a number, and `wxTRANSLATE()` + `wxGetTranslation()` for strings in static arrays.
-Don't mark config keys, protocol values, mode names (RADEV1, 700D, etc.) or log messages.
+Don't mark config keys, protocol values, mode names (RADEV2, 700D, etc.) or log messages.

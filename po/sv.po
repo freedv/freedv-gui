@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv-3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-19 14:12+0000\n"
+"POT-Creation-Date: 2026-12-28 22:29+0000\n"
 "PO-Revision-Date: 2026-11-03 18:10+0100\n"
 "Last-Translator: Daniel Nylander <po@danielnylander.se>\n"
 "Language-Team: Swedish <tp-sv@listor.tp-sv.se>\n"
@@ -643,6 +643,27 @@ msgstr "Frekvensinmatning i kHz"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid ""
+"Center shows and takes frequencies as the center of the signal, 1.5kHz above "
+"the USB dial, including in FreeDV Reporter's Frequency column. Analog mode "
+"always shows the dial. Only the display changes: the radio, FreeDV Reporter, "
+"PSK Reporter and logs still use the dial frequency."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Show frequencies as:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Dial"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Center"
+msgstr "C&skriv in RX"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
 "FreeDV is running: frequency/mode control changes reconnect to the radio "
 "when applied."
 msgstr ""
@@ -887,6 +908,16 @@ msgstr "Frekvens (Hz):"
 msgid "Amplitude (pk): "
 msgstr "Amplitud (pk): "
 
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Enter center frequency (MHz):"
+msgstr "Ange frekvens (MHz):"
+
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Enter center frequency (kHz):"
+msgstr "Ange frekvens (kHz):"
+
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid ""
 "Reporting needs a callsign FreeDV Reporter accepts (an amateur radio "
@@ -934,16 +965,33 @@ msgstr "Avbryt"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid ""
-"Testing of tone based PTT not supported; try PTT after pressing Start on "
-"main window"
+"FreeDV is running, so Test PTT uses its connection to the radio. Apply the "
+"changes on this page first; the radio is then reconnected with them, and "
+"Test PTT tests them."
 msgstr ""
-"Testning av tonbaserad PTT stöds inte; prova PTT efter att ha tryckt på "
-"Start i huvudfönstret"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "FreeDV is transmitting. Test PTT once it's back to receiving."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"FreeDV is running but isn't connected to the radio for PTT. Check the "
+"connection, or stop FreeDV and test again."
+msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp src/main.cpp
 #: src/ongui.cpp src/util.cpp
 msgid "Error"
 msgstr "Fel"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"Testing of tone based PTT not supported; try PTT after pressing Start on "
+"main window"
+msgstr ""
+"Testning av tonbaserad PTT stöds inte; prova PTT efter att ha tryckt på "
+"Start i huvudfönstret"
 
 #. TRANSLATORS: %s is the error message returned by Hamlib.
 #: src/gui/dialogs/dlg_options.cpp
@@ -1353,6 +1401,15 @@ msgstr "Granska varje sida innan du klickar på Slutför."
 msgid "Setup Wizard"
 msgstr "Konfigurera &guide..."
 
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr MHz"
+msgstr ""
+
+#. TRANSLATORS: Abbreviation of "Center" (centre frequency).
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr kHz"
+msgstr ""
+
 #: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 #: src/topFrame.cpp
 msgid "Callsign"
@@ -1672,6 +1729,29 @@ msgstr "Dir"
 #, c-format
 msgid "QSY request sent to %s"
 msgstr "QSY-begäran skickad till %s"
+
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+#: src/main.cpp src/ongui.cpp
+msgid "MHz"
+msgstr "MHz"
+
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+#: src/main.cpp src/ongui.cpp
+msgid "kHz"
+msgstr "kHz"
+
+#. TRANSLATORS: the first %s is a frequency with its units, e.g.
+#. 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
+#: src/gui/dialogs/freedv_reporter.cpp src/ongui.cpp
+#, c-format
+msgid "%s %s dial"
+msgstr ""
+
+#. TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "%s dial"
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy
@@ -2233,14 +2313,6 @@ msgstr ""
 msgid "miles"
 msgstr "Miles"
 
-#: src/gui/util/ReporterFilter.cpp src/main.cpp src/ongui.cpp
-msgid "MHz"
-msgstr "MHz"
-
-#: src/gui/util/ReporterFilter.cpp src/main.cpp src/ongui.cpp
-msgid "kHz"
-msgstr "kHz"
-
 #: src/gui/util/ReporterFilter.cpp
 msgid "degrees"
 msgstr ""
@@ -2340,14 +2412,6 @@ msgstr ""
 "freedv.org."
 
 #: src/main.cpp src/ongui.cpp
-msgid "Radio Freq. (kHz)"
-msgstr "Radiofrekv. (kHz)"
-
-#: src/main.cpp src/ongui.cpp src/topFrame.cpp
-msgid "Radio Freq. (MHz)"
-msgstr "Radiofrekv. (MHz)"
-
-#: src/main.cpp src/ongui.cpp
 msgid "Turn On"
 msgstr "Slå på"
 
@@ -2360,7 +2424,7 @@ msgstr "Stänga av"
 msgid "Toggle Voice Keyer using file %s. Right-click for additional options."
 msgstr "Växla röstnycklaren med filen %s. Högerklicka för fler alternativ."
 
-#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV1, 700D).
+#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV2, 700D).
 #: src/main.cpp src/topFrame.cpp
 #, c-format
 msgid "Mode: %s"
@@ -2674,7 +2738,7 @@ msgstr "Ett fel uppstod vid bearbetning av ljud: %s"
 #. TRANSLATORS: The first two %s are the FreeDV version, the third is the git
 #. commit hash and the fourth is the Hamlib version.
 #: src/ongui.cpp
-#, c-format
+#, fuzzy, c-format
 msgid ""
 "FreeDV GUI %s\n"
 "\n"
@@ -2684,6 +2748,8 @@ msgid ""
 "\n"
 "Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently "
 "maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
+"\n"
+"Icon by Louie & Luka from Parakeet.co\n"
 "\n"
 "freedv-gui version: %s\n"
 "freedv-gui git hash: %s\n"
@@ -2832,6 +2898,24 @@ msgstr "&Klistra"
 #, c-format
 msgid "&Delete %s%s from list"
 msgstr "&Radera %s%s från listan"
+
+#: src/ongui.cpp
+#, fuzzy
+msgid "Center Freq. (MHz)"
+msgstr "Ange frekvens (MHz):"
+
+#: src/ongui.cpp
+#, fuzzy
+msgid "Center Freq. (kHz)"
+msgstr "Ange frekvens (kHz):"
+
+#: src/ongui.cpp src/topFrame.cpp
+msgid "Radio Freq. (MHz)"
+msgstr "Radiofrekv. (MHz)"
+
+#: src/ongui.cpp
+msgid "Radio Freq. (kHz)"
+msgstr "Radiofrekv. (kHz)"
 
 #: src/ongui.cpp
 msgid "Export FreeDV Configuration"
@@ -3305,14 +3389,6 @@ msgid "Voice Keyer: Playing file %s to mic input"
 msgstr "Röstnycklare: spelar upp filen %s till mikrofoningången"
 
 #, fuzzy
-#~ msgid "Removes the selected row."
-#~ msgstr "Ta bort markerade från listan"
-
-#, fuzzy
-#~ msgid "Clear Quick Filter"
-#~ msgstr "Rensa kolumnfilter"
-
-#, fuzzy
 #~ msgid "FreeDV Reporter Filters"
 #~ msgstr "FreeDV Reporter färger"
 
@@ -3323,11 +3399,26 @@ msgstr "Röstnycklare: spelar upp filen %s till mikrofoningången"
 #~ msgid "Filter Off"
 #~ msgstr "Filter"
 
+#~ msgid "Idle more than (minutes)..."
+#~ msgstr "Inaktiv mer än (minuter)..."
+
 #~ msgid "Disabled"
 #~ msgstr "Inaktiverad"
 
 #~ msgid "Custom..."
 #~ msgstr "Beställnings..."
+
+#, fuzzy
+#~ msgid "Use Filter"
+#~ msgstr "Filter"
+
+#, fuzzy
+#~ msgid "Edit Filters..."
+#~ msgstr "&Redigera inställningar..."
+
+#, c-format
+#~ msgid "Idle %d"
+#~ msgstr "Inaktiv %d"
 
 #~ msgid "Enter number of minutes: "
 #~ msgstr "Ange antal minuter: "
@@ -3336,8 +3427,52 @@ msgstr "Röstnycklare: spelar upp filen %s till mikrofoningången"
 #~ msgstr "Max vilotid"
 
 #, fuzzy, c-format
+#~ msgid "%d condition"
+#~ msgid_plural "%d conditions"
+#~ msgstr[0] "%d sekund återstår"
+#~ msgstr[1] "%d sekunder återstår"
+
+#, fuzzy, c-format
 #~ msgid "Filter: %s"
 #~ msgstr "Filter"
 
+#~ msgid "Enter value for column filter:"
+#~ msgstr "Ange värde för kolumnfiltret:"
+
+#, fuzzy, c-format
+#~ msgid "Enter value for column filter (%s):"
+#~ msgstr "Ange värde för kolumnfiltret:"
+
 #~ msgid "Set Column Filter"
 #~ msgstr "Ställ in kolumnfilter"
+
+#~ msgid "Clear Column Filter"
+#~ msgstr "Rensa kolumnfilter"
+
+#, c-format
+#~ msgid ""
+#~ "FreeDV GUI %s\n"
+#~ "\n"
+#~ "For Help and Support visit: http://freedv.org\n"
+#~ "\n"
+#~ "GNU Public License V2.1\n"
+#~ "\n"
+#~ "Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently "
+#~ "maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
+#~ "\n"
+#~ "freedv-gui version: %s\n"
+#~ "freedv-gui git hash: %s\n"
+#~ "Using %s\n"
+#~ msgstr ""
+#~ "FreeDV GUI %s\n"
+#~ "\n"
+#~ "För hjälp och support besök: http://freedv.org\n"
+#~ "\n"
+#~ "GNU Public License V2.1\n"
+#~ "\n"
+#~ "Skapad av David Witten KD0EAG och David Rowe VK5DGR (2012).  För "
+#~ "närvarande underhålls av Mooneer Salem K6AQ och David Rowe VK5DGR.\n"
+#~ "\n"
+#~ "freedv-gui version: %s\n"
+#~ "freedv-gui git hash: %s\n"
+#~ "Använder %s\n"

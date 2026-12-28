@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv 3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-19 14:12+0000\n"
+"POT-Creation-Date: 2026-12-28 22:29+0000\n"
 "PO-Revision-Date: 2026-11-07 20:35+0200\n"
 "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
 "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
@@ -643,6 +643,27 @@ msgstr "Frekvences ievade kHz"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid ""
+"Center shows and takes frequencies as the center of the signal, 1.5kHz above "
+"the USB dial, including in FreeDV Reporter's Frequency column. Analog mode "
+"always shows the dial. Only the display changes: the radio, FreeDV Reporter, "
+"PSK Reporter and logs still use the dial frequency."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Show frequencies as:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Dial"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Center"
+msgstr "C&entrēt RX"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
 "FreeDV is running: frequency/mode control changes reconnect to the radio "
 "when applied."
 msgstr ""
@@ -887,6 +908,16 @@ msgstr "Frekvence (Hz):"
 msgid "Amplitude (pk): "
 msgstr "Amplitūda (pk): "
 
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Enter center frequency (MHz):"
+msgstr "Ievadiet frekvenci (MHz):"
+
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "Enter center frequency (kHz):"
+msgstr "Ievadiet frekvenci (kHz):"
+
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid ""
 "Reporting needs a callsign FreeDV Reporter accepts (an amateur radio "
@@ -934,16 +965,33 @@ msgstr "Atcelt"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid ""
-"Testing of tone based PTT not supported; try PTT after pressing Start on "
-"main window"
+"FreeDV is running, so Test PTT uses its connection to the radio. Apply the "
+"changes on this page first; the radio is then reconnected with them, and "
+"Test PTT tests them."
 msgstr ""
-"Uz toni balstīta PTT testēšana netiek atbalstīta; izmēģiniet PTT pēc pogas "
-"\"Sākt\" nospiešanas galvenajā logā"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "FreeDV is transmitting. Test PTT once it's back to receiving."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"FreeDV is running but isn't connected to the radio for PTT. Check the "
+"connection, or stop FreeDV and test again."
+msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp src/main.cpp
 #: src/ongui.cpp src/util.cpp
 msgid "Error"
 msgstr "Kļūda"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"Testing of tone based PTT not supported; try PTT after pressing Start on "
+"main window"
+msgstr ""
+"Uz toni balstīta PTT testēšana netiek atbalstīta; izmēģiniet PTT pēc pogas "
+"\"Sākt\" nospiešanas galvenajā logā"
 
 #. TRANSLATORS: %s is the error message returned by Hamlib.
 #: src/gui/dialogs/dlg_options.cpp
@@ -1353,6 +1401,15 @@ msgstr "Pārskatiet katru lapu, pirms noklikšķināt uz „Pabeigt”."
 msgid "Setup Wizard"
 msgstr "Iestatīšanas &vednis..."
 
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr MHz"
+msgstr ""
+
+#. TRANSLATORS: Abbreviation of "Center" (centre frequency).
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Ctr kHz"
+msgstr ""
+
 #: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
 #: src/topFrame.cpp
 msgid "Callsign"
@@ -1672,6 +1729,29 @@ msgstr "Virz."
 #, c-format
 msgid "QSY request sent to %s"
 msgstr "QSY pieprasījums nosūtīts uz %s"
+
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+#: src/main.cpp src/ongui.cpp
+msgid "MHz"
+msgstr "MHz"
+
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+#: src/main.cpp src/ongui.cpp
+msgid "kHz"
+msgstr "kHz"
+
+#. TRANSLATORS: the first %s is a frequency with its units, e.g.
+#. 14.2345MHz; the second the radio's mode, e.g. USB or LSB.
+#: src/gui/dialogs/freedv_reporter.cpp src/ongui.cpp
+#, c-format
+msgid "%s %s dial"
+msgstr ""
+
+#. TRANSLATORS: %s is a frequency with its units, e.g. 14.2345MHz.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "%s dial"
+msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 #, fuzzy
@@ -2234,14 +2314,6 @@ msgstr ""
 msgid "miles"
 msgstr "Jūdzes"
 
-#: src/gui/util/ReporterFilter.cpp src/main.cpp src/ongui.cpp
-msgid "MHz"
-msgstr "MHz"
-
-#: src/gui/util/ReporterFilter.cpp src/main.cpp src/ongui.cpp
-msgid "kHz"
-msgstr "kHz"
-
 #: src/gui/util/ReporterFilter.cpp
 msgid "degrees"
 msgstr ""
@@ -2341,14 +2413,6 @@ msgstr ""
 "jaunu versiju no freedv.org."
 
 #: src/main.cpp src/ongui.cpp
-msgid "Radio Freq. (kHz)"
-msgstr "Radio frekvence (kHz)"
-
-#: src/main.cpp src/ongui.cpp src/topFrame.cpp
-msgid "Radio Freq. (MHz)"
-msgstr "Radio frekvence (MHz)"
-
-#: src/main.cpp src/ongui.cpp
 msgid "Turn On"
 msgstr "Ieslēgt"
 
@@ -2363,7 +2427,7 @@ msgstr ""
 "Pārslēgt balss manipulatoru, izmantojot failu %s. Noklikšķiniet ar peles "
 "labo pogu, lai skatītu papildu opcijas."
 
-#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV1, 700D).
+#. TRANSLATORS: %s is the name of the FreeDV mode (e.g. RADEV2, 700D).
 #: src/main.cpp src/topFrame.cpp
 #, c-format
 msgid "Mode: %s"
@@ -2676,7 +2740,7 @@ msgstr "Apstrādājot audio, radās kļūda: %s"
 #. TRANSLATORS: The first two %s are the FreeDV version, the third is the git
 #. commit hash and the fourth is the Hamlib version.
 #: src/ongui.cpp
-#, c-format
+#, fuzzy, c-format
 msgid ""
 "FreeDV GUI %s\n"
 "\n"
@@ -2686,6 +2750,8 @@ msgid ""
 "\n"
 "Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently "
 "maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
+"\n"
+"Icon by Louie & Luka from Parakeet.co\n"
 "\n"
 "freedv-gui version: %s\n"
 "freedv-gui git hash: %s\n"
@@ -2834,6 +2900,24 @@ msgstr "Ie&līmēt"
 #, c-format
 msgid "&Delete %s%s from list"
 msgstr "&Dzēst %s%s no saraksta"
+
+#: src/ongui.cpp
+#, fuzzy
+msgid "Center Freq. (MHz)"
+msgstr "Ievadiet frekvenci (MHz):"
+
+#: src/ongui.cpp
+#, fuzzy
+msgid "Center Freq. (kHz)"
+msgstr "Ievadiet frekvenci (kHz):"
+
+#: src/ongui.cpp src/topFrame.cpp
+msgid "Radio Freq. (MHz)"
+msgstr "Radio frekvence (MHz)"
+
+#: src/ongui.cpp
+msgid "Radio Freq. (kHz)"
+msgstr "Radio frekvence (kHz)"
 
 #: src/ongui.cpp
 msgid "Export FreeDV Configuration"
@@ -3313,14 +3397,6 @@ msgid "Voice Keyer: Playing file %s to mic input"
 msgstr "Balss manipulators: atskaņo failu %s mikrofona ievadē"
 
 #, fuzzy
-#~ msgid "Removes the selected row."
-#~ msgstr "Noņemt atlasīto no saraksta"
-
-#, fuzzy
-#~ msgid "Clear Quick Filter"
-#~ msgstr "Notīrīt kolonnas filtru"
-
-#, fuzzy
 #~ msgid "FreeDV Reporter Filters"
 #~ msgstr "FreeDV Reporter krāsas"
 
@@ -3331,11 +3407,26 @@ msgstr "Balss manipulators: atskaņo failu %s mikrofona ievadē"
 #~ msgid "Filter Off"
 #~ msgstr "Filtrs"
 
+#~ msgid "Idle more than (minutes)..."
+#~ msgstr "Dīkstāvē ilgāk par (minūtēm)..."
+
 #~ msgid "Disabled"
 #~ msgstr "Atspējots"
 
 #~ msgid "Custom..."
 #~ msgstr "Pielāgots..."
+
+#, fuzzy
+#~ msgid "Use Filter"
+#~ msgstr "Filtrs"
+
+#, fuzzy
+#~ msgid "Edit Filters..."
+#~ msgstr "&Rediģēt iestatījumus..."
+
+#, c-format
+#~ msgid "Idle %d"
+#~ msgstr "Dīkstāve %d"
 
 #~ msgid "Enter number of minutes: "
 #~ msgstr "Ievadiet minūšu skaitu: "
@@ -3344,8 +3435,53 @@ msgstr "Balss manipulators: atskaņo failu %s mikrofona ievadē"
 #~ msgstr "Maksimālais dīkstāves laiks"
 
 #, fuzzy, c-format
+#~ msgid "%d condition"
+#~ msgid_plural "%d conditions"
+#~ msgstr[0] "%d sekunžu atlicis"
+#~ msgstr[1] "%d sekunde atlikusi"
+#~ msgstr[2] "%d sekundes atlikušas"
+
+#, fuzzy, c-format
 #~ msgid "Filter: %s"
 #~ msgstr "Filtrs"
 
+#~ msgid "Enter value for column filter:"
+#~ msgstr "Ievadiet kolonnas filtra vērtību:"
+
+#, fuzzy, c-format
+#~ msgid "Enter value for column filter (%s):"
+#~ msgstr "Ievadiet kolonnas filtra vērtību:"
+
 #~ msgid "Set Column Filter"
 #~ msgstr "Iestatīt kolonnas filtru"
+
+#~ msgid "Clear Column Filter"
+#~ msgstr "Notīrīt kolonnas filtru"
+
+#, c-format
+#~ msgid ""
+#~ "FreeDV GUI %s\n"
+#~ "\n"
+#~ "For Help and Support visit: http://freedv.org\n"
+#~ "\n"
+#~ "GNU Public License V2.1\n"
+#~ "\n"
+#~ "Created by David Witten KD0EAG and David Rowe VK5DGR (2012).  Currently "
+#~ "maintained by Mooneer Salem K6AQ and David Rowe VK5DGR.\n"
+#~ "\n"
+#~ "freedv-gui version: %s\n"
+#~ "freedv-gui git hash: %s\n"
+#~ "Using %s\n"
+#~ msgstr ""
+#~ "FreeDV GUI %s\n"
+#~ "\n"
+#~ "Palīdzībai un atbalstam apmeklējiet: http://freedv.org\n"
+#~ "\n"
+#~ "GNU Public License V2.1\n"
+#~ "\n"
+#~ "Izveidojuši David Witten KD0EAG un David Rowe VK5DGR (2012).  Pašlaik "
+#~ "uztur Mooneer Salem K6AQ un David Rowe VK5DGR.\n"
+#~ "\n"
+#~ "freedv-gui versija: %s\n"
+#~ "freedv-gui git hash: %s\n"
+#~ "Izmanto %s\n"

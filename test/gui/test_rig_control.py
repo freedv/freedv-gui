@@ -654,6 +654,54 @@ def test_ptt_test():
             check_equal(app.quit(), 0, "FreeDV's exit code")
 
 
+def test_ptt_test_while_running():
+    """Test PTT while FreeDV is running. FreeDV already has the radio, and a
+    second connection to it can't be made (on Windows, a serial port can only
+    be open once), so the test keys the radio through FreeDV's own
+    connection -- which only tests the settings shown if they're the ones
+    it was made with. The note the Radio tab has while running doesn't
+    squeeze the button off the page, either."""
+    with Rigctld() as radio, audio_devices():
+        with freedvtest.start(settings=rig_settings(radio.address)) as app:
+            app.wait_for_window("main")
+            start_modem(app)
+            app.menu("Settings/Edit Settings...")
+            app.wait_for_window("settings")
+            app.set_value("settings.notebook", "Radio")
+            check_equal(app.get("settings.runningNoteRadio")["shown"], True, "The Radio tab's running note shown")
+            button = app.get("settings.buttonTestPTT")
+            check(button["size"][1] >= button["bestSize"][1],
+                  "Test PTT squeezed: %d pixels high, needs %d" % (button["size"][1], button["bestSize"][1]))
+
+            # Keyed for a second, and let go, without FreeDV itself
+            # transmitting or stopping.
+            app.click("settings.buttonTestPTT")
+            check_equal(app.get("settings.buttonTestPTT")["enabled"], False, "Test PTT enabled during the test")
+            wait_for(radio.transmitting, "The radio wasn't keyed by Test PTT")
+            check_equal(app.state()["transmitting"], False, "FreeDV transmitting during Test PTT")
+            app.wait_until(lambda: app.get("settings.buttonTestPTT")["enabled"], timeout=15,
+                           description="Test PTT to be usable again")
+            wait_for(lambda: not radio.transmitting(), "The radio was left keyed after Test PTT")
+            check_equal(app.message_boxes(), [], "Messages displayed")
+            check(app.state()["running"], "Test PTT stopped FreeDV")
+
+            # With changes not yet applied, it says to apply them first, and
+            # the radio isn't keyed.
+            app.set_value("settings.cbSerialPort", "127.0.0.1:9")
+            app.click("settings.buttonTestPTT")
+            messages = [box["message"] for box in app.message_boxes(clear=True)]
+            check_equal(len(messages), 1, "Messages displayed for settings not yet applied (%r)" % messages)
+            check("Apply the changes" in messages[0], "Unexpected message: %r" % messages[0])
+            time.sleep(2)
+            check_equal(radio.transmitting(), False, "The radio after Test PTT with settings not applied")
+            check_equal(app.get("settings.buttonTestPTT")["enabled"], True, "Test PTT enabled afterwards")
+
+            app.click("settings.sdbSizer5Cancel")
+            app.wait_for_window_closed("settings")
+            stop_modem(app)
+            quit_and_check_log(app)
+
+
 def test_settings_while_running():
     """The radio's settings changed while FreeDV is running take effect
     without stopping it: FreeDV lets go of the radio it had and connects with
@@ -716,6 +764,7 @@ SCENARIOS = {
     "unreachable": test_unreachable,
     "serial_ptt": test_serial_ptt,
     "ptt_test": test_ptt_test,
+    "ptt_test_while_running": test_ptt_test_while_running,
     "missing_port": test_missing_port,
     "receive_after_transmit": test_receive_after_transmit,
     "lost": test_lost,

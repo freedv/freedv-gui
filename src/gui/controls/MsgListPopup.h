@@ -32,6 +32,7 @@ class MsgListPopup : public wxListBox, public wxComboPopup
 public:
     using ContextMenuCallback = std::function<void(int)>;
     using DeleteKeyCallback = std::function<void(int)>;
+    using ItemToolTipCallback = std::function<wxString(int)>;
 
     struct Options
     {
@@ -47,6 +48,10 @@ public:
     // Called with the highlighted item when Del is pressed while the list
     // is open. The list stays open.
     void SetDeleteKeyCallback(DeleteKeyCallback onDeleteKey) { onDeleteKey_ = std::move(onDeleteKey); }
+
+    // Gives an extra line for the list's tooltip while the pointer's over an
+    // item (or an empty string for none).
+    void SetItemToolTipCallback(ItemToolTipCallback itemToolTip) { itemToolTip_ = std::move(itemToolTip); }
 
     bool Create(wxWindow* parent) override;
     wxWindow* GetControl() override { return this; }
@@ -68,6 +73,9 @@ private:
 
     ContextMenuCallback onRightClick_;
     DeleteKeyCallback onDeleteKey_;
+    ItemToolTipCallback itemToolTip_;
+    int toolTipItem_ = wxNOT_FOUND;
+    void updateItemToolTip_(int item);
     Options options_;
     bool picked_ = false;
     int pendingContextItem_ = wxNOT_FOUND;
