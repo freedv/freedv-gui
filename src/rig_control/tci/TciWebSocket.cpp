@@ -1,6 +1,6 @@
 //=========================================================================
 // Name:            TciWebSocket.cpp
-// Purpose:         Plain (text frame) WebSocket client used for TCI.
+// Purpose:         WebSocket client used for TCI.
 //
 // Authors:         SQ9FK
 // License:
@@ -29,10 +29,11 @@
 // How long close() waits for the server to answer the close frame.
 static constexpr int TCI_CLOSE_TIMEOUT_MS = 1000;
 
-TciWebSocket::TciWebSocket(OnOpenFn onOpen, OnCloseFn onClose, OnTextFn onTextReceived)
+TciWebSocket::TciWebSocket(OnOpenFn onOpen, OnCloseFn onClose, OnTextFn onTextReceived, OnBinaryFn onBinaryReceived)
     : onOpenFn_(std::move(onOpen))
     , onCloseFn_(std::move(onClose))
     , onTextFn_(std::move(onTextReceived))
+    , onBinaryFn_(std::move(onBinaryReceived))
     , wsOpen_(false)
     , tcpConnected_(false)
     , closeTimer_(TCI_CLOSE_TIMEOUT_MS, [this](ThreadedTimer&) {
@@ -63,6 +64,7 @@ TciWebSocket::~TciWebSocket()
         onOpenFn_ = nullptr;
         onCloseFn_ = nullptr;
         onTextFn_ = nullptr;
+        onBinaryFn_ = nullptr;
     });
 
     enableReconnect_.store(false, std::memory_order_relaxed);
@@ -96,6 +98,20 @@ void TciWebSocket::sendText(std::string const& text)
             if (ec)
             {
                 log_warn("could not send \"%s\" to TCI server: %s", text.c_str(), ec.message().c_str());
+            }
+        }
+    });
+}
+
+void TciWebSocket::sendBinary(std::string data)
+{
+    enqueue_([this, data = std::move(data)]() {
+        if (connection_ && wsOpen_)
+        {
+            auto ec = connection_->send(data, websocketpp::frame::opcode::binary);
+            if (ec)
+            {
+                log_warn("could not send %d bytes of audio to TCI server: %s", (int)data.size(), ec.message().c_str());
             }
         }
     });
@@ -249,9 +265,13 @@ void TciWebSocket::onReceive_(char* buf, int length)
 
 void TciWebSocket::handleMessage_(websocketpp::connection_hdl const&, message_ptr const& msg)
 {
-    // Binary frames (audio, IQ) aren't asked for, so there shouldn't be any.
-    if (msg->get_opcode() == websocketpp::frame::opcode::text && onTextFn_)
+    auto opcode = msg->get_opcode();
+    if (opcode == websocketpp::frame::opcode::text && onTextFn_)
     {
         onTextFn_(msg->get_payload());
+    }
+    else if (opcode == websocketpp::frame::opcode::binary && onBinaryFn_)
+    {
+        onBinaryFn_(msg->get_payload());
     }
 }

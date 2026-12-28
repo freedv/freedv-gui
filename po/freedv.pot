@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.0.0\n"
 "Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-12-25 11:26+0100\n"
+"POT-Creation-Date: 2026-12-26 09:51+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1076,7 +1076,7 @@ msgid "Finish"
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Step 1 of 4: Receive Audio"
+msgid "Step 2 of 4: Receive Audio"
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
@@ -1084,21 +1084,7 @@ msgid "Select the audio devices used for receiving transmissions."
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Import From Another Program"
-msgstr ""
-
-#: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid ""
-"Copy radio audio devices, rig control and callsign/grid square settings\n"
-"from another program installed on this computer."
-msgstr ""
-
-#: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Import"
-msgstr ""
-
-#: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Step 2 of 4: Transmit Audio"
+msgid "Step 3 of 4: Transmit Audio"
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
@@ -1108,7 +1094,7 @@ msgid ""
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Step 3 of 4: Radio Control"
+msgid "Step 1 of 4: Radio Control"
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
@@ -1167,6 +1153,20 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "TCI"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Import From Another Program"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+msgid ""
+"Copy radio audio devices, rig control and callsign/grid square settings\n"
+"from another program installed on this computer."
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Import"
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp

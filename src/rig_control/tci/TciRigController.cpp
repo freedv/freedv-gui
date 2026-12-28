@@ -286,7 +286,15 @@ void TciRigController::pttImpl_(bool state)
 
 void TciRigController::sendPtt_(bool state)
 {
-    send_("trx", {state ? "true" : "false"});
+    std::vector<std::string> args = { state ? "true" : "false" };
+
+    // Keying with TCI as the source has the server transmit the audio sent
+    // to it over TCI (by a TCI audio device) rather than its usual input.
+    if (state && session_ && session_->hasTxAudio(trx_))
+    {
+        args.push_back("tci");
+    }
+    send_("trx", args);
 }
 
 void TciRigController::setFrequencyImpl_(uint64_t frequencyHz)
