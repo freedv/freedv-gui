@@ -982,7 +982,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 ## V3.1.0 TBD 2027
 
 1. Enhancements:
-    * Add support for TCI (Transceiver Control Interface). (PR #1679, #1681)
+    * Add support for TCI (Transceiver Control Interface). (PR #1679, #1681) - thanks @sq9fk!
 
 ## V3.0.1 TBD 2027
 
