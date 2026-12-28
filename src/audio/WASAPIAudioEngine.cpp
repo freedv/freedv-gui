@@ -248,6 +248,14 @@ AudioDeviceSpecification WASAPIAudioEngine::getDefaultAudioDevice(AudioDirection
             (direction == AudioDirection::AUDIO_ENGINE_IN) ? eCapture : eRender,
             eConsole,
             defaultDevice.GetAddressOf());
+        if (hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND))
+        {
+            // There are no active devices in this direction (for example, no
+            // microphone is plugged in), which isn't an engine error.
+            log_info("There is no default %s device", (direction == AudioDirection::AUDIO_ENGINE_IN) ? "input" : "output");
+            prom->set_value(AudioDeviceSpecification::GetInvalidDevice());
+            return;
+        }
         if (FAILED(hr))
         {
             std::stringstream ss;
