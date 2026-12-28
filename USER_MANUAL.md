@@ -219,6 +219,10 @@ Wizard's CAT/PTT page) and enter:
 + Transceiver: which of the server's transceivers (receivers) FreeDV controls; "1" is
   the first.
 
+Click *Test Connection* to check the host and port. FreeDV then connects to the TCI
+server, without transmitting, and shows which radio it's for and how many transceivers
+it has; only those can then be chosen. *Test PTT* (Settings only) keys the radio.
+
 FreeDV then uses TCI to key the radio as well as to follow and change its frequency
 and mode, as it does with Hamlib (see Settings->Edit Settings->Rig Control). TCI can
 be combined with serial port PTT, in which case the serial port keys the radio and TCI

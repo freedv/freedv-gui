@@ -143,6 +143,8 @@ SetupWizard::SetupWizard(wxWindow* parent)
     m_txtTciHost->SetName("wizard.txtTciHost");
     m_txtTciPort->SetName("wizard.txtTciPort");
     m_cbTciTrx->SetName("wizard.cbTciTrx");
+    m_btnTestTci->SetName("wizard.btnTestTci");
+    m_stTciStatus->SetName("wizard.stTciStatus");
 
     // Populate serial ports and load saved config
     populateSerialPorts();
@@ -165,8 +167,8 @@ SetupWizard::SetupWizard(wxWindow* parent)
     m_ckHamlib->Bind(wxEVT_CHECKBOX,    &SetupWizard::OnHamlibChanged,    this);
     m_ckSerialPTT->Bind(wxEVT_CHECKBOX, &SetupWizard::OnSerialPTTChanged, this);
     m_ckTci->Bind(wxEVT_CHECKBOX,       &SetupWizard::OnTciChanged,       this);
-    m_txtTciHost->Bind(wxEVT_TEXT,      [this](wxCommandEvent&) { updateTciAudioDevices(); });
-    m_txtTciPort->Bind(wxEVT_TEXT,      [this](wxCommandEvent&) { updateTciAudioDevices(); });
+    m_txtTciHost->Bind(wxEVT_TEXT,      [this](wxCommandEvent&) { m_tciTest->serverChanged(); updateTciAudioDevices(); });
+    m_txtTciPort->Bind(wxEVT_TEXT,      [this](wxCommandEvent&) { m_tciTest->serverChanged(); updateTciAudioDevices(); });
     m_cbTciTrx->Bind(wxEVT_COMBOBOX,    [this](wxCommandEvent&) { updateTciAudioDevices(); });
     m_cbRigName->Bind(wxEVT_COMBOBOX,   &SetupWizard::OnRigNameChanged,   this);
     // Whether the PTT serial device applies depends on the PTT method.
@@ -436,12 +438,21 @@ wxPanel* SetupWizard::makeRadioPage()
     m_cbTciTrx = new wxComboBox(tciSB, wxID_ANY, wxEmptyString,
                                 wxDefaultPosition, wxDefaultSize, 0, nullptr,
                                 wxCB_DROPDOWN | wxCB_READONLY);
-    for (int trx = 1; trx <= 8; trx++)
-    {
-        m_cbTciTrx->Append(wxString::Format("%d", trx));
-    }
     tGrid->Add(m_cbTciTrx, 0, static_cast<int>(wxALIGN_CENTER_VERTICAL));
     tciBox->Add(tGrid, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 4);
+
+    wxBoxSizer* tciTestSizer = new wxBoxSizer(wxHORIZONTAL);
+    m_btnTestTci = new wxButton(tciSB, wxID_ANY, _("Test Connection"));
+    tciTestSizer->Add(m_btnTestTci, 0, wxRIGHT | static_cast<int>(wxALIGN_CENTER_VERTICAL), 8);
+    m_stTciStatus = new wxStaticText(tciSB, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize,
+                                     wxST_NO_AUTORESIZE | wxST_ELLIPSIZE_END);
+    tciTestSizer->Add(m_stTciStatus, 1, static_cast<int>(wxALIGN_CENTER_VERTICAL));
+    tciBox->Add(tciTestSizer, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 4);
+
+    // Lists the transceivers as well.
+    m_tciTest = std::make_unique<TciServerTest>(this,
+        TciServerTest::Controls { m_txtTciHost, m_txtTciPort, m_cbTciTrx, m_btnTestTci, m_stTciStatus },
+        [this]() { updateRadioState(); });
     vs->Add(tciBox, 0, static_cast<int>(wxEXPAND) | wxBOTTOM, 8);
 
     // Applies to Hamlib, OmniRig and TCI.
@@ -1395,12 +1406,19 @@ void SetupWizard::updateRadioState()
     m_cbOmniRigRigId->Enable(omni);
 #endif
     bool tci = m_ckTci->GetValue();
-    m_stTciHost->Enable(tci);
-    m_txtTciHost->Enable(tci);
-    m_stTciPort->Enable(tci);
-    m_txtTciPort->Enable(tci);
-    m_stTciTrx->Enable(tci);
-    m_cbTciTrx->Enable(tci);
+    if (!tci)
+    {
+        // Gives up on a test that's running, too.
+        m_tciTest->reset();
+    }
+    bool tciEditable = tci && !m_tciTest->running();
+    m_stTciHost->Enable(tciEditable);
+    m_txtTciHost->Enable(tciEditable);
+    m_stTciPort->Enable(tciEditable);
+    m_txtTciPort->Enable(tciEditable);
+    m_stTciTrx->Enable(tciEditable);
+    m_cbTciTrx->Enable(tciEditable);
+    m_btnTestTci->Enable(tciEditable);
     m_ckUseAnalogModes->Enable(hl || omni || tci);
 
     updateTciAudioDevices();
