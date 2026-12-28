@@ -77,10 +77,7 @@ void WASAPIAudioEngine::start()
         timeBeginPeriod(1);
 
         // Get device enumerator
-        HRESULT hr = CoCreateInstance(
-           CLSID_MMDeviceEnumerator, NULL,
-           CLSCTX_ALL, IID_IMMDeviceEnumerator,
-           (void**)devEnumerator_.GetAddressOf());
+        HRESULT hr = createDeviceEnumerator_(devEnumerator_.GetAddressOf());
         if (FAILED(hr))
         {
             std::stringstream ss;
@@ -122,6 +119,14 @@ void WASAPIAudioEngine::start()
         prom->set_value();
     });
     fut.wait();
+}
+
+HRESULT WASAPIAudioEngine::createDeviceEnumerator_(IMMDeviceEnumerator** enumerator)
+{
+    return CoCreateInstance(
+        CLSID_MMDeviceEnumerator, NULL,
+        CLSCTX_ALL, IID_IMMDeviceEnumerator,
+        (void**)enumerator);
 }
 
 void WASAPIAudioEngine::stop()
