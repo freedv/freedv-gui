@@ -595,14 +595,18 @@ FreeDV remembers both, and whether each was on, for next time.
 * **Making one from scratch:** choose Manage Filters->New... and add conditions, such as "Distance less than 1000km",
   "Status is not RX Only" or "Message starts with a number". A station is listed only if it matches all of them. The
   editor shows how many stations that is as you go.
-* **Changing one:** Manage Filters->Edit... changes the chosen filter. With several chosen, Edit..., Delete and
-  Export... aren't available, as it wouldn't be clear which one they're for: untick the others first. If you change its name, **Save** renames it and
-  **Save as new** keeps the original and makes another.
+* **Changing one:** Manage Filters->Edit lists all your Saved Filters, with those ticked at the top, and opens the
+  one you pick, ticked or not. Those ticked stay ticked. If you change its name, **Save** renames it and **Save as
+  new** keeps the original and makes another. When the filter you change is ticked, the new one takes its place in
+  the stack. If a change makes a ticked filter conflict with the others, you're asked which to use, as when ticking
+  it. Cancel leaves it saved but unticked.
+* **Deleting one:** Manage Filters->Delete lists them the same way. Deleting a ticked filter leaves the others
+  ticked.
 * **Removing a condition:** click the bin at the end of its row, or select the row by clicking its number and press
   Delete.
-* **Seeing the effect:** **Apply** saves the filter and turns it on, leaving the editor open. (Cancel doesn't undo what's
+* **Seeing the effect:** **Apply** saves the filter, leaving the editor open. A new or ticked filter is turned on. (Cancel doesn't undo what's
   been applied.)
-* **Sharing:** Manage Filters->Export... writes a copy of the chosen filter to a file to pass on to others, and
+* **Sharing:** Manage Filters->Export writes a copy of the filter you pick to a file to pass on to others, and
   Import... copies one in to your Saved Filters (see below for where they're kept), saying where it went. Both start in
   your Documents folder, then in the folder you last used. You can also save a filter file straight into the Saved
   Filters folder: it's listed under its file name the next time you open the list, or as "Can't use" if it isn't a

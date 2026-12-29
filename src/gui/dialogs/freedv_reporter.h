@@ -235,10 +235,7 @@ class FreeDVReporterDialog : public wxFrame
         void OnQuickFilterToggle(wxCommandEvent& event);
         void OnNewFilter(wxCommandEvent& event);
         void OnSaveFilterAs(wxCommandEvent& event);
-        void OnEditFilter(wxCommandEvent& event);
-        void OnDeleteFilter(wxCommandEvent& event);
         void OnImportFilter(wxCommandEvent& event);
-        void OnExportFilter(wxCommandEvent& event);
         void OnShowExampleFilters(wxCommandEvent& event);
         void OnRestoreExampleFilters(wxCommandEvent& event);
         
@@ -339,6 +336,11 @@ class FreeDVReporterDialog : public wxFrame
         wxMenuItem* editFilterMenuItem_ = nullptr;
         wxMenuItem* deleteFilterMenuItem_ = nullptr;
         wxMenuItem* exportFilterMenuItem_ = nullptr;
+        wxMenu* manageFiltersMenu_ = nullptr;
+        wxMenu* editFilterMenu_ = nullptr;
+        wxMenu* deleteFilterMenu_ = nullptr;
+        wxMenu* exportFilterMenu_ = nullptr;
+        std::map<int, wxString> filterSubmenuNames_; // item ID -> the Saved Filter it's for
         wxMenuItem* showExamplesMenuItem_ = nullptr;
         
      private:
@@ -734,6 +736,12 @@ class FreeDVReporterDialog : public wxFrame
         // Adds a Saved Filter to those chosen, from its menu, asking which to
         // use where it conflicts with them, and turns them on.
         void addFilter_(wxString const& name);
+
+        // Puts a Saved Filter among others (at the given place, else last),
+        // asking which to use where it conflicts with them. False if it was
+        // cancelled.
+        bool stackFilter_(wxString const& name, ChosenFilters others, ChosenFilters& result, wxWindow* parent,
+                          size_t at = SIZE_MAX);
         void turnOnFilters_(ChosenFilters const& filters);
         void setQuickFilter_(ReporterFilter::Conditions const& conditions);
         void setQuickFilterOn_(bool on);
@@ -758,6 +766,18 @@ class FreeDVReporterDialog : public wxFrame
 
         // After the Saved Filters, or which is chosen, have changed.
         void updateFilterMenus_();
+
+        // Manage Filters' Edit, Delete and Export submenus: every Saved
+        // Filter, those chosen first.
+        void fillFilterSubmenus_();
+
+        // Reads the Saved Filters' folder again, for files added, changed or
+        // removed outside FreeDV.
+        void reloadFilters_();
+
+        void editSavedFilter_(wxString const& name);
+        void deleteSavedFilter_(wxString const& name);
+        void exportSavedFilter_(wxString const& name);
         void updateFilterToggle_();
 
         // The Filter button's menu: the Saved Filters to choose from.
@@ -768,6 +788,8 @@ class FreeDVReporterDialog : public wxFrame
         // it's cleared once the new one's saved, unless it's been changed.
         // fromListed: it's what the list was filtered by, so it takes over
         // from that once it's saved (unless the Quick Filter's changed).
+        // An existing one's edits are saved in place: if it was chosen, it
+        // stays among those chosen.
         void editFilter_(ReporterFilter::NamedSet const& filter,
                          ReporterFilter::Conditions const& fromQuickFilter = {}, bool fromListed = false);
 

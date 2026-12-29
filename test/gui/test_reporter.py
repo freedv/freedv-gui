@@ -2366,7 +2366,7 @@ def quick_filter(app, column, comparison, value, existing=None):
     app.activate("reporter")
 
 
-def open_filter_editor(app, item="Edit..."):
+def open_filter_editor(app, item):
     app.menu("Manage Filters/" + item, window="reporter")
     app.wait_for_window("filterEditor")
 
@@ -2441,15 +2441,15 @@ def test_filter_sets():
                 open_reporter(app)
                 wait_for_callsigns(app, everyone)
 
-                # The examples, none of them in use, so nothing to turn on or
-                # edit.
+                # The examples, none of them in use: Edit, Delete and Export list
+                # them all the same.
                 for text in EXAMPLE_FILTERS.values():
                     check_equal(is_chosen(app, text), False, "%s chosen" % text)
                 check_equal(sorted(os.listdir(folder)), ["Near.fdvfilter", "NoRX.fdvfilter", "TX30.fdvfilter"],
                             "Filter files")
                 check_filter_button(app, "SF", on=False)
-                for item in ["Edit...", "Delete", "Export..."]:
-                    check_equal(app.menu_enabled("Manage Filters/" + item, window="reporter"), False,
+                for item in ["Edit", "Delete", "Export"]:
+                    check_equal(app.menu_enabled("Manage Filters/" + item, window="reporter"), True,
                                 "%s enabled" % item)
 
                 # With none to turn on, clicking the button offers them too.
@@ -2469,7 +2469,7 @@ def test_filter_sets():
                 tooltip = app.get("reporter.btnFilter")["tooltip"]
                 check_equal(tooltip, "Saved Filter: NoRX (Hide RX-only stations)\n\nRight-click: choose a Saved Filter\n"
                                      "Click: Saved Filter on/off (amber = on)", "SF button's tooltip")
-                for item in ["Edit...", "Delete", "Export..."]:
+                for item in ["Edit", "Delete", "Export"]:
                     check_equal(app.menu_enabled("Manage Filters/" + item, window="reporter"), True,
                                 "%s enabled" % item)
 
@@ -2503,7 +2503,7 @@ def test_filter_sets():
                     wait_for_callsigns(app, everyone)
                     check_filter_button(app, "SF", on=False)
                     check_equal(is_chosen(app, EXAMPLE_FILTERS["Near"]), False, "Near chosen when unticked")
-                    check_equal(app.menu_enabled("Manage Filters/Edit...", window="reporter"), False, "Edit enabled")
+                    check_equal(app.menu_enabled("Manage Filters/Edit", window="reporter"), True, "Edit enabled")
                     choose_filter(app, EXAMPLE_FILTERS["Near"])
                     wait_for_callsigns(app, ["W6XYZ"])
                     check_filter_button(app, "SF", on=True)
@@ -2529,7 +2529,7 @@ def test_filter_sets():
                 wait_for_callsigns(app, ["W6XYZ"])
 
                 # It isn't in the Saved Filter.
-                open_filter_editor(app)
+                open_filter_editor(app, "Edit/NoRX")
                 check_equal(editor_rows(app), [("Status", "is not", "RX Only", "")], "Conditions in the editor")
                 close_filter_editor(app, "btnCancel")
                 clear_quick_filter(app)
@@ -2590,8 +2590,10 @@ def test_filter_stacking():
     """Several Saved Filters chosen at once: a station must match them all.
     Where two conflict, only that column's conditions are left out, of the
     one the user doesn't pick, and that's remembered; unticking the other
-    puts them back. Edit, Delete and Export are only for one; what several
-    make together can be saved as a new one, which takes over from them."""
+    puts them back. Edit, Delete and Export list every filter, so that any
+    can be changed while several are ticked, and they stay ticked; what
+    several make together can be saved as a new one, which takes over from
+    them."""
     config_dir = tempfile.mkdtemp(prefix="freedvtest-config-")
     try:
         config = os.path.join(config_dir, "freedv.conf")
@@ -2600,7 +2602,11 @@ def test_filter_stacking():
         with open(os.path.join(folder, "Far.fdvfilter"), "w") as file:
             file.write("FreeDV Reporter Saved Filter 1\nname=Far\ndescription=Over 2000km\n"
                        "distance|more_than|2000\n")
+        with open(os.path.join(folder, "Mid.fdvfilter"), "w") as file:
+            file.write("FreeDV Reporter Saved Filter 1\nname=Mid\ndescription=Under 5000km\n"
+                       "distance|less_than|5000\n")
         far = "Far  \u2013  Over 2000km"
+        mid = "Mid  \u2013  Under 5000km"
         norx = EXAMPLE_FILTERS["NoRX"]
         near = EXAMPLE_FILTERS["Near"]
 
@@ -2615,11 +2621,11 @@ def test_filter_stacking():
 
             def ticked(app):
                 filters = saved_filters(app)
-                return [name for name in [norx, far, near] if filters.get(name)]
+                return [name for name in [norx, far, near, mid] if filters.get(name)]
 
             def manage_enabled(app):
                 return [app.menu_enabled("Manage Filters/" + item, window="reporter")
-                        for item in ["Edit...", "Delete", "Export...", SAVE_FILTER]]
+                        for item in ["Edit", "Delete", "Export", SAVE_FILTER]]
 
             def conflict_message(theirs, mine):
                 return ("%s and \"Near\" can't both apply to Distance:\n%s\n\"Near\": less than 1000km"
@@ -2644,7 +2650,7 @@ def test_filter_stacking():
                 check_equal(tooltip.split("\n\n")[0],
                             "Saved Filters: \"NoRX\" + \"Far\" (a station must match all of them)\n"
                             "\u2022 NoRX: Hide RX-only stations\n\u2022 Far: Over 2000km", "SF button's tooltip")
-                check_equal(manage_enabled(app), [False, False, False, True], "Manage Filters with two")
+                check_equal(manage_enabled(app), [True, True, True, True], "Manage Filters with two")
 
                 # The button turns them all off and on.
                 app.click("reporter.btnFilter")
@@ -2697,6 +2703,65 @@ def test_filter_stacking():
                 wait_for_callsigns(app, ["K1ABC"])
                 check_heading_tooltips(app, {"Status": "Saved Filter \"NoRX\": is not RX Only",
                                              "km": "Saved Filter \"Far\": more than 2000km"})
+
+                # Edit, Delete and Export list every filter, those ticked
+                # ticked.
+                for menu in ["Edit", "Delete", "Export"]:
+                    check_equal([app.menu_checked("Manage Filters/%s/%s" % (menu, name), window="reporter")
+                                 for name in ["NoRX", "Far", "Near", "Mid"]], [True, True, True, False],
+                                "Ticked in Manage Filters/%s" % menu)
+
+                # Editing one that's ticked leaves them all ticked, in order,
+                # renamed or not, without asking again about the conflict
+                # that's been answered.
+                app.message_boxes(clear=True)
+                open_filter_editor(app, "Edit/Far")
+                app.set_value("filterEditor.name", "Distant")
+                close_filter_editor(app)
+                wait_for_callsigns(app, ["K1ABC"])
+                tooltip = app.get("reporter.btnFilter")["tooltip"]
+                check(tooltip.startswith("Saved Filters: \"NoRX\" + \"Distant\" + \"Near\" "),
+                      "SF button's tooltip after renaming Far: %r" % tooltip)
+                check_heading_tooltips(app, {"Status": "Saved Filter \"NoRX\": is not RX Only",
+                                             "km": "Saved Filter \"Distant\": more than 2000km"})
+                open_filter_editor(app, "Edit/Distant")
+                app.set_value("filterEditor.name", "Far")
+                close_filter_editor(app)
+                wait_for_callsigns(app, ["K1ABC"])
+                check_equal(ticked(app), [norx, far, near], "Ticked after editing Far")
+                check_equal(app.message_boxes(), [], "Questions after editing Far")
+
+                # Editing one that isn't ticked leaves them as they are.
+                open_filter_editor(app, "Edit/Mid")
+                app.set_value("filterEditor.value0", "6000")
+                close_filter_editor(app)
+                wait_for_callsigns(app, ["K1ABC"])
+                check_equal(ticked(app), [norx, far, near], "Ticked after editing Mid")
+
+                # Deleting one that's ticked leaves the others, and puts back
+                # what they'd left out for it.
+                app.answer_next_message_box("yes")
+                app.menu("Manage Filters/Delete/Near", window="reporter")
+                app.wait_until(lambda: near not in saved_filters(app), timeout=10, description="Near deleted")
+                app.message_boxes(clear=True)
+                wait_for_callsigns(app, ["K1ABC"])
+                check_equal(ticked(app), [norx, far], "Ticked after deleting Near")
+
+                # An edit that makes a new conflict asks, as ticking does;
+                # Cancel saves it, unticked.
+                choose_filter(app, mid)
+                app.wait_until(lambda: ticked(app) == [norx, far, mid], timeout=10, description="Mid ticked")
+                check_equal(app.message_boxes(clear=True), [], "Questions ticking Mid")
+                app.answer_next_message_box("cancel")
+                open_filter_editor(app, "Edit/Mid")
+                app.set_value("filterEditor.value0", "1500")
+                close_filter_editor(app)
+                app.wait_until(lambda: ticked(app) == [norx, far], timeout=10, description="Mid unticked")
+                box = app.message_boxes(clear=True)[0]
+                check(box["message"].startswith("\"Far\" and \"Mid\" can't both apply to Distance:"),
+                      "Conflict question: %r" % box["message"])
+                with open(os.path.join(folder, "Mid.fdvfilter")) as file:
+                    check_equal(file.read().splitlines()[-1], "distance|less_than|1500", "Mid's file")
 
                 # Untick all leaves none, off.
                 app.context_menu("reporter.btnFilter", choose="Untick all")
@@ -2861,7 +2926,7 @@ def test_filter_conflicts():
                 wait_for_callsigns(app, ["W6XYZ"])
                 check_filter_button(app, "SF", on=True)
                 check_equal(app.message_boxes(clear=True), [], "Message boxes")
-                open_filter_editor(app)
+                open_filter_editor(app, "Edit/Near")
                 app.set_value("filterEditor.condition0", "more than")
                 app.set_value("filterEditor.value0", "1000")
                 close_filter_editor(app)
@@ -2872,7 +2937,7 @@ def test_filter_conflicts():
                 check_equal(is_chosen(app, "Near  –  Within 1000km"), True, "Near chosen")
 
                 # ... and a new one isn't turned on, nor what was in use.
-                open_filter_editor(app)
+                open_filter_editor(app, "Edit/Near")
                 app.set_value("filterEditor.name", "Far")
                 close_filter_editor(app, "btnSaveAsNew")
                 wait_for_message("\"Far\" has been saved, but it conflicts with your Quick Filter.")
@@ -2882,7 +2947,7 @@ def test_filter_conflicts():
                 check_equal(is_chosen(app, "Near  –  Within 1000km"), True, "Near chosen")
 
                 # Using the Saved Filter clears the Quick Filter.
-                open_filter_editor(app)
+                open_filter_editor(app, "Edit/Near")
                 app.answer_next_message_box("no")
                 close_filter_editor(app)
                 wait_for_message("\"Near\" has been saved, but it conflicts with your Quick Filter.")
@@ -3023,7 +3088,7 @@ def test_filter_editor():
             app.wait_until(lambda: app.menu_checked("Show/Version", window="reporter") != shown, timeout=10,
                            description="the Reporter to be usable with the editor open")
             app.menu("Show/Version", window="reporter")
-            for item in ["New...", "Import...", "Restore example filters"]:
+            for item in ["New...", "Edit", "Delete", "Import...", "Restore example filters"]:
                 check_equal(app.menu_enabled("Manage Filters/" + item, window="reporter"), False,
                             "%s enabled with the editor open" % item)
             check_equal(app.get("filterEditor.btnSaveAsNew")["shown"], False, "Save as new shown for a new filter")
@@ -3099,7 +3164,7 @@ def test_filter_editor():
             check_equal(is_chosen(app, uk_dx), True, "The new filter chosen")
 
             # Editing it: unchanged in name, there's only Save.
-            open_filter_editor(app)
+            open_filter_editor(app, "Edit/UK & DX")
             check_equal((app.get("filterEditor.name")["value"], app.get("filterEditor.description")["value"]),
                         ("UK & DX", "Not far"), "Name and description")
             check_equal(editor_buttons(app), (True, False), "Save and Save as new enabled")
@@ -3122,7 +3187,7 @@ def test_filter_editor():
             # Save, with the name changed, renames.
             app.click("reporter.btnFilter")
             wait_for_callsigns(app, everyone)
-            open_filter_editor(app)
+            open_filter_editor(app, "Edit/NET")
             app.set_value("filterEditor.name", "Local")
             close_filter_editor(app)
             wait_for_callsigns(app, ["W6XYZ"])
@@ -3130,7 +3195,7 @@ def test_filter_editor():
 
             # Apply saves it and shows the result in the list, with the editor
             # left open.
-            open_filter_editor(app)
+            open_filter_editor(app, "Edit/Local")
             app.set_value("filterEditor.value0", "5000")
             app.click("filterEditor.btnApply")
             wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
@@ -3151,7 +3216,7 @@ def test_filter_editor():
                         "Local and Nearby listed after renaming back")
 
             # Cancel changes nothing.
-            open_filter_editor(app)
+            open_filter_editor(app, "Edit/Local")
             app.set_value("filterEditor.value0", "20000")
             close_filter_editor(app, "btnCancel")
             time.sleep(1)
@@ -3159,12 +3224,12 @@ def test_filter_editor():
 
             # Deleting asks first, and then there's none chosen.
             app.answer_next_message_box("no")
-            app.menu("Manage Filters/Delete", window="reporter")
+            app.menu("Manage Filters/Delete/Local", window="reporter")
             check_equal([box["message"] for box in app.message_boxes(clear=True)], ['Delete the filter "Local"?'],
                         "Messages displayed")
             check_equal(is_chosen(app, "Local"), True, "Local chosen after answering no")
             app.answer_next_message_box("yes")
-            app.menu("Manage Filters/Delete", window="reporter")
+            app.menu("Manage Filters/Delete/Local", window="reporter")
             wait_for_callsigns(app, everyone)
             app.message_boxes(clear=True)
             check_filter_button(app, "SF", on=False)
@@ -3177,7 +3242,7 @@ def test_filter_editor():
             # Hiding the examples leaves the user's own, the one chosen and
             # any example that's been edited.
             choose_filter(app, EXAMPLE_FILTERS["TX30"])
-            open_filter_editor(app)
+            open_filter_editor(app, "Edit/TX30")
             app.set_value("filterEditor.value0", "60")
             close_filter_editor(app)
             choose_filter(app, EXAMPLE_FILTERS["TX30"])  # (unticked: one chosen at a time here)
@@ -3190,7 +3255,7 @@ def test_filter_editor():
 
             # Restoring brings back one that's been deleted.
             app.answer_next_message_box("yes")
-            app.menu("Manage Filters/Delete", window="reporter")
+            app.menu("Manage Filters/Delete/NoRX", window="reporter")
             app.wait_until(lambda: not is_listed(EXAMPLE_FILTERS["NoRX"]), description="NoRX to be deleted")
             app.message_boxes(clear=True)
             app.menu("Manage Filters/Restore example filters", window="reporter")
@@ -3200,7 +3265,7 @@ def test_filter_editor():
             for text in list(EXAMPLE_FILTERS.values()) + [uk_dx]:
                 choose_filter(app, text)
                 app.answer_next_message_box("yes")
-                app.menu("Manage Filters/Delete", window="reporter")
+                app.menu("Manage Filters/Delete/" + text.split("  \u2013  ")[0], window="reporter")
                 app.wait_until(lambda text=text: not is_listed(text), description="%s to be deleted" % text)
             app.message_boxes(clear=True)
             items = app.context_menu("reporter.btnFilter")
@@ -3329,7 +3394,7 @@ def test_filter_files():
 
                 choose_filter(app, "Near  \u2013  Within 600 miles")
                 wait_for_callsigns(app, ["W6XYZ"])
-                open_filter_editor(app)
+                open_filter_editor(app, "Edit/Near")
                 check_equal(editor_rows(app), [("Distance", "less than", "600", "miles")], "Conditions")
                 app.set_value("filterEditor.name", "UK NET")
                 app.set_value("filterEditor.description", "Evening net")
@@ -3340,7 +3405,7 @@ def test_filter_files():
                 close_filter_editor(app, "btnSaveAsNew")
 
                 app.choose_next_path(path)
-                app.menu("Manage Filters/Export...", window="reporter")
+                app.menu("Manage Filters/Export/UK NET", window="reporter")
                 app.wait_until(lambda: os.path.exists(path), timeout=10, description="the filter to be written")
                 check_equal(app.path_dialogs(clear=True), ["Export Filter"], "File choosers displayed")
                 with open(path, "r") as f:
@@ -3498,7 +3563,7 @@ def test_filter_upgrade():
                 choose_filter(app, EXAMPLE_FILTERS["NoRX"])
                 wait_for_callsigns(app, ["K1ABC"])
                 app.answer_next_message_box("yes")
-                app.menu("Manage Filters/Delete", window="reporter")
+                app.menu("Manage Filters/Delete/NoRX", window="reporter")
                 wait_for_callsigns(app, everyone)
                 app.message_boxes(clear=True)
                 quit_and_check_log(app)
