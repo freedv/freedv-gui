@@ -1,13 +1,13 @@
-name: Attach source tarball to release
+name: Attach source archives to release
 
 # GitHub's own "Source code" archives on a release are always named after
 # the repository (freedv-gui-3.0.0/), and can't be renamed or removed. This
-# adds freedv-<version>.tar.gz, which unpacks to freedv-<version>/, to each
-# release as it's published. It's made with git archive, so what
+# adds freedv-<version>.tar.gz and freedv-<version>.zip, which unpack to
+# freedv-<version>/, to each release as it's published. It's made with git archive, so what
 # .gitattributes marks export-ignore is left out, as in GitHub's archives.
 #
 # For a release that's already out, run it from the Actions tab with the
-# release's tag. A tarball the release already has is left alone.
+# release's tag. An archive the release already has is left alone.
 
 on:
   release:
@@ -38,7 +38,7 @@ jobs:
           fetch-depth: 0
           fetch-tags: true
 
-      - name: Make and attach the tarball
+      - name: Make and attach the archives
         shell: bash
         run: |
           set -euo pipefail
@@ -53,18 +53,27 @@ jobs:
           NAME="freedv-$VERSION"
 
           ASSETS="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
-          if grep -qxF "$NAME.tar.gz" <<< "$ASSETS"; then
-            echo "::notice::The $TAG release already has $NAME.tar.gz; leaving it alone."
-            exit 0
-          fi
 
-          git archive --format=tar.gz --prefix="$NAME/" -o "$NAME.tar.gz" "refs/tags/$TAG"
+          for FORMAT in tar.gz zip; do
+            FILE="$NAME.$FORMAT"
+            if grep -qxF "$FILE" <<< "$ASSETS"; then
+              echo "::notice::The $TAG release already has $FILE; leaving it alone."
+              continue
+            fi
 
-          # It should unpack to the one folder.
-          if tar tzf "$NAME.tar.gz" | grep -v "^$NAME/"; then
-            echo "::error::Something in the tarball isn't in $NAME/."
-            exit 1
-          fi
-          echo "$NAME.tar.gz: $(tar tzf "$NAME.tar.gz" | wc -l) entries, $(stat -c %s "$NAME.tar.gz") bytes"
+            git archive --format="$FORMAT" --prefix="$NAME/" -o "$FILE" "refs/tags/$TAG"
 
-          gh release upload "$TAG" "$NAME.tar.gz"
+            # It should unpack to the one folder.
+            if [ "$FORMAT" = zip ]; then
+              LIST="$(zipinfo -1 "$FILE")"
+            else
+              LIST="$(tar tzf "$FILE")"
+            fi
+            if grep -v "^$NAME/" <<< "$LIST"; then
+              echo "::error::Something in $FILE isn't in $NAME/."
+              exit 1
+            fi
+            echo "$FILE: $(wc -l <<< "$LIST") entries, $(stat -c %s "$FILE") bytes"
+
+            gh release upload "$TAG" "$FILE"
+          done
