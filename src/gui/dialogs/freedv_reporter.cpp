@@ -3330,7 +3330,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::setReporter(std::shared_ptr<
         reporter_->setOnUserDisconnectFn(FreeDVReporter::ConnectionDataFn());
         reporter_->setOnFrequencyChangeFn(FreeDVReporter::FrequencyChangeFn());
         reporter_->setOnSidebandChangeFn(FreeDVReporter::SidebandChangeFn());
-        reporter_->setOnTransmitUpdateFn(FreeDVReporter::TxUpdateFn());
+        reporter_->setOnTransmitUpdateWithContainingModeFn(FreeDVReporter::TxUpdateWithContainingModeFn());
         reporter_->setOnReceiveUpdateFn(FreeDVReporter::RxUpdateFn());
 
         reporter_->setMessageUpdateFn(FreeDVReporter::MessageUpdateFn());
@@ -3354,7 +3354,7 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::setReporter(std::shared_ptr<
             reporter_->setOnUserDisconnectFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onUserDisconnectFn_, this, _1, _2, _3, _4, _5, _6, _7));
             reporter_->setOnFrequencyChangeFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onFrequencyChangeFn_, this, _1, _2, _3, _4, _5));
             reporter_->setOnSidebandChangeFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onSidebandChangeFn_, this, _1, _2));
-            reporter_->setOnTransmitUpdateFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onTransmitUpdateFn_, this, _1, _2, _3, _4, _5, _6, _7));
+            reporter_->setOnTransmitUpdateWithContainingModeFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onTransmitUpdateFn_, this, _1, _2, _3, _4, _5, _6, _7, _8));
             reporter_->setOnReceiveUpdateFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onReceiveUpdateFn_, this, _1, _2, _3, _4, _5, _6, _7));
 
             reporter_->setMessageUpdateFn(std::bind(&FreeDVReporterDialog::FreeDVReporterDataModel::onMessageUpdateFn_, this, _1, _2, _3));
@@ -4248,12 +4248,13 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onSidebandChangeFn_(std::str
     fnQueue_.push_back(std::move(handler));
 }
 
-void FreeDVReporterDialog::FreeDVReporterDataModel::onTransmitUpdateFn_(std::string sid, std::string lastUpdate, std::string const&, std::string const&, std::string txMode, bool transmitting, std::string lastTxDate)
+void FreeDVReporterDialog::FreeDVReporterDataModel::onTransmitUpdateFn_(std::string sid, std::string lastUpdate, std::string const&, std::string const&, std::string txMode, bool transmitting, std::string lastTxDate, std::string containingMode)
 {
     std::unique_lock<std::mutex> lk(fnQueueMtx_);
     CallbackHandler handler;
     handler.sid = std::move(sid);
     handler.txMode = std::move(txMode);
+    handler.containingMode = std::move(containingMode);
     handler.transmitting = transmitting;
     handler.lastTxDate = std::move(lastTxDate);
     handler.lastUpdate = std::move(lastUpdate);
@@ -4265,6 +4266,13 @@ void FreeDVReporterDialog::FreeDVReporterDataModel::onTransmitUpdateFn_(std::str
         bool transmitting = handler.transmitting;
         std::string lastTxDate = std::move(handler.lastTxDate);
         std::string lastUpdate = std::move(handler.lastUpdate); 
+
+        // The mode this station's FreeDV mode is carried in, if it reports
+        // one: shown along with the mode itself, e.g. "RADEV2 (NBeeTV)".
+        if (!handler.containingMode.empty())
+        {
+            txMode += " (" + handler.containingMode + ")";
+        }
 
         auto iter = allReporterData_.find(sid);
         if (iter != allReporterData_.end())

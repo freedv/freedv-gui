@@ -351,6 +351,36 @@ def test_stations():
             quit_and_check_log(app)
 
 
+def test_containing_mode():
+    """A station's mode is shown along with the mode it's carried in when it
+    reports one ("RADEV2 (NBeeTV)"), and as just the mode otherwise."""
+    with ReporterServer() as server:
+        k1abc = server.station("K1ABC", "FN42")
+        k1abc.set_frequency(14236000)
+        # Reporting one before FreeDV connects: it arrives with the list of
+        # who's already on, not as an update.
+        k1abc.transmit("RADEV2", True, containing_mode="NBeeTV")
+        vk5dgr = server.station("VK5DGR", "PF95")
+        vk5dgr.set_frequency(14236000)
+
+        with freedvtest.start(settings=reporter_settings(server.hostname)) as app:
+            open_reporter(app)
+            wait_for_callsigns(app, ["K1ABC", "VK5DGR"])
+            wait_for_cell(app, "K1ABC", TX_MODE, "RADEV2 (NBeeTV)")
+
+            # Someone who doesn't report one is shown as before.
+            vk5dgr.transmit("RADEV2", True)
+            wait_for_cell(app, "VK5DGR", TX_MODE, "RADEV2")
+
+            # A report without one clears it (the server takes its absence to
+            # mean the mode isn't carried in another one any more).
+            k1abc.transmit("RADEV2", False)
+            wait_for_cell(app, "K1ABC", STATUS, "RX")
+            wait_for_cell(app, "K1ABC", TX_MODE, "RADEV2")
+
+            quit_and_check_log(app)
+
+
 def test_sorting():
     """Clicking on a column's heading sorts the list by it."""
     with ReporterServer() as server:
@@ -3437,9 +3467,70 @@ def test_sideband_analog():
             radio.__exit__(None, None, None)
 
 
+def test_sideband_follow_analog():
+    """Going to a station on the sideband it's on, then switching to analog on
+    a band where analog is on the other one (a USB station on 40 m): the radio
+    goes to the sideband usual for analog there, 3 kHz up to stay on the
+    stretch of band it was hearing, and back to the station's sideband and
+    frequency when digital comes back."""
+    with ReporterServer() as server:
+        # USB on 40 m, where analog is on LSB.
+        k1abc = server.station("K1ABC", "FN42")
+        k1abc.set_frequency(7177000, "USB")
+        viewer = server.viewer()
+        require_sidebands(viewer, "K1ABC")
+
+        radio = start_radio()
+        try:
+            radio.set_frequency(14236000)
+            settings = radio_settings(server, radio)
+            settings["/Reporting/Frequency"] = 7177000
+            with audio_devices(), freedvtest.start(settings=settings) as app:
+                open_reporter(app)
+                start_modem(app)
+                app.wait_until(lambda: app.get("main.textModeStatus")["label"] != "unk",
+                               description="FreeDV to connect to the radio")
+                wait_for_callsigns(app, ["K1ABC", CALLSIGN_OF_FREEDV])
+
+                def wait_for_radio(frequency, mode, what):
+                    try:
+                        app.wait_until(lambda: (radio.frequency(), radio.mode()) == (frequency, mode), timeout=15)
+                    except freedvtest.FreeDVError:
+                        check_equal((radio.frequency(), radio.mode()), (frequency, mode), what)
+
+                # Their sideband, in the radio's data mode, and the tip over
+                # their frequency says so.
+                app.activate_row(LIST, (CALLSIGN, "K1ABC"))
+                wait_for_radio(7177000, "PKTUSB", "Radio after double-clicking K1ABC (USB on 40 m)")
+                app.wait_until(lambda: app.get("main.textModeStatus")["label"] == "USB-D", timeout=15,
+                               description="the mode shown to be USB-D")
+
+                # Analog: LSB, as everywhere on 40 m, 3 kHz up from where the
+                # digital signal was. FreeDV isn't listed while in analog.
+                app.click("main.btnAnalog")
+                wait_for_radio(7180000, "LSB", "Radio after switching to analog on a USB station on 40 m")
+                app.wait_until(lambda: CALLSIGN_OF_FREEDV not in viewer.callsigns(), timeout=20,
+                               description="FreeDV to be hidden from the server")
+
+                # Back to digital: the shift's undone and their sideband
+                # comes back, which is what the server's told too.
+                app.click("main.btnAnalog")
+                wait_for_radio(7177000, "PKTUSB", "Radio after switching back to digital")
+                app.wait_until(lambda: CALLSIGN_OF_FREEDV in viewer.callsigns(), timeout=20,
+                               description="FreeDV to be listed again")
+                viewer.wait_for_event("freq_change", CALLSIGN_OF_FREEDV, timeout=20,
+                                      where=lambda data: (data["freq"], data.get("sideband")) == (7177000, "USB"))
+
+                stop_modem(app)
+                quit_and_check_log(app, with_hamlib=True)
+        finally:
+            radio.__exit__(None, None, None)
+
+
 SCENARIOS = {
     "live_view": test_live_view,
     "stations": test_stations,
+    "containing_mode": test_containing_mode,
     "sorting": test_sorting,
     "sorted_updates": test_sorted_updates,
     "updates_while_sorted": test_updates_while_sorted,
@@ -3477,6 +3568,7 @@ SCENARIOS = {
     "sideband_follow": test_sideband_follow,
     "sideband_manual": test_sideband_manual,
     "sideband_analog": test_sideband_analog,
+    "sideband_follow_analog": test_sideband_follow_analog,
     "centre_frequency_analog": test_centre_frequency_analog,
 }
 
