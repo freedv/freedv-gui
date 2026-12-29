@@ -2678,6 +2678,7 @@ wxSize OptionsDlg::radioPageMinSize_()
     };
     remember(m_radioTab);
     std::vector<bool> sectionsShown;
+    sectionsShown.reserve(sections.size());
     for (auto section : sections)
     {
         sectionsShown.push_back(sizer->IsShown(section));
