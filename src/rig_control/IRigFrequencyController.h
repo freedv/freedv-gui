@@ -87,6 +87,14 @@ protected:
         requestedFrequency_.store(frequency, std::memory_order_release);
     }
 
+    // For implementers that find the radio already on a frequency asked for,
+    // and so won't hear it reported as a result: it's no longer pending (if
+    // nothing else has been asked for since).
+    void noteFrequencyReached_(uint64_t frequency)
+    {
+        requestedFrequency_.compare_exchange_strong(frequency, 0, std::memory_order_acq_rel);
+    }
+
 private:
     static constexpr int64_t PENDING_FREQUENCY_TIMEOUT_MS = 3000;
 
