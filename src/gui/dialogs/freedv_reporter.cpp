@@ -31,6 +31,7 @@
 #include <wx/menuitem.h>
 #include <wx/filedlg.h>
 #include <wx/stdpaths.h>
+#include <wx/tokenzr.h>
 #include <wx/filename.h>
 #include <wx/textdlg.h>
 #include "../controls/MsgListPopup.h"
@@ -2295,31 +2296,57 @@ void FreeDVReporterDialog::loadFilters_()
         log_warn("Not a FreeDV Reporter filter that this version can use: %s", (const char*)path.ToUTF8());
     }
 
-    // (The configuration isn't changed if the chosen one isn't there now: it
+    // (The configuration isn't changed if a chosen one isn't there now: it
     // may be back next time, if it's on a network drive, say.)
-    chosenFilter_ = config.freedvReporterSavedFilterName;
-    auto filter = filterStore_->find(chosenFilter_);
-    if (filter == nullptr) chosenFilter_.Clear();
-    chosenFilterOn_ = filter != nullptr && config.freedvReporterSavedFilterEnabled;
-
-    FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
-    model->setSavedFilterConditions(chosenFilterOn_ ? filter->conditions : ReporterFilter::Conditions());
-
-    updateFilterMenus_();
-    updateFilterToggle_();
+    ChosenFilters chosen;
+    for (auto& entry : config.freedvReporterChosenFilters.get())
+    {
+        ChosenFilter filter;
+        filter.name = entry.BeforeFirst('|');
+        wxStringTokenizer fields(entry.AfterFirst('|'), ",");
+        while (fields.HasMoreTokens())
+        {
+            long field = 0;
+            if (fields.GetNextToken().ToLong(&field) && field >= 0 && field < ReporterFilter::NUM_FIELDS)
+            {
+                filter.dropped.push_back((ReporterFilter::Field)field);
+            }
+        }
+        if (!filter.name.IsEmpty()) chosen.push_back(filter);
+    }
+    useFilters_(chosen, config.freedvReporterSavedFilterEnabled, false);
 }
 
 void FreeDVReporterDialog::useFilter_(wxString const& name, bool on)
 {
+    ChosenFilters filters;
+    if (!name.IsEmpty()) filters.push_back({name, {}});
+    useFilters_(filters, on);
+}
+
+void FreeDVReporterDialog::useFilters_(ChosenFilters const& filters, bool on, bool store)
+{
     auto& config = wxGetApp().appConfiguration.reportingConfiguration;
     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
 
-    auto filter = filterStore_->find(name);
-    chosenFilter_ = filter != nullptr ? name : wxString();
-    chosenFilterOn_ = filter != nullptr && on;
-    config.freedvReporterSavedFilterName = chosenFilter_;
-    config.freedvReporterSavedFilterEnabled = chosenFilterOn_;
-    model->setSavedFilterConditions(chosenFilterOn_ ? filter->conditions : ReporterFilter::Conditions());
+    chosenFilters_ = checkChosenFilters_(filters);
+    chosenFilterOn_ = !chosenFilters_.empty() && on;
+    if (store)
+    {
+        std::vector<wxString> entries;
+        for (auto& chosen : chosenFilters_)
+        {
+            wxString entry = chosen.name;
+            for (size_t index = 0; index < chosen.dropped.size(); index++)
+            {
+                entry += wxString::Format(index == 0 ? "|%d" : ",%d", (int)chosen.dropped[index]);
+            }
+            entries.push_back(entry);
+        }
+        config.freedvReporterChosenFilters = entries;
+        config.freedvReporterSavedFilterEnabled = chosenFilterOn_;
+    }
+    model->setSavedFilterConditions(activeSavedFilterConditions_());
 
     updateColumnFilterIndicators_();
     updateFilterMenus_();
@@ -2327,10 +2354,120 @@ void FreeDVReporterDialog::useFilter_(wxString const& name, bool on)
     model->refreshAllRows();
 }
 
+FreeDVReporterDialog::ChosenFilters FreeDVReporterDialog::checkChosenFilters_(ChosenFilters filters)
+{
+    // Those that aren't there, or are twice, are left out; the others take
+    // their names as they are now (the case may have changed).
+    ChosenFilters checked;
+    for (auto& chosen : filters)
+    {
+        auto filter = filterStore_->find(chosen.name);
+        if (filter == nullptr) continue;
+        bool twice = std::any_of(checked.begin(), checked.end(), [filter](ChosenFilter const& other) {
+            return other.name.CmpNoCase(filter->name) == 0;
+        });
+        if (twice) continue;
+        chosen.name = filter->name;
+        checked.push_back(chosen);
+    }
+
+    auto forField = [](ReporterFilter::Conditions const& conditions, ReporterFilter::Field field) {
+        ReporterFilter::Conditions result;
+        for (auto& condition : conditions)
+        {
+            if (condition.field == field) result.push_back(condition);
+        }
+        return result;
+    };
+
+    // A field that was left out for a conflict that's gone is used again.
+    for (size_t index = 0; index < checked.size(); index++)
+    {
+        auto& chosen = checked[index];
+        auto filter = filterStore_->find(chosen.name);
+        ReporterFilter::Conditions others;
+        for (size_t other = 0; other < checked.size(); other++)
+        {
+            if (other == index) continue;
+            auto conditions = conditionsOf_(checked[other]);
+            others.insert(others.end(), conditions.begin(), conditions.end());
+        }
+        chosen.dropped.erase(std::remove_if(chosen.dropped.begin(), chosen.dropped.end(),
+            [&](ReporterFilter::Field field) {
+                auto both = forField(others, field);
+                auto mine = forField(filter->conditions, field);
+                both.insert(both.end(), mine.begin(), mine.end());
+                return mine.empty() || ReporterFilter::CanMatch(both);
+            }), chosen.dropped.end());
+    }
+
+    // One that conflicts with those before it (its file was changed, say)
+    // leaves out the fields it conflicts in: never the whole filter.
+    ReporterFilter::Conditions before;
+    for (auto& chosen : checked)
+    {
+        auto mine = conditionsOf_(chosen);
+        for (int index = 0; index < ReporterFilter::NUM_FIELDS; index++)
+        {
+            auto field = (ReporterFilter::Field)index;
+            auto both = forField(before, field);
+            auto own = forField(mine, field);
+            if (own.empty()) continue;
+            both.insert(both.end(), own.begin(), own.end());
+            if (!ReporterFilter::CanMatch(both)) chosen.dropped.push_back(field);
+        }
+        mine = conditionsOf_(chosen);
+        before.insert(before.end(), mine.begin(), mine.end());
+    }
+    return checked;
+}
+
+ReporterFilter::Conditions FreeDVReporterDialog::conditionsOf_(ChosenFilter const& chosen)
+{
+    ReporterFilter::Conditions conditions;
+    auto filter = filterStore_->find(chosen.name);
+    if (filter == nullptr) return conditions;
+    for (auto& condition : filter->conditions)
+    {
+        if (std::find(chosen.dropped.begin(), chosen.dropped.end(), condition.field) == chosen.dropped.end())
+        {
+            conditions.push_back(condition);
+        }
+    }
+    return conditions;
+}
+
+ReporterFilter::Conditions FreeDVReporterDialog::conditionsOf_(ChosenFilters const& filters)
+{
+    ReporterFilter::Conditions conditions;
+    for (auto& chosen : filters)
+    {
+        conditions = ReporterFilter::Combine(conditions, conditionsOf_(chosen));
+    }
+    return conditions;
+}
+
 ReporterFilter::Conditions FreeDVReporterDialog::activeSavedFilterConditions_()
 {
-    auto filter = filterStore_->find(chosenFilter_);
-    return (chosenFilterOn_ && filter != nullptr) ? filter->conditions : ReporterFilter::Conditions();
+    return chosenFilterOn_ ? conditionsOf_(chosenFilters_) : ReporterFilter::Conditions();
+}
+
+FreeDVReporterDialog::ChosenFilters::iterator FreeDVReporterDialog::findChosen_(wxString const& name)
+{
+    return std::find_if(chosenFilters_.begin(), chosenFilters_.end(), [&name](ChosenFilter const& chosen) {
+        return chosen.name.CmpNoCase(name) == 0;
+    });
+}
+
+wxString FreeDVReporterDialog::chosenNames_()
+{
+    wxString names;
+    for (auto& chosen : chosenFilters_)
+    {
+        if (!names.IsEmpty()) names += " + ";
+        names += "\"" + chosen.name + "\"";
+    }
+    return names;
 }
 
 bool FreeDVReporterDialog::conflictsWithQuickFilter_(ReporterFilter::Conditions const& conditions)
@@ -2341,17 +2478,99 @@ bool FreeDVReporterDialog::conflictsWithQuickFilter_(ReporterFilter::Conditions 
 
 void FreeDVReporterDialog::turnOnFilter_(wxString const& name)
 {
-    // The Saved Filter wins: what's left of a Quick Filter could make no
+    ChosenFilters filters;
+    if (!name.IsEmpty()) filters.push_back({name, {}});
+    turnOnFilters_(filters);
+}
+
+void FreeDVReporterDialog::turnOnFilters_(ChosenFilters const& filters)
+{
+    // The Saved Filters win: what's left of a Quick Filter could make no
     // sense, so it's cleared whole.
-    auto filter = filterStore_->find(name);
-    bool conflicts = filter != nullptr && conflictsWithQuickFilter_(filter->conditions);
-    useFilter_(name, true);
+    bool conflicts = conflictsWithQuickFilter_(conditionsOf_(checkChosenFilters_(filters)));
+    useFilters_(filters, true);
     if (conflicts)
     {
         setQuickFilter_({});
         wxMessageBox(_("Your Quick Filter conflicts and has been cleared."), _("Saved Filter"),
                      wxOK | wxICON_INFORMATION, this);
     }
+}
+
+void FreeDVReporterDialog::addFilter_(wxString const& name)
+{
+    auto filter = filterStore_->find(name);
+    if (filter == nullptr) return;
+
+    // Where no station could match both it and those chosen, only the
+    // conditions on that field are left out, of one side or the other, as
+    // the user picks. The filters' files aren't changed.
+    ChosenFilters filters = checkChosenFilters_(chosenFilters_);
+    ChosenFilter added {filter->name, {}};
+    for (int index = 0; index < ReporterFilter::NUM_FIELDS; index++)
+    {
+        auto field = (ReporterFilter::Field)index;
+        auto describe = [field](ReporterFilter::Conditions const& conditions) {
+            wxString text;
+            for (auto& condition : conditions)
+            {
+                if (condition.field != field) continue;
+                if (!text.IsEmpty()) text += ", ";
+                text += describeCondition_(condition);
+            }
+            return text;
+        };
+
+        ReporterFilter::Conditions both;
+        wxString theirNames;
+        wxString theirs;
+        for (auto& chosen : filters)
+        {
+            wxString described = describe(conditionsOf_(chosen));
+            if (described.IsEmpty()) continue;
+            for (auto& condition : conditionsOf_(chosen))
+            {
+                if (condition.field == field) both.push_back(condition);
+            }
+            if (!theirNames.IsEmpty()) theirNames += " + ";
+            theirNames += "\"" + chosen.name + "\"";
+            theirs += "\n\"" + chosen.name + "\": " + described;
+        }
+        wxString mine = describe(filter->conditions);
+        if (theirs.IsEmpty() || mine.IsEmpty()) continue;
+        for (auto& condition : filter->conditions)
+        {
+            if (condition.field == field) both.push_back(condition);
+        }
+        if (ReporterFilter::CanMatch(both)) continue;
+
+        wxString fieldName = field == ReporterFilter::Field::IDLE ? wxString(_("Idle"))
+                                                                   : wxGetTranslation(ReporterFilter::FieldLabel(field));
+        // TRANSLATORS: the filters' names, then a column, e.g. "Near" and "DX" can't both apply to Distance:
+        wxString message = wxString::Format(_("%s and \"%s\" can't both apply to %s:"), theirNames, filter->name,
+                                            fieldName);
+        message += theirs + "\n\"" + filter->name + "\": " + mine;
+        wxMessageDialog question(this, message, _("Saved Filter"), wxYES_NO | wxCANCEL | wxICON_QUESTION);
+        // TRANSLATORS: %s is a filter's name, or several, e.g. "Near".
+        question.SetYesNoCancelLabels(wxString::Format(_("Use %s"), theirNames),
+                                      wxString::Format(_("Use \"%s\""), filter->name), _("Cancel"));
+        int answer = ShowMessageDialog(question);
+        if (answer == wxID_CANCEL) return;
+        if (answer == wxID_YES)
+        {
+            added.dropped.push_back(field);
+        }
+        else
+        {
+            for (auto& chosen : filters)
+            {
+                if (!describe(conditionsOf_(chosen)).IsEmpty()) chosen.dropped.push_back(field);
+            }
+        }
+    }
+
+    filters.push_back(added);
+    turnOnFilters_(filters);
 }
 
 void FreeDVReporterDialog::setQuickFilter_(ReporterFilter::Conditions const& conditions)
@@ -2412,13 +2631,9 @@ void FreeDVReporterDialog::showFilterMenu_()
     // FreeDV, e.g. a filter downloaded straight into it.
     auto before = activeSavedFilterConditions_();
     filterStore_->reload();
-    if (!chosenFilter_.IsEmpty() && filterStore_->find(chosenFilter_) == nullptr)
+    if (checkChosenFilters_(chosenFilters_) != chosenFilters_ || activeSavedFilterConditions_() != before)
     {
-        useFilter_(wxString(), false);
-    }
-    else if (activeSavedFilterConditions_() != before)
-    {
-        useFilter_(wxString(chosenFilter_), chosenFilterOn_);
+        refreshChosenFilters_();
     }
     else
     {
@@ -2431,29 +2646,43 @@ void FreeDVReporterDialog::showFilterMenu_()
     bool showExamples = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterShowExampleFilters;
     for (auto& filter : filterStore_->getFilters())
     {
-        // (The chosen one's listed whatever it is, so that it's always clear
-        // which that is.)
-        if (filter.example && !showExamples && filter.name != chosenFilter_) continue;
+        // (Those chosen are listed whatever they are, so that it's always
+        // clear which they are.)
+        bool isChosen = findChosen_(filter.name) != chosenFilters_.end();
+        if (filter.example && !showExamples && !isChosen) continue;
 
         wxString text = filter.name;
         if (!filter.description.IsEmpty()) text += wxString::FromUTF8("  \xe2\x80\x93  ") + filter.description;
         text.Replace("\t", " ");
 
-        // One at a time, so these behave as radio buttons would; but radio
-        // items always have one chosen, so it couldn't be unticked.
+        // Several can be ticked: a station's listed if it matches them all.
         auto item = menu.AppendCheckItem(wxID_ANY, wxControl::EscapeMnemonics(text));
-        item->Check(filter.name == chosenFilter_);
+        item->Check(isChosen);
         menu.Bind(wxEVT_MENU, [this, name = filter.name](wxCommandEvent&) {
-            // The ticked one's unticked, leaving none chosen, whether or not
-            // the Filter button had it on.
-            if (name == chosenFilter_) useFilter_(wxString(), false);
-            else turnOnFilter_(name);
+            // A ticked one's unticked, and the rest stay as they were (with
+            // none left, they're off). An unticked one's added, and turns
+            // them all on.
+            auto chosen = findChosen_(name);
+            if (chosen == chosenFilters_.end())
+            {
+                addFilter_(name);
+                return;
+            }
+            ChosenFilters rest = chosenFilters_;
+            rest.erase(rest.begin() + (chosen - chosenFilters_.begin()));
+            useFilters_(rest, chosenFilterOn_);
         }, item->GetId());
     }
 
     if (menu.GetMenuItemCount() == 0)
     {
         menu.Append(wxID_ANY, _("(no saved filters)"))->Enable(false);
+    }
+    else if (chosenFilters_.size() >= 2)
+    {
+        menu.AppendSeparator();
+        auto clear = menu.Append(wxID_ANY, _("Untick all"));
+        menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) { useFilter_(wxString(), false); }, clear->GetId());
     }
 
     // Files in the folder that can't be used, so that one that's been put
@@ -2503,7 +2732,9 @@ void FreeDVReporterDialog::updateFilterMenus_()
 
     // While a filter's being edited, nothing else can change the filters'
     // files under it.
-    bool isChosen = !chosenFilter_.IsEmpty();
+    // With several chosen, it wouldn't be clear which to edit, delete or
+    // export; what they make together can be saved as a new one instead.
+    bool isChosen = chosenFilters_.size() == 1;
     bool editing = filterEditor_ != nullptr;
     newFilterMenuItem_->Enable(!editing);
     saveFilterMenuItem_->Enable(canSaveFilter_());
@@ -2527,20 +2758,52 @@ void FreeDVReporterDialog::updateFilterToggle_()
     m_filterToggle->SetBackgroundColour(chosenFilterOn_ ? AMBER : wxNullColour);
     m_filterToggle->SetForegroundColour(chosenFilterOn_ ? *wxBLACK : wxNullColour);
 
-    auto filter = filterStore_->find(chosenFilter_);
-    if (filterIconBlue_ != (filter != nullptr))
+    bool isChosen = !chosenFilters_.empty();
+    if (filterIconBlue_ != isChosen)
     {
         // (Set only when it changes: on GTK, setting it redraws the button.)
-        filterIconBlue_ = filter != nullptr;
+        filterIconBlue_ = isChosen;
         m_filterToggle->SetBitmap(filterIcon(filterIconBlue_ ? FunnelFill::BLUE : FunnelFill::NONE, true));
     }
 
     wxString tip;
-    if (filter != nullptr)
+    if (isChosen)
     {
-        // TRANSLATORS: %s is the filter's name, e.g. "DX".
-        tip = wxString::Format(_("Saved Filter: %s"), filter->name);
-        if (!filter->description.IsEmpty()) tip += " (" + filter->description + ")";
+        auto only = chosenFilters_.size() == 1 ? filterStore_->find(chosenFilters_[0].name) : nullptr;
+        if (only != nullptr)
+        {
+            // TRANSLATORS: %s is the filter's name, e.g. "DX".
+            tip = wxString::Format(_("Saved Filter: %s"), only->name);
+            if (!only->description.IsEmpty()) tip += " (" + only->description + ")";
+        }
+        else
+        {
+            // TRANSLATORS: %s is the filters' names, e.g. "Near" + "NoRX".
+            tip = wxString::Format(_("Saved Filters: %s (a station must match all of them)"), chosenNames_());
+        }
+        for (auto& chosen : chosenFilters_)
+        {
+            if (only != nullptr) break;
+            auto filter = filterStore_->find(chosen.name);
+            wxString line = chosen.name;
+            if (filter != nullptr && !filter->description.IsEmpty())
+            {
+                line += (line.IsEmpty() ? "" : ": ") + filter->description;
+            }
+            if (!chosen.dropped.empty())
+            {
+                wxString fields;
+                for (auto field : chosen.dropped)
+                {
+                    if (!fields.IsEmpty()) fields += ", ";
+                    fields += field == ReporterFilter::Field::IDLE ? wxString(_("Idle"))
+                                                                    : wxGetTranslation(ReporterFilter::FieldLabel(field));
+                }
+                // TRANSLATORS: %s is one or more columns, e.g. "Distance".
+                line += (line.IsEmpty() ? "" : " ") + wxString::Format(_("(not using its %s: conflicts)"), fields);
+            }
+            tip += "\n" + wxString::FromUTF8("\xe2\x80\xa2 ") + line;
+        }
         tip += "\n\n";
         tip += _("Right-click: choose a Saved Filter");
         tip += "\n";
@@ -2606,7 +2869,7 @@ void FreeDVReporterDialog::OnFilterContextMenu(wxContextMenuEvent&)
 
 void FreeDVReporterDialog::OnFilterToggle(wxCommandEvent&)
 {
-    if (chosenFilter_.IsEmpty())
+    if (chosenFilters_.empty())
     {
         // There's none to turn on, so offer them instead.
         updateFilterToggle_();
@@ -2614,11 +2877,11 @@ void FreeDVReporterDialog::OnFilterToggle(wxCommandEvent&)
     }
     else if (m_filterToggle->GetValue())
     {
-        turnOnFilter_(wxString(chosenFilter_));
+        turnOnFilters_(ChosenFilters(chosenFilters_));
     }
     else
     {
-        useFilter_(wxString(chosenFilter_), false);
+        useFilters_(ChosenFilters(chosenFilters_), false);
     }
 }
 
@@ -2634,9 +2897,12 @@ void FreeDVReporterDialog::OnNewFilter(wxCommandEvent&)
 
 bool FreeDVReporterDialog::canSaveFilter_()
 {
-    // What's saved is what the list shows, so not a Quick Filter that's off.
+    // What's saved is what the list shows, so not a Quick Filter that's off:
+    // a Quick Filter on top of any Saved Filters, or several Saved Filters.
     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
-    return filterEditor_ == nullptr && model->isQuickFilterOn() && !model->getQuickFilterConditions().empty();
+    bool quick = model->isQuickFilterOn() && !model->getQuickFilterConditions().empty();
+    bool several = chosenFilterOn_ && chosenFilters_.size() >= 2;
+    return filterEditor_ == nullptr && (quick || several);
 }
 
 void FreeDVReporterDialog::OnSaveFilterAs(wxCommandEvent&)
@@ -2644,20 +2910,22 @@ void FreeDVReporterDialog::OnSaveFilterAs(wxCommandEvent&)
     if (!canSaveFilter_()) return;
 
     FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
-    auto& quickFilter = model->getQuickFilterConditions();
+    ReporterFilter::Conditions quickFilter;
+    if (model->isQuickFilterOn()) quickFilter = model->getQuickFilterConditions();
     ReporterFilter::NamedSet filter;
     filter.conditions = ReporterFilter::Combine(activeSavedFilterConditions_(), quickFilter);
-    editFilter_(filter, quickFilter);
+    editFilter_(filter, quickFilter, true);
 }
 
 void FreeDVReporterDialog::OnEditFilter(wxCommandEvent&)
 {
-    auto filter = filterStore_->find(chosenFilter_);
+    if (chosenFilters_.size() != 1) return;
+    auto filter = filterStore_->find(chosenFilters_[0].name);
     if (filter != nullptr) editFilter_(ReporterFilter::NamedSet(*filter));
 }
 
 void FreeDVReporterDialog::editFilter_(ReporterFilter::NamedSet const& filter,
-                                       ReporterFilter::Conditions const& fromQuickFilter)
+                                       ReporterFilter::Conditions const& fromQuickFilter, bool fromListed)
 {
     if (filterEditor_ != nullptr)
     {
@@ -2679,7 +2947,8 @@ void FreeDVReporterDialog::editFilter_(ReporterFilter::NamedSet const& filter,
     callbacks.isNameTaken = [this](wxString const& name) {
         return filterStore_->isNameTaken(name);
     };
-    callbacks.save = [this, model, fromQuickFilter](ReporterFilterEditor& editor, wxString const& replacing) {
+    callbacks.save = [this, model, fromQuickFilter, fromListed](ReporterFilterEditor& editor,
+                                                                wxString const& replacing) {
         auto edited = editor.getFilter();
         if (!filterStore_->save(edited, replacing))
         {
@@ -2688,11 +2957,13 @@ void FreeDVReporterDialog::editFilter_(ReporterFilter::NamedSet const& filter,
             return false;
         }
 
-        if (!fromQuickFilter.empty() && model->getQuickFilterConditions() == fromQuickFilter)
+        if (fromListed && (fromQuickFilter.empty() || model->getQuickFilterConditions() == fromQuickFilter))
         {
-            // It was made from the Quick Filter, so takes over from it.
+            // It was made from what the list was filtered by, so takes over
+            // from that: it's the only Saved Filter chosen, and the Quick
+            // Filter it was made from is cleared.
             useFilter_(edited.name, true);
-            setQuickFilter_({});
+            if (!fromQuickFilter.empty()) setQuickFilter_({});
             return true;
         }
 
@@ -2713,7 +2984,7 @@ void FreeDVReporterDialog::editFilter_(ReporterFilter::NamedSet const& filter,
         {
             useFilter_(edited.name, true);
         }
-        else if (!replacing.IsEmpty() && replacing == chosenFilter_)
+        else if (!replacing.IsEmpty() && chosenFilters_.size() == 1 && replacing == chosenFilters_[0].name)
         {
             // What was edited was in use: it can't be on now, but it's still
             // the one chosen.
@@ -2722,7 +2993,7 @@ void FreeDVReporterDialog::editFilter_(ReporterFilter::NamedSet const& filter,
         else
         {
             // A new one isn't turned on, and whatever was in use stays as it was.
-            useFilter_(wxString(chosenFilter_), chosenFilterOn_);
+            refreshChosenFilters_();
         }
         if (clearQuickFilter) setQuickFilter_({});
         return true;
@@ -2748,16 +3019,17 @@ void FreeDVReporterDialog::closeFilterEditor_()
 
 void FreeDVReporterDialog::OnDeleteFilter(wxCommandEvent&)
 {
-    if (chosenFilter_.IsEmpty()) return;
-    if (wxMessageBox(wxString::Format(_("Delete the filter \"%s\"?"), chosenFilter_), _("Delete Filter"),
+    if (chosenFilters_.size() != 1) return;
+    wxString name = chosenFilters_[0].name;
+    if (wxMessageBox(wxString::Format(_("Delete the filter \"%s\"?"), name), _("Delete Filter"),
                      wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION, this) != wxYES) return;
 
-    if (!filterStore_->remove(chosenFilter_))
+    if (!filterStore_->remove(name))
     {
         wxMessageBox(wxString::Format(_("Couldn't delete the filter from %s."), filterStore_->getFolder()),
                      _("Delete Filter"), wxOK | wxICON_ERROR, this);
     }
-    useFilter_(wxString(chosenFilter_), chosenFilterOn_);
+    refreshChosenFilters_();
 }
 
 wxString FreeDVReporterDialog::filterShareFolder_()
@@ -2825,8 +3097,9 @@ void FreeDVReporterDialog::OnImportFilter(wxCommandEvent&)
     }
 
     // (What's overwritten may differ in the case of its name.)
-    bool isChosen = !replacing.IsEmpty() && chosenFilter_.CmpNoCase(replacing) == 0;
-    if (!filterStore_->save(filter, isChosen ? chosenFilter_ : replacing))
+    auto chosen = replacing.IsEmpty() ? chosenFilters_.end() : findChosen_(replacing);
+    bool isChosen = chosen != chosenFilters_.end();
+    if (!filterStore_->save(filter, isChosen ? chosen->name : replacing))
     {
         wxMessageBox(wxString::Format(_("Couldn't save the filter in %s."), filterStore_->getFolder()), TITLE,
                      wxOK | wxICON_ERROR, this);
@@ -2837,19 +3110,20 @@ void FreeDVReporterDialog::OnImportFilter(wxCommandEvent&)
     wxMessageBox(wxString::Format(_("Imported \"%s\" into your Saved Filters, in %s."), filter.name,
                                   filterStore_->getFolder()),
                  TITLE, wxOK | wxICON_INFORMATION, this);
-    if (isChosen && chosenFilterOn_)
+    // One of those chosen was replaced: they're checked again, as it may
+    // conflict with the others now.
+    if (isChosen)
     {
-        turnOnFilter_(filter.name);
-    }
-    else if (isChosen)
-    {
-        useFilter_(filter.name, false);
+        chosen->name = filter.name;
+        if (chosenFilterOn_) turnOnFilters_(ChosenFilters(chosenFilters_));
+        else refreshChosenFilters_();
     }
 }
 
 void FreeDVReporterDialog::OnExportFilter(wxCommandEvent&)
 {
-    auto chosen = filterStore_->find(chosenFilter_);
+    if (chosenFilters_.size() != 1) return;
+    auto chosen = filterStore_->find(chosenFilters_[0].name);
     if (chosen == nullptr) return;
     ReporterFilter::NamedSet filter = *chosen;
     filter.example = false;
@@ -3046,9 +3320,15 @@ void FreeDVReporterDialog::updateColumnFilterIndicators_()
         }
         if (isSaved)
         {
-            if (!tip.IsEmpty()) tip += "\n";
-            // TRANSLATORS: the filter's name, then what it filters a column by, e.g. "less than 1000km".
-            tip += wxString::Format(_("Saved Filter \"%s\": %s"), chosenFilter_, savedConditions);
+            // A line for each Saved Filter that filters it.
+            for (auto& chosen : chosenFilters_)
+            {
+                wxString its = describe(conditionsOf_(chosen), col);
+                if (its.IsEmpty()) continue;
+                if (!tip.IsEmpty()) tip += "\n";
+                // TRANSLATORS: the filter's name, then what it filters a column by, e.g. "less than 1000km".
+                tip += wxString::Format(_("Saved Filter \"%s\": %s"), chosen.name, its);
+            }
         }
         SetColumnHeaderTooltip(column, tip);
     }
@@ -3144,7 +3424,10 @@ void FreeDVReporterDialog::addQuickCondition_(ReporterFilter::Field field, Repor
             }
             if (chosenFilterOn_)
             {
-                prompt += "\n" + wxString::Format(_("Temporarily combined with Saved Filter \"%s\""), chosenFilter_);
+                prompt += "\n" + (chosenFilters_.size() == 1
+                    ? wxString::Format(_("Temporarily combined with Saved Filter \"%s\""), chosenFilters_[0].name)
+                    // TRANSLATORS: %s is the filters' names, e.g. "Near" + "NoRX".
+                    : wxString::Format(_("Temporarily combined with Saved Filters %s"), chosenNames_()));
             }
 
             // How many stations would be listed with the value typed.

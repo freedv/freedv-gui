@@ -690,6 +690,47 @@ bool settingsSurviveRestart()
     return result;
 }
 
+bool chosenSavedFilterMigratesToList()
+{
+    // Older versions chose only one Saved Filter.
+    auto config = makeTestConfig("[Reporting/FreeDV/SavedFilters]\nChosen=Near\nEnabled=1\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+
+    bool result = true;
+    result &= check("chosen filters", reporting.freedvReporterChosenFilters.get(), StringList { "Near" });
+    result &= check("enabled", reporting.freedvReporterSavedFilterEnabled.get(), true);
+    if (!result) return false;
+
+    // Once saved, the old one's gone, so that unticking every one leaves
+    // none, rather than bringing it back.
+    reporting.save(config.get());
+    result &= check("old key kept", config->HasEntry("/Reporting/FreeDV/SavedFilters/Chosen"), false);
+    reporting.freedvReporterChosenFilters = StringList {};
+    reporting.save(config.get());
+
+    auto reloaded = reload(*config);
+    ReportingConfiguration afterRestart;
+    afterRestart.load(reloaded.get());
+    result &= check("chosen filters after unticking", afterRestart.freedvReporterChosenFilters.get(), StringList {});
+    return result;
+}
+
+bool chosenSavedFiltersSurviveRestart()
+{
+    auto config = makeTestConfig();
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    reporting.freedvReporterChosenFilters = StringList { "Near|2", "No RX", "DX" };
+    reporting.save(config.get());
+
+    auto reloaded = reload(*config);
+    ReportingConfiguration afterRestart;
+    afterRestart.load(reloaded.get());
+    return check("chosen filters", afterRestart.freedvReporterChosenFilters.get(),
+                 StringList { "Near|2", "No RX", "DX" });
+}
+
 bool savingIsRepeatable()
 {
     // Loading what was just saved and saving it again shouldn't change
@@ -779,6 +820,8 @@ int main()
     executeTestCase("voiceKeyerFileNameHasPathRemoved", voiceKeyerFileNameHasPathRemoved);
     executeTestCase("voiceKeyerSettingsSurviveRestart", voiceKeyerSettingsSurviveRestart);
     executeTestCase("settingsSurviveRestart", settingsSurviveRestart);
+    executeTestCase("chosenSavedFilterMigratesToList", chosenSavedFilterMigratesToList);
+    executeTestCase("chosenSavedFiltersSurviveRestart", chosenSavedFiltersSurviveRestart);
     executeTestCase("savingIsRepeatable", savingIsRepeatable);
     return testResult();
 }

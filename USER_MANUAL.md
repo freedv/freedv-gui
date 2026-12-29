@@ -564,8 +564,8 @@ of receipt (i.e. the most recently received callsign will appear at the top of t
 As well as by band (the drop-down list at the bottom of the window), the FreeDV Reporter window can list only the
 stations that match a filter. There are two kinds, which can be used on their own or together:
 
-* A **Saved Filter** has a name, so you can keep several and choose between them. It's kept until you delete it. One
-  can be in use at a time.
+* A **Saved Filter** has a name, so you can keep several and choose between them. It's kept until you delete it. You
+  can use one at a time, or several together.
 * A **Quick Filter** is set from the column headings, for example to find a callsign or show only one mode. There's
   only ever one, and it never changes a Saved Filter.
 
@@ -576,19 +576,27 @@ FreeDV remembers both, and whether each was on, for next time.
 * **Choosing one:** right-click the **SF** (Saved Filter) button at the bottom of the window and pick it from the list,
   which also turns it on. It's ticked in the list; choose it again to untick it, so that no Saved Filter is in use. While none is
   in use, a normal click on the button opens the list too.
-* **Turning it off and on:** click the **SF** button. Its funnel is filled blue while a Saved Filter is chosen, and the
-  button is amber while the filter is on. Hover over it to see which filter it is.
+* **Choosing several:** pick another from the list and it's added to those already ticked. A station is then listed
+  only if it matches all of them, so small filters such as "Near" and "NoRX" can be combined instead of writing one
+  big one. Choose a ticked one to untick it and leave the rest; **Untick all** at the end of the list unticks every
+  one. (The list closes after each pick, so right-click again for the next.)
+* **Turning it off and on:** click the **SF** button, which turns all those chosen off or on together. Its funnel is
+  filled blue while a Saved Filter is chosen, and the button is amber while it's on. Hover over it to see which
+  filters are chosen.
 * **Seeing what it filters:** while it's on, the headings of its columns show a blue funnel. On Linux,
   hovering over such a heading shows what it's filtered by.
 * **Making one from what's listed now:** set a Quick Filter (see below) so that the list shows the stations you want,
   then choose Manage Filters->Save filter as..., also in every column heading's menu. The filter editor opens with its
   conditions filled in, to be given a name (and a description, if you like) and changed if need be. Once saved, it's
-  turned on in place of the Quick Filter, so the list stays the same. If a Saved Filter was on as well, the new one
-  starts with its conditions too: everything the list is filtered by, apart from the band.
+  turned on in place of the Quick Filter, so the list stays the same. If Saved Filters were on as well, the new one
+  starts with their conditions too: everything the list is filtered by, apart from the band. With several Saved
+  Filters on, you can also save them as one new filter without a Quick Filter. Once it's saved, the new filter is
+  the only one ticked. The others aren't changed.
 * **Making one from scratch:** choose Manage Filters->New... and add conditions, such as "Distance less than 1000km",
   "Status is not RX Only" or "Message starts with a number". A station is listed only if it matches all of them. The
   editor shows how many stations that is as you go.
-* **Changing one:** Manage Filters->Edit... changes the chosen filter. If you change its name, **Save** renames it and
+* **Changing one:** Manage Filters->Edit... changes the chosen filter. With several chosen, Edit..., Delete and
+  Export... aren't available, as it wouldn't be clear which one they're for: untick the others first. If you change its name, **Save** renames it and
   **Save as new** keeps the original and makes another.
 * **Removing a condition:** click the bin at the end of its row, or select the row by clicking its number and press
   Delete.
@@ -659,6 +667,13 @@ on, isn't a conflict.) Rather than leaving the list empty with no explanation:
   Filter is cleared, even while it's off.
 * **Saving a Saved Filter** that conflicts with the Quick Filter: it's always saved, then you're asked which to keep.
   **Keep Quick Filter** leaves the saved one off; **Use Saved Filter** turns it on and clears the Quick Filter.
+
+Two Saved Filters can conflict in the same way, for example "Near" (Distance less than 1000km) and "DX" (Distance
+more than 2000km). If you choose one that conflicts with those already chosen, you're asked which to use for that
+column, column by column. Only that column's conditions are left out of the filter you didn't pick; the rest of both
+are still used, and the filter files aren't changed. **Cancel** doesn't add the new one. Your answer is kept for next
+time. If you untick the other filter, the column's conditions are used again. Hover over the **SF** button to see
+which filters have a column left out.
 
 # QSO Logging
 

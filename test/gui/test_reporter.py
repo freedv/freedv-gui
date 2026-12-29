@@ -2473,8 +2473,13 @@ def test_filter_sets():
                     check_equal(app.menu_enabled("Manage Filters/" + item, window="reporter"), True,
                                 "%s enabled" % item)
 
-                # Choosing another replaces it.
+                # Choosing another adds it (see test_filter_stacking); unticking
+                # the first leaves just the other.
                 choose_filter(app, EXAMPLE_FILTERS["Near"])
+                wait_for_callsigns(app, ["W6XYZ"])
+                check_equal([is_chosen(app, EXAMPLE_FILTERS[name]) for name in ["Near", "NoRX"]], [True, True],
+                            "Near and NoRX chosen")
+                choose_filter(app, EXAMPLE_FILTERS["NoRX"])
                 wait_for_callsigns(app, ["W6XYZ"])
                 check_equal([is_chosen(app, EXAMPLE_FILTERS[name]) for name in ["Near", "NoRX"]], [True, False],
                             "Near and NoRX chosen")
@@ -2506,6 +2511,7 @@ def test_filter_sets():
 
                 # A Quick Filter goes on top, saying so; the button doesn't
                 # turn it off.
+                choose_filter(app, EXAMPLE_FILTERS["Near"])
                 choose_filter(app, EXAMPLE_FILTERS["NoRX"])
                 wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
                 app.column_context_menu(LIST, CALLSIGN, choose="Is not")
@@ -2579,6 +2585,144 @@ def test_filter_sets():
     finally:
         shutil.rmtree(config_dir, ignore_errors=True)
 
+
+def test_filter_stacking():
+    """Several Saved Filters chosen at once: a station must match them all.
+    Where two conflict, only that column's conditions are left out, of the
+    one the user doesn't pick, and that's remembered; unticking the other
+    puts them back. Edit, Delete and Export are only for one; what several
+    make together can be saved as a new one, which takes over from them."""
+    config_dir = tempfile.mkdtemp(prefix="freedvtest-config-")
+    try:
+        config = os.path.join(config_dir, "freedv.conf")
+        folder = os.path.join(config_dir, "filters")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "Far.fdvfilter"), "w") as file:
+            file.write("FreeDV Reporter Saved Filter 1\nname=Far\ndescription=Over 2000km\n"
+                       "distance|more_than|2000\n")
+        far = "Far  \u2013  Over 2000km"
+        norx = EXAMPLE_FILTERS["NoRX"]
+        near = EXAMPLE_FILTERS["Near"]
+
+        with ReporterServer() as server:
+            server.station("K1ABC", "FN42").set_frequency(14236000)
+            server.station("VK5DGR", "PF95", rx_only=True).set_frequency(7177000)
+            server.station("W6XYZ", "DM13").set_frequency(28330000)
+            everyone = ["VK5DGR", "K1ABC", "W6XYZ"]
+
+            freedvtest.write_config(config, reporter_settings(server.hostname, **{
+                "/Reporting/FreeDV/SavedFilters/Folder": folder}))
+
+            def ticked(app):
+                filters = saved_filters(app)
+                return [name for name in [norx, far, near] if filters.get(name)]
+
+            def manage_enabled(app):
+                return [app.menu_enabled("Manage Filters/" + item, window="reporter")
+                        for item in ["Edit...", "Delete", "Export...", SAVE_FILTER]]
+
+            def conflict_message(theirs, mine):
+                return ("%s and \"Near\" can't both apply to Distance:\n%s\n\"Near\": less than 1000km"
+                        % (theirs, mine))
+
+            with freedvtest.start(config=config) as app:
+                open_reporter(app)
+                wait_for_callsigns(app, everyone)
+
+                # Two together: only the station that matches both.
+                choose_filter(app, norx)
+                wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
+                check_equal(manage_enabled(app), [True, True, True, False], "Manage Filters with one")
+                choose_filter(app, far)
+                wait_for_callsigns(app, ["K1ABC"])
+                check_equal(ticked(app), [norx, far], "Ticked")
+                check_filter_button(app, "SF", on=True)
+                check_equal(sorted(filtered_columns(app)), ["Status", "km"], "Filtered columns")
+                check_heading_tooltips(app, {"Status": "Saved Filter \"NoRX\": is not RX Only",
+                                             "km": "Saved Filter \"Far\": more than 2000km"})
+                tooltip = app.get("reporter.btnFilter")["tooltip"]
+                check_equal(tooltip.split("\n\n")[0],
+                            "Saved Filters: \"NoRX\" + \"Far\" (a station must match all of them)\n"
+                            "\u2022 NoRX: Hide RX-only stations\n\u2022 Far: Over 2000km", "SF button's tooltip")
+                check_equal(manage_enabled(app), [False, False, False, True], "Manage Filters with two")
+
+                # The button turns them all off and on.
+                app.click("reporter.btnFilter")
+                wait_for_callsigns(app, everyone)
+                check_equal(ticked(app), [norx, far], "Ticked when off")
+                app.click("reporter.btnFilter")
+                wait_for_callsigns(app, ["K1ABC"])
+
+                # Near conflicts with Far. Cancel doesn't add it.
+                app.message_boxes(clear=True)
+                app.answer_next_message_box("cancel")
+                choose_filter(app, near)
+                app.wait_until(lambda: app.message_boxes(), timeout=10, description="the conflict question")
+                box = app.message_boxes(clear=True)[0]
+                check_equal(box["message"], conflict_message("\"Far\"", "\"Far\": more than 2000km"),
+                            "Conflict question")
+                wait_for_callsigns(app, ["K1ABC"])
+                check_equal(ticked(app), [norx, far], "Ticked after Cancel")
+
+                # Using Near's distance leaves out only Far's.
+                app.answer_next_message_box("no")
+                choose_filter(app, near)
+                wait_for_callsigns(app, ["W6XYZ"])
+                app.message_boxes(clear=True)
+                check_equal(ticked(app), [norx, far, near], "Ticked with Near's distance")
+                check_heading_tooltips(app, {"Status": "Saved Filter \"NoRX\": is not RX Only",
+                                             "km": "Saved Filter \"Near\": less than 1000km"})
+                tooltip = app.get("reporter.btnFilter")["tooltip"]
+                check("\u2022 Far: Over 2000km (not using its Distance: conflicts)\n" in tooltip,
+                      "SF button's tooltip: %r" % tooltip)
+                quit_and_check_log(app)
+
+            # The next time, it's as it was left.
+            with freedvtest.start(config=config) as app:
+                open_reporter(app)
+                wait_for_callsigns(app, ["W6XYZ"])
+                check_equal(ticked(app), [norx, far, near], "Ticked after restarting")
+                check_equal(app.message_boxes(), [], "Questions after restarting")
+
+                # Unticking Near puts Far's distance back.
+                choose_filter(app, near)
+                wait_for_callsigns(app, ["K1ABC"])
+                check_equal(ticked(app), [norx, far], "Ticked without Near")
+
+                # Using theirs leaves out Near's distance instead.
+                app.answer_next_message_box("yes")
+                choose_filter(app, near)
+                app.wait_until(lambda: ticked(app) == [norx, far, near], timeout=10, description="Near ticked")
+                app.message_boxes(clear=True)
+                wait_for_callsigns(app, ["K1ABC"])
+                check_heading_tooltips(app, {"Status": "Saved Filter \"NoRX\": is not RX Only",
+                                             "km": "Saved Filter \"Far\": more than 2000km"})
+
+                # Untick all leaves none, off.
+                app.context_menu("reporter.btnFilter", choose="Untick all")
+                wait_for_callsigns(app, everyone)
+                check_equal(ticked(app), [], "Ticked after Untick all")
+                check_filter_button(app, "SF", on=False)
+
+                # Saving what's listed makes one filter of them, which takes
+                # over: Far and NoRX are no longer ticked, and aren't changed.
+                choose_filter(app, norx)
+                choose_filter(app, far)
+                wait_for_callsigns(app, ["K1ABC"])
+                open_filter_editor(app, SAVE_FILTER)
+                check_equal(sorted(editor_rows(app)), [("Distance", "more than", "2000", "km"),
+                                                       ("Status", "is not", "RX Only", "")], "Conditions")
+                app.set_value("filterEditor.name", "FarTX")
+                close_filter_editor(app)
+                wait_for_callsigns(app, ["K1ABC"])
+                check_equal(ticked(app), [], "Far and NoRX ticked after saving")
+                check_equal(is_chosen(app, "FarTX"), True, "FarTX chosen")
+                check_equal(manage_enabled(app), [True, True, True, False], "Manage Filters with one again")
+                quit_and_check_log(app)
+            with open(os.path.join(folder, "Far.fdvfilter")) as file:
+                check_equal(file.read().splitlines()[-1], "distance|more_than|2000", "Far's file")
+    finally:
+        shutil.rmtree(config_dir, ignore_errors=True)
 
 
 def test_filter_conflicts():
@@ -2666,6 +2810,7 @@ def test_filter_conflicts():
                 wait_for_callsigns(app, ["W6XYZ"])
 
                 # A comparison with no value: only OK.
+                choose_filter(app, EXAMPLE_FILTERS["Near"])  # (unticked: one chosen at a time here)
                 choose_filter(app, talking)
                 wait_for_callsigns(app, everyone)
                 app.column_context_menu(LIST, MESSAGE, choose="Starts with a number")
@@ -2691,6 +2836,7 @@ def test_filter_conflicts():
                 app.click("reporter.btnFilter")
                 quick_filter(app, DISTANCE, ">  (Greater than)", "2000")
                 wait_for_callsigns(app, far)
+                choose_filter(app, talking)  # (unticked: one chosen at a time here)
                 choose_filter(app, EXAMPLE_FILTERS["Near"])
                 wait_for_message("Your Quick Filter conflicts and has been cleared.")
                 wait_for_callsigns(app, ["W6XYZ"])
@@ -2700,6 +2846,7 @@ def test_filter_conflicts():
                 app.click("reporter.btnFilter")
                 quick_filter(app, DISTANCE, ">  (Greater than)", "2000")
                 wait_for_callsigns(app, far)
+                choose_filter(app, EXAMPLE_FILTERS["Near"])  # (unticked: one chosen at a time here)
                 choose_filter(app, talking)
                 check_filter_button(app, "SF", on=True)
                 wait_for_callsigns(app, far)
@@ -2708,6 +2855,7 @@ def test_filter_conflicts():
                 # Saving one that conflicts asks. Keeping the Quick Filter
                 # leaves what was edited chosen but off...
                 clear_quick_filter(app)
+                choose_filter(app, talking)  # (unticked: one chosen at a time here)
                 choose_filter(app, EXAMPLE_FILTERS["Near"])
                 quick_filter(app, DISTANCE, "<  (Less than)", "500")
                 wait_for_callsigns(app, ["W6XYZ"])
@@ -3032,6 +3180,7 @@ def test_filter_editor():
             open_filter_editor(app)
             app.set_value("filterEditor.value0", "60")
             close_filter_editor(app)
+            choose_filter(app, EXAMPLE_FILTERS["TX30"])  # (unticked: one chosen at a time here)
             choose_filter(app, EXAMPLE_FILTERS["NoRX"])
             app.menu("Manage Filters/Show example filters", window="reporter")
             check_equal([is_listed(EXAMPLE_FILTERS[name]) for name in ["Near", "NoRX", "TX30"]], [False, True, True],
@@ -4810,6 +4959,7 @@ SCENARIOS = {
     "filter_editor": test_filter_editor,
     "filter_save_as": test_filter_save_as,
     "filter_conflicts": test_filter_conflicts,
+    "filter_stacking": test_filter_stacking,
     "filter_several_values": test_filter_several_values,
     "filter_files": test_filter_files,
     "filter_upgrade": test_filter_upgrade,

@@ -679,18 +679,62 @@ class FreeDVReporterDialog : public wxFrame
         // One condition in words, as the window shows it, e.g. "less than 1000km".
         static wxString describeCondition_(ReporterFilter::Condition const& condition);
 
-        // The Saved Filters, the one that's chosen (empty if none is), and
-        // whether it's on.
+        // A Saved Filter that's chosen, and the fields whose conditions it
+        // isn't using: where it conflicted with another chosen one, and that
+        // one's were picked instead.
+        struct ChosenFilter
+        {
+            wxString name;
+            std::vector<ReporterFilter::Field> dropped;
+
+            bool operator==(ChosenFilter const& other) const
+            {
+                return name == other.name && dropped == other.dropped;
+            }
+        };
+        using ChosenFilters = std::vector<ChosenFilter>;
+
+        // The Saved Filters, those chosen (none, one or several, in the order
+        // they were chosen), and whether they're on. A station is listed only
+        // if it matches all of them.
         std::unique_ptr<ReporterFilterStore> filterStore_;
-        wxString chosenFilter_;
+        ChosenFilters chosenFilters_;
         bool chosenFilterOn_ = false;
 
         // Reads the Saved Filters, adding the examples the first time.
         void loadFilters_();
 
-        // Chooses a Saved Filter (none if it's empty or isn't there), turns
-        // it on or off, and updates everything that shows it.
+        // Chooses one Saved Filter (none if it's empty or isn't there) in
+        // place of any chosen, turns it on or off, and updates everything
+        // that shows it.
         void useFilter_(wxString const& name, bool on);
+
+        // The same for several, and for those already chosen, after their
+        // files may have changed.
+        void useFilters_(ChosenFilters const& filters, bool on, bool store = true);
+        void refreshChosenFilters_() { useFilters_(ChosenFilters(chosenFilters_), chosenFilterOn_); }
+
+        // Leaves out those that aren't there now, and puts right conflicts
+        // between those that are: as when one's file has been changed.
+        // Conditions that were left out for a conflict that's gone (the
+        // other filter's no longer chosen, say) are used again.
+        ChosenFilters checkChosenFilters_(ChosenFilters filters);
+
+        // A chosen filter's conditions, less those it isn't using, and all
+        // of theirs together, whether they're on or not.
+        ReporterFilter::Conditions conditionsOf_(ChosenFilter const& chosen);
+        ReporterFilter::Conditions conditionsOf_(ChosenFilters const& filters);
+
+        // Which chosen filter that is, if it's one (ignoring case).
+        ChosenFilters::iterator findChosen_(wxString const& name);
+
+        // The names of those chosen, e.g. "Near" + "NoRX", for messages.
+        wxString chosenNames_();
+
+        // Adds a Saved Filter to those chosen, from its menu, asking which to
+        // use where it conflicts with them, and turns them on.
+        void addFilter_(wxString const& name);
+        void turnOnFilters_(ChosenFilters const& filters);
         void setQuickFilter_(ReporterFilter::Conditions const& conditions);
         void setQuickFilterOn_(bool on);
 
@@ -703,7 +747,7 @@ class FreeDVReporterDialog : public wxFrame
         // clearing a Quick Filter that conflicts with it.
         void turnOnFilter_(wxString const& name);
 
-        // The conditions of the Saved Filter that's on, if one is.
+        // The conditions of the Saved Filters that are on, if they are.
         ReporterFilter::Conditions activeSavedFilterConditions_();
 
         // Whether conditions conflict with the Quick Filter in use.
@@ -722,8 +766,10 @@ class FreeDVReporterDialog : public wxFrame
         // Edits a Saved Filter, or makes a new one if it has no name. If a new
         // one's made from the Quick Filter, fromQuickFilter is what that was:
         // it's cleared once the new one's saved, unless it's been changed.
+        // fromListed: it's what the list was filtered by, so it takes over
+        // from that once it's saved (unless the Quick Filter's changed).
         void editFilter_(ReporterFilter::NamedSet const& filter,
-                         ReporterFilter::Conditions const& fromQuickFilter = {});
+                         ReporterFilter::Conditions const& fromQuickFilter = {}, bool fromListed = false);
 
         // Whether what the list is filtered by can be saved as a new filter.
         bool canSaveFilter_();

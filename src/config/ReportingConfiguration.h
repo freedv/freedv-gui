@@ -75,8 +75,13 @@ public:
     // Also the folder last imported from or exported to (empty: Documents).
     ConfigurationDataElement<wxString> freedvReporterSavedFiltersFolder;
     ConfigurationDataElement<wxString> freedvReporterFilterShareFolder;
-    ConfigurationDataElement<wxString> freedvReporterSavedFilterName;
+    ConfigurationDataElement<wxString> freedvReporterSavedFilterName; // (older versions: only read, see load())
     ConfigurationDataElement<bool> freedvReporterSavedFilterEnabled;
+
+    // The Saved Filters chosen, in the order they were, each as its name and,
+    // after a "|" (which a name can't have), the fields whose conditions it
+    // isn't using, as numbers separated by commas, e.g. "Near|2".
+    ConfigurationDataElement<std::vector<wxString> > freedvReporterChosenFilters;
     ConfigurationDataElement<bool> freedvReporterShowExampleFilters;
     ConfigurationDataElement<bool> freedvReporterExampleFiltersAdded;
 

@@ -66,6 +66,7 @@ ReportingConfiguration::ReportingConfiguration()
     , freedvReporterFilterShareFolder("/Reporting/FreeDV/SavedFilters/ShareFolder", wxT(""))
     , freedvReporterSavedFilterName("/Reporting/FreeDV/SavedFilters/Chosen", wxT(""))
     , freedvReporterSavedFilterEnabled("/Reporting/FreeDV/SavedFilters/Enabled", false)
+    , freedvReporterChosenFilters("/Reporting/FreeDV/SavedFilters/ChosenFilters", {})
     , freedvReporterShowExampleFilters("/Reporting/FreeDV/SavedFilters/ShowExamples", true)
     , freedvReporterExampleFiltersAdded("/Reporting/FreeDV/SavedFilters/ExamplesAdded", false)
     , freedvReporterQuickFilterConditions("/Reporting/FreeDV/QuickFilter/Conditions", {})
@@ -261,6 +262,12 @@ void ReportingConfiguration::load(wxConfigBase* config)
     load_(config, freedvReporterFilterShareFolder);
     load_(config, freedvReporterSavedFilterName);
     load_(config, freedvReporterSavedFilterEnabled);
+    load_(config, freedvReporterChosenFilters);
+    if (freedvReporterChosenFilters.get().empty() && !freedvReporterSavedFilterName.get().IsEmpty())
+    {
+        // Older versions chose only one.
+        freedvReporterChosenFilters.setWithoutProcessing({freedvReporterSavedFilterName.get()});
+    }
     load_(config, freedvReporterShowExampleFilters);
     load_(config, freedvReporterExampleFiltersAdded);
     load_(config, freedvReporterQuickFilterConditions);
@@ -404,8 +411,11 @@ void ReportingConfiguration::save(wxConfigBase* config)
     save_(config, freedvReporterColumnFilterValues);
     save_(config, freedvReporterSavedFiltersFolder);
     save_(config, freedvReporterFilterShareFolder);
-    save_(config, freedvReporterSavedFilterName);
+    // (The older single one is now in the list: removed, so that it isn't
+    // read into it again once the list's emptied.)
+    config->DeleteEntry(freedvReporterSavedFilterName.getElementName());
     save_(config, freedvReporterSavedFilterEnabled);
+    save_(config, freedvReporterChosenFilters);
     save_(config, freedvReporterShowExampleFilters);
     save_(config, freedvReporterExampleFiltersAdded);
     save_(config, freedvReporterQuickFilterConditions);
