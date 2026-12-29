@@ -2639,7 +2639,11 @@ void OptionsDlg::fitNotebookToPages_()
     for (size_t index = 0; index < m_notebook->GetPageCount(); index++)
     {
         auto page = m_notebook->GetPage(index);
-        if (page->GetSizer() != nullptr)
+        if (page == m_radioTab)
+        {
+            biggest.IncTo(radioPageMinSize_());
+        }
+        else if (page->GetSizer() != nullptr)
         {
             biggest.IncTo(page->GetSizer()->GetMinSize());
         }
@@ -2647,6 +2651,57 @@ void OptionsDlg::fitNotebookToPages_()
     m_notebook->SetMinSize(wxDefaultSize);
     m_notebook->SetMinSize(m_notebook->CalcSizeFromPage(biggest));
     m_notebook->InvalidateBestSize();
+}
+
+// Only the chosen way of controlling the radio has its settings shown (see
+// updateRigControlState()), so the Radio tab needs room for the biggest of
+// them, rather than for all of them at once: whichever's chosen, so the
+// window doesn't change size as the choice does.
+wxSize OptionsDlg::radioPageMinSize_()
+{
+    wxSizer* sizer = m_radioTab->GetSizer();
+    std::vector<wxSizer*> sections = { m_sizerHamlib, m_sizerSerialPtt, m_sizerCm108, m_sizerTci };
+#if defined(WIN32)
+    sections.push_back(m_sizerOmniRig);
+#endif
+
+    // Showing a section shows everything in it, including what's hidden for
+    // other reasons (e.g. the Icom radio address), so it's all put back as
+    // it was afterwards.
+    std::vector<std::pair<wxWindow*, bool>> windows;
+    std::function<void(wxWindow*)> remember = [&](wxWindow* window) {
+        for (auto child : window->GetChildren())
+        {
+            windows.push_back({ child, child->IsShown() });
+            remember(child);
+        }
+    };
+    remember(m_radioTab);
+    std::vector<bool> sectionsShown;
+    for (auto section : sections)
+    {
+        sectionsShown.push_back(sizer->IsShown(section));
+    }
+
+    wxSize biggest;
+    for (auto section : sections)
+    {
+        for (auto other : sections)
+        {
+            sizer->Show(other, other == section, true);
+        }
+        biggest.IncTo(sizer->GetMinSize());
+    }
+
+    for (size_t index = 0; index < sections.size(); index++)
+    {
+        sizer->Show(sections[index], sectionsShown[index], true);
+    }
+    for (auto& [window, shown] : windows)
+    {
+        window->Show(shown);
+    }
+    return biggest;
 }
 
 wxStaticText* OptionsDlg::addRunningNote_(wxWindow* page, wxString const& text, const char* name)

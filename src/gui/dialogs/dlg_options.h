@@ -385,6 +385,7 @@ class OptionsDlg : public wxDialog
          wxStaticText* addRunningNote_(wxWindow* page, wxString const& text, const char* name);
          void wrapRunningNote_(RunningNote& entry);
          void fitNotebookToPages_();
+         wxSize radioPageMinSize_();
          bool isTesting_;
          bool tciAudioListed_ = false; // whether the audio device lists have the TCI sound device
          std::thread* m_audioPlotThread;
