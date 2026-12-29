@@ -56,4 +56,25 @@ int ShowPathDialog(DialogType& dialog, wxString& path)
     return result;
 }
 
+// The same for a wxFileDialog that can choose several files
+// (wxFD_MULTIPLE). A test script gives them on separate lines.
+template<typename DialogType>
+int ShowPathsDialog(DialogType& dialog, wxArrayString& paths)
+{
+    if (g_pathDialogTestHook)
+    {
+        wxString path;
+        if (!g_pathDialogTestHook(dialog.GetMessage(), path)) return wxID_CANCEL;
+        paths = wxSplit(path, '\n', '\0');
+        return wxID_OK;
+    }
+
+    int result = dialog.ShowModal();
+    if (result != wxID_CANCEL)
+    {
+        dialog.GetPaths(paths);
+    }
+    return result;
+}
+
 #endif // __PATH_DIALOG_WRAPPER__

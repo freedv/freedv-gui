@@ -3535,6 +3535,105 @@ def test_filter_files():
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def test_filter_files_several():
+    """Several Saved Filters exported at once, each to its own file in a
+    folder, those ticked offered first; and several files imported at once,
+    with what happened to them all said at the end."""
+    folder = tempfile.mkdtemp(prefix="freedvtest-filters-")
+    try:
+        out = os.path.join(folder, "out")
+        os.mkdir(out)
+        with ReporterServer() as server:
+            server.station("K1ABC", "FN42").set_frequency(14236000)
+            server.station("VK5DGR", "PF95", rx_only=True).set_frequency(7177000)
+            server.station("W6XYZ", "DM13").set_frequency(28330000)
+            everyone = ["VK5DGR", "K1ABC", "W6XYZ"]
+
+            with freedvtest.start(settings=reporter_settings(server.hostname)) as app:
+                open_reporter(app)
+                wait_for_callsigns(app, everyone)
+                choose_filter(app, EXAMPLE_FILTERS["NoRX"])
+                choose_filter(app, EXAMPLE_FILTERS["Near"])
+                wait_for_callsigns(app, ["W6XYZ"])
+
+                def messages(count=1):
+                    shown = []
+                    def done():
+                        shown.extend(box["message"] for box in app.message_boxes(clear=True))
+                        return len(shown) >= count
+                    app.wait_until(done, description="FreeDV to say something")
+                    return shown
+
+                def export_several(tick):
+                    app.menu("Manage Filters/Export/Several...", window="reporter")
+                    app.wait_for_window("exportFilters")
+                    for index, value in enumerate(tick):
+                        app.set_value("exportFilters.filter%d" % index, value)
+                    app.choose_next_path(out)
+                    app.click("exportFilters.btnOK")
+                    app.wait_for_window_closed("exportFilters")
+
+                # Those ticked are listed first, already ticked for export.
+                app.menu("Manage Filters/Export/Several...", window="reporter")
+                app.wait_for_window("exportFilters")
+                boxes = [app.get("exportFilters.filter%d" % index) for index in range(3)]
+                check_equal([(box["label"], box["value"]) for box in boxes],
+                            [(EXAMPLE_FILTERS["NoRX"], True), (EXAMPLE_FILTERS["Near"], True),
+                             (EXAMPLE_FILTERS["TX30"], False)], "Filters offered")
+                app.click("exportFilters.btnNone")
+                check_equal(app.get("exportFilters.btnOK")["enabled"], False, "Export enabled with none ticked")
+                app.click("exportFilters.btnAll")
+                check_equal([app.get("exportFilters.filter%d" % index)["value"] for index in range(3)],
+                            [True, True, True], "Ticked after All")
+                app.click("exportFilters.btnCancel")
+                app.wait_for_window_closed("exportFilters")
+                check_equal(app.path_dialogs(clear=True), [], "Folder choosers after Cancel")
+
+                # Each is written to its own file in the folder chosen.
+                export_several([True, True, False])
+                check_equal(messages(), ["Exported 2 filters to %s." % out], "Messages after exporting")
+                check_equal(app.path_dialogs(clear=True), ["Export Filters"], "Folder choosers")
+                check_equal(sorted(os.listdir(out)), ["Near.fdvfilter", "NoRX.fdvfilter"], "Files written")
+
+                # Those already there are asked about once: skipping them
+                # writes only the others.
+                with open(os.path.join(out, "Near.fdvfilter"), "w") as f:
+                    f.write("FreeDV Reporter Saved Filter 1\nname=Near\ndistance|less_than|500\n")
+                app.answer_next_message_box("no")
+                export_several([True, True, True])
+                shown = messages(2)
+                check(shown[0].startswith("These are already in %s:" % out) and "Near.fdvfilter" in shown[0]
+                      and "NoRX.fdvfilter" in shown[0], "Question: %r" % shown[0])
+                check_equal(shown[1:], ["Exported 1 filter to %s." % out], "Messages after skipping")
+                with open(os.path.join(out, "Near.fdvfilter")) as f:
+                    check_equal(f.read().splitlines()[-1], "distance|less_than|500", "Near's file kept")
+                check_equal(sorted(os.listdir(out)), ["Near.fdvfilter", "NoRX.fdvfilter", "TX30.fdvfilter"],
+                            "Files written")
+
+                # Several imported at once: Near overwritten (and, as it's
+                # ticked, used), TX30 skipped, and one that isn't a filter.
+                with open(os.path.join(out, "notes.txt"), "w") as f:
+                    f.write("Net on 3.643 MHz at 1900\n")
+                app.answer_next_message_box("yes")
+                app.answer_next_message_box("cancel")
+                app.choose_next_path("\n".join(os.path.join(out, name)
+                                                for name in ["Near.fdvfilter", "TX30.fdvfilter", "notes.txt"]))
+                app.menu("Manage Filters/Import...", window="reporter")
+                shown = messages(3)
+                check('already a filter called "Near"' in shown[0], "First question: %r" % shown[0])
+                check('already a filter called "TX30"' in shown[1], "Second question: %r" % shown[1])
+                check(shown[2].startswith("Imported 1 filter into your Saved Filters, in ")
+                      and "\n\nNot imported:\nTX30.fdvfilter: skipped\nnotes.txt: " in shown[2]
+                      and "isn't a FreeDV Reporter filter" in shown[2], "Summary: %r" % shown[2])
+                filters = saved_filters(app)
+                check_equal((filters.get(EXAMPLE_FILTERS["NoRX"]), filters.get("Near"),
+                             EXAMPLE_FILTERS["Near"] in filters), (True, True, False),
+                            "NoRX and the imported Near ticked")
+                quit_and_check_log(app)
+    finally:
+        shutil.rmtree(folder, ignore_errors=True)
+
+
 def test_filter_upgrade():
     """Column filters saved by an earlier version aren't used, but are left
     in the configuration; and the examples are added only once."""
@@ -5027,6 +5126,7 @@ SCENARIOS = {
     "filter_stacking": test_filter_stacking,
     "filter_several_values": test_filter_several_values,
     "filter_files": test_filter_files,
+    "filter_files_several": test_filter_files_several,
     "filter_upgrade": test_filter_upgrade,
     "saved_filters": test_saved_filters,
     "selection": test_selection,

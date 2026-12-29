@@ -341,6 +341,7 @@ class FreeDVReporterDialog : public wxFrame
         wxMenu* deleteFilterMenu_ = nullptr;
         wxMenu* exportFilterMenu_ = nullptr;
         std::map<int, wxString> filterSubmenuNames_; // item ID -> the Saved Filter it's for
+        int exportSeveralId_ = wxID_NONE; // Export > Several...
         wxMenuItem* showExamplesMenuItem_ = nullptr;
         
      private:
@@ -778,6 +779,15 @@ class FreeDVReporterDialog : public wxFrame
         void editSavedFilter_(wxString const& name);
         void deleteSavedFilter_(wxString const& name);
         void exportSavedFilter_(wxString const& name);
+
+        // Exports those picked from a list, each to its own file in a folder.
+        void exportSeveralFilters_();
+
+        // Imports a filter file, asking about its name if it's taken (with
+        // several, it can be skipped). Returns the name it's saved under, or
+        // empty if it isn't: problem says why, unless it was skipped.
+        // cancelled is set if importing is to stop.
+        wxString importFilterFile_(wxString const& path, bool several, wxString& problem, bool& cancelled);
         void updateFilterToggle_();
 
         // The Filter button's menu: the Saved Filters to choose from.

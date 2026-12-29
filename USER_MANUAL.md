@@ -607,7 +607,10 @@ FreeDV remembers both, and whether each was on, for next time.
 * **Seeing the effect:** **Apply** saves the filter, leaving the editor open. A new or ticked filter is turned on. (Cancel doesn't undo what's
   been applied.)
 * **Sharing:** Manage Filters->Export writes a copy of the filter you pick to a file to pass on to others, and
-  Import... copies one in to your Saved Filters (see below for where they're kept), saying where it went. Both start in
+  Import... copies one in to your Saved Filters (see below for where they're kept), saying where it went. To pass on
+  several, choose Export->Several...: tick the ones you want (those you're using start ticked), then pick a folder,
+  and each is written to its own file there. Ticking them there only picks them for export, so it doesn't matter if
+  they conflict. Import... can take several files at once, and says at the end how many it imported. Both start in
   your Documents folder, then in the folder you last used. You can also save a filter file straight into the Saved
   Filters folder: it's listed under its file name the next time you open the list, or as "Can't use" if it isn't a
   filter this version can use. Distances and frequencies in the file are in fixed units, so it works the same

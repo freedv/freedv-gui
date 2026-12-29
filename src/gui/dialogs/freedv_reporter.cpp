@@ -35,6 +35,7 @@
 #include <wx/tokenzr.h>
 #include <wx/filename.h>
 #include <wx/textdlg.h>
+#include <wx/dirdlg.h>
 #include "../controls/MsgListPopup.h"
 #include "../util/ActionQueue.h"
 #include "../util/FrequencyOps.h"
@@ -569,6 +570,11 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     auto filterSubmenu = [this](std::function<void(wxString const&)> action) {
         auto menu = new wxMenu();
         menu->Bind(wxEVT_MENU, [this, action](wxCommandEvent& event) {
+            if (event.GetId() == exportSeveralId_)
+            {
+                exportSeveralFilters_();
+                return;
+            }
             auto found = filterSubmenuNames_.find(event.GetId());
             if (found == filterSubmenuNames_.end())
             {
@@ -2798,6 +2804,7 @@ void FreeDVReporterDialog::fillFilterSubmenus_()
     }
 
     filterSubmenuNames_.clear();
+    exportSeveralId_ = wxID_NONE;
     for (auto menu : {editFilterMenu_, deleteFilterMenu_, exportFilterMenu_})
     {
         while (menu->GetMenuItemCount() > 0) menu->Destroy(menu->FindItemByPosition(0));
@@ -2812,6 +2819,12 @@ void FreeDVReporterDialog::fillFilterSubmenus_()
         {
             auto item = menu->Append(wxID_ANY, wxControl::EscapeMnemonics(name));
             filterSubmenuNames_[item->GetId()] = name;
+        }
+        if (menu == exportFilterMenu_ && menu->GetMenuItemCount() > 0)
+        {
+            menu->AppendSeparator();
+            exportSeveralId_ = menu->Append(wxID_ANY, _("Several..."),
+                                            _("Export a selection of filters, each to its own file"))->GetId();
         }
     }
 }
@@ -3172,27 +3185,72 @@ void FreeDVReporterDialog::OnImportFilter(wxCommandEvent&)
     const wxString TITLE = _("Import Filter");
     wxFileDialog dialog(this, TITLE, filterShareFolder_(), wxEmptyString,
                         _("FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"),
-                        wxFD_OPEN | wxFD_FILE_MUST_EXIST);
-    wxString path;
-    if (ShowPathDialog(dialog, path) == wxID_CANCEL) return;
-    rememberFilterShareFolder_(path);
+                        wxFD_OPEN | wxFD_FILE_MUST_EXIST | wxFD_MULTIPLE);
+    wxArrayString paths;
+    if (ShowPathsDialog(dialog, paths) == wxID_CANCEL || paths.IsEmpty()) return;
+    rememberFilterShareFolder_(paths[0]);
 
-    ReporterFilter::NamedSet filter;
-    wxString problem;
-    if (!ReporterFilterStore::Read(path, filter, problem))
+    if (paths.size() == 1)
     {
-        wxMessageBox(problem, TITLE, wxOK | wxICON_ERROR, this);
+        wxString problem;
+        bool cancelled = false;
+        wxString name = importFilterFile_(paths[0], false, problem, cancelled);
+        if (!problem.IsEmpty())
+        {
+            wxMessageBox(problem, TITLE, wxOK | wxICON_ERROR, this);
+        }
+        else if (!name.IsEmpty())
+        {
+            // (Said, as the file chosen was somewhere else.)
+            // TRANSLATORS: the filter's name, then the Saved Filters folder.
+            wxMessageBox(wxString::Format(_("Imported \"%s\" into your Saved Filters, in %s."), name,
+                                          filterStore_->getFolder()),
+                         TITLE, wxOK | wxICON_INFORMATION, this);
+        }
         return;
     }
+
+    // Several: what happened to them all is said once, at the end.
+    int imported = 0;
+    wxString notImported;
+    for (auto& path : paths)
+    {
+        wxString problem;
+        bool cancelled = false;
+        wxString name = importFilterFile_(path, true, problem, cancelled);
+        if (!name.IsEmpty())
+        {
+            imported++;
+            continue;
+        }
+        notImported += "\n" + wxFileName(path).GetFullName() + ": " + (problem.IsEmpty() ? _("skipped") : problem);
+        if (cancelled) break;
+    }
+    // TRANSLATORS: how many filters, then the Saved Filters folder.
+    wxString message = wxString::Format(wxPLURAL("Imported %d filter into your Saved Filters, in %s.",
+                                                 "Imported %d filters into your Saved Filters, in %s.", imported),
+                                        imported, filterStore_->getFolder());
+    if (!notImported.IsEmpty()) message += "\n\n" + wxString(_("Not imported:")) + notImported;
+    wxMessageBox(message, TITLE, wxOK | (notImported.IsEmpty() ? wxICON_INFORMATION : wxICON_WARNING), this);
+}
+
+wxString FreeDVReporterDialog::importFilterFile_(wxString const& path, bool several, wxString& problem,
+                                                 bool& cancelled)
+{
+    const wxString TITLE = _("Import Filter");
+    ReporterFilter::NamedSet filter;
+    if (!ReporterFilterStore::Read(path, filter, problem)) return wxString();
+    problem.Clear();
     filter.example = false;
 
     // A name that's in use can be overwritten, or another given; one that
-    // can't be used here has to be changed.
+    // can't be used here has to be changed. With several, one can be
+    // skipped instead.
     wxString replacing;
     while (true)
     {
-        problem = ReporterFilterStore::NameProblem(filter.name);
-        if (problem.IsEmpty())
+        wxString nameProblem = ReporterFilterStore::NameProblem(filter.name);
+        if (nameProblem.IsEmpty())
         {
             if (!filterStore_->isNameTaken(filter.name)) break;
 
@@ -3200,19 +3258,20 @@ void FreeDVReporterDialog::OnImportFilter(wxCommandEvent&)
                 wxString::Format(_("There's already a filter called \"%s\". Overwrite it, or give this one another name?"),
                                  filter.name),
                 TITLE, wxYES_NO | wxCANCEL | wxNO_DEFAULT | wxICON_QUESTION);
-            question.SetYesNoLabels(_("Overwrite"), _("Rename..."));
+            if (several) question.SetYesNoCancelLabels(_("Overwrite"), _("Rename..."), _("Skip"));
+            else question.SetYesNoLabels(_("Overwrite"), _("Rename..."));
             int answer = ShowMessageDialog(question);
-            if (answer == wxID_CANCEL) return;
+            if (answer == wxID_CANCEL) return wxString();
             if (answer == wxID_YES)
             {
                 replacing = filter.name;
                 break;
             }
-            problem = _("Another name for this filter:");
+            nameProblem = _("Another name for this filter:");
         }
 
-        wxTextEntryDialog entry(this, problem, TITLE, filter.name);
-        if (entry.ShowModal() != wxID_OK) return;
+        wxTextEntryDialog entry(this, nameProblem, TITLE, filter.name);
+        if (entry.ShowModal() != wxID_OK) return wxString();
         filter.name = entry.GetValue().Strip(wxString::both);
     }
 
@@ -3221,15 +3280,11 @@ void FreeDVReporterDialog::OnImportFilter(wxCommandEvent&)
     bool isChosen = chosen != chosenFilters_.end();
     if (!filterStore_->save(filter, isChosen ? chosen->name : replacing))
     {
-        wxMessageBox(wxString::Format(_("Couldn't save the filter in %s."), filterStore_->getFolder()), TITLE,
-                     wxOK | wxICON_ERROR, this);
-        return;
+        problem = wxString::Format(_("Couldn't save the filter in %s."), filterStore_->getFolder());
+        cancelled = true;
+        return wxString();
     }
-    // (Said, as the file chosen was somewhere else.)
-    // TRANSLATORS: the filter's name, then the Saved Filters folder.
-    wxMessageBox(wxString::Format(_("Imported \"%s\" into your Saved Filters, in %s."), filter.name,
-                                  filterStore_->getFolder()),
-                 TITLE, wxOK | wxICON_INFORMATION, this);
+
     // One of those chosen was replaced: they're checked again, as it may
     // conflict with the others now.
     if (isChosen)
@@ -3242,6 +3297,7 @@ void FreeDVReporterDialog::OnImportFilter(wxCommandEvent&)
     {
         updateFilterMenus_();
     }
+    return filter.name;
 }
 
 void FreeDVReporterDialog::exportSavedFilter_(wxString const& name)
@@ -3264,6 +3320,171 @@ void FreeDVReporterDialog::exportSavedFilter_(wxString const& name)
     {
         wxMessageBox(wxString::Format(_("Couldn't write %s."), path), TITLE, wxOK | wxICON_ERROR, this);
     }
+}
+
+namespace
+{
+
+// Which filters to export: one checkbox each (so that a test script can
+// tick them), those chosen already ticked.
+class ExportFiltersDialog : public wxDialog
+{
+public:
+    ExportFiltersDialog(wxWindow* parent, std::vector<wxString> const& labels, std::vector<bool> const& ticked)
+        : wxDialog(parent, wxID_ANY, _("Export Filters"), wxDefaultPosition, wxDefaultSize,
+                   wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER, "exportFilters")
+    {
+        auto sizer = new wxBoxSizer(wxVERTICAL);
+        sizer->Add(new wxStaticText(this, wxID_ANY, _("Filters to export, each to its own file:")), 0,
+                   wxLEFT | wxRIGHT | wxTOP, FromDIP(10));
+
+        auto list = new wxScrolledWindow(this, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxBORDER_THEME);
+        auto listSizer = new wxBoxSizer(wxVERTICAL);
+        for (size_t index = 0; index < labels.size(); index++)
+        {
+            auto box = new wxCheckBox(list, wxID_ANY, wxControl::EscapeMnemonics(labels[index]), wxDefaultPosition,
+                                      wxDefaultSize, 0, wxDefaultValidator, wxString::Format("exportFilters.filter%d", (int)index));
+            box->SetValue(ticked[index]);
+            box->Bind(wxEVT_CHECKBOX, [this](wxCommandEvent&) { update_(); });
+            listSizer->Add(box, 0, wxALL, FromDIP(4));
+            boxes_.push_back(box);
+        }
+        list->SetSizer(listSizer);
+        list->SetScrollRate(0, FromDIP(10));
+        wxSize wanted = listSizer->GetMinSize();
+        list->SetMinSize(wxSize(std::max(wanted.x + FromDIP(30), FromDIP(300)), std::min(wanted.y + FromDIP(4), FromDIP(320))));
+        sizer->Add(list, 1, wxEXPAND | wxALL, FromDIP(10));
+
+        auto buttons = new wxBoxSizer(wxHORIZONTAL);
+        auto all = new wxButton(this, wxID_ANY, _("All"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator,
+                                "exportFilters.btnAll");
+        auto none = new wxButton(this, wxID_ANY, _("None"), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator,
+                                 "exportFilters.btnNone");
+        all->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { setAll_(true); });
+        none->Bind(wxEVT_BUTTON, [this](wxCommandEvent&) { setAll_(false); });
+        buttons->Add(all, 0, wxRIGHT, FromDIP(5));
+        buttons->Add(none, 0);
+        buttons->AddStretchSpacer();
+        ok_ = new wxButton(this, wxID_OK, _("Export..."), wxDefaultPosition, wxDefaultSize, 0, wxDefaultValidator,
+                           "exportFilters.btnOK");
+        buttons->Add(ok_, 0, wxRIGHT, FromDIP(5));
+        buttons->Add(new wxButton(this, wxID_CANCEL, _("Cancel"), wxDefaultPosition, wxDefaultSize, 0,
+                                  wxDefaultValidator, "exportFilters.btnCancel"), 0);
+        sizer->Add(buttons, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(10));
+
+        SetSizerAndFit(sizer);
+        ok_->SetDefault();
+        update_();
+        CentreOnParent();
+    }
+
+    std::vector<size_t> getTicked() const
+    {
+        std::vector<size_t> ticked;
+        for (size_t index = 0; index < boxes_.size(); index++)
+        {
+            if (boxes_[index]->GetValue()) ticked.push_back(index);
+        }
+        return ticked;
+    }
+
+private:
+    std::vector<wxCheckBox*> boxes_;
+    wxButton* ok_ = nullptr;
+
+    void setAll_(bool value)
+    {
+        for (auto box : boxes_) box->SetValue(value);
+        update_();
+    }
+
+    void update_() { ok_->Enable(!getTicked().empty()); }
+};
+
+} // namespace
+
+void FreeDVReporterDialog::exportSeveralFilters_()
+{
+    const wxString TITLE = _("Export Filters");
+
+    // Those listed are as in the menus: those chosen, ticked, then the rest.
+    bool showExamples = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterShowExampleFilters;
+    std::vector<wxString> names;
+    std::vector<wxString> labels;
+    std::vector<bool> ticked;
+    auto add = [&](ReporterFilter::NamedSet const& filter, bool isChosen) {
+        wxString label = filter.name;
+        if (!filter.description.IsEmpty()) label += wxString::FromUTF8("  \xe2\x80\x93  ") + filter.description;
+        label.Replace("\t", " ");
+        names.push_back(filter.name);
+        labels.push_back(label);
+        ticked.push_back(isChosen);
+    };
+    for (auto& chosen : chosenFilters_)
+    {
+        auto filter = filterStore_->find(chosen.name);
+        if (filter != nullptr) add(*filter, true);
+    }
+    for (auto& filter : filterStore_->getFilters())
+    {
+        if (findChosen_(filter.name) != chosenFilters_.end()) continue;
+        if (filter.example && !showExamples) continue;
+        add(filter, false);
+    }
+    if (names.empty()) return;
+
+    // (Ticking them here is only to export them: it doesn't matter whether
+    // they conflict.)
+    ExportFiltersDialog picker(this, labels, ticked);
+    if (picker.ShowModal() != wxID_OK) return;
+    auto picked = picker.getTicked();
+    if (picked.empty()) return;
+
+    wxDirDialog dialog(this, TITLE, filterShareFolder_(), wxDD_DEFAULT_STYLE);
+    wxString folder;
+    if (ShowPathDialog(dialog, folder) == wxID_CANCEL) return;
+    wxGetApp().appConfiguration.reportingConfiguration.freedvReporterFilterShareFolder = folder;
+
+    // Files that are there already are replaced only if that's wanted.
+    auto pathFor = [&folder](wxString const& name) {
+        return wxFileName(folder, name + "." + ReporterFilterStore::FILE_EXTENSION).GetFullPath();
+    };
+    wxString existing;
+    for (auto index : picked)
+    {
+        if (wxFileExists(pathFor(names[index]))) existing += "\n" + wxFileName(pathFor(names[index])).GetFullName();
+    }
+    bool replace = true;
+    if (!existing.IsEmpty())
+    {
+        wxMessageDialog question(this,
+            wxString::Format(_("These are already in %s:"), folder) + existing,
+            TITLE, wxYES_NO | wxCANCEL | wxICON_QUESTION);
+        question.SetYesNoCancelLabels(_("Replace them"), _("Skip them"), _("Cancel"));
+        int answer = ShowMessageDialog(question);
+        if (answer == wxID_CANCEL) return;
+        replace = answer == wxID_YES;
+    }
+
+    int written = 0;
+    wxString failed;
+    for (auto index : picked)
+    {
+        wxString path = pathFor(names[index]);
+        if (!replace && wxFileExists(path)) continue;
+        auto filter = filterStore_->find(names[index]);
+        if (filter == nullptr) continue;
+        ReporterFilter::NamedSet copy = *filter;
+        copy.example = false;
+        if (ReporterFilterStore::Write(path, copy)) written++;
+        else failed += "\n" + wxFileName(path).GetFullName();
+    }
+
+    // TRANSLATORS: how many filters, then a folder.
+    wxString message = wxString::Format(wxPLURAL("Exported %d filter to %s.", "Exported %d filters to %s.", written),
+                                        written, folder);
+    if (!failed.IsEmpty()) message += "\n\n" + wxString(_("Couldn't write:")) + failed;
+    wxMessageBox(message, TITLE, wxOK | (failed.IsEmpty() ? wxICON_INFORMATION : wxICON_WARNING), this);
 }
 
 void FreeDVReporterDialog::OnShowExampleFilters(wxCommandEvent& event)
