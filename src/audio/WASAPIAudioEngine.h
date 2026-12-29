@@ -47,6 +47,10 @@ public:
     virtual std::vector<int> getSupportedSampleRates(wxString deviceName, AudioDirection direction) override;
     
 protected:
+    // Makes the device enumerator that start() asks for devices. Called on
+    // the engine's COM thread. Tests replace it with one that stands in for
+    // the PC's devices (for example, a PC with no microphone).
+    virtual HRESULT createDeviceEnumerator_(IMMDeviceEnumerator** enumerator);
 
 private:
     ComPtr<IMMDeviceEnumerator> devEnumerator_;

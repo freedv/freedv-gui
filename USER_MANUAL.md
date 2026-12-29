@@ -562,6 +562,11 @@ sideband (in the radio's data mode, e.g. LSB-D, unless "Use USB instead of DIGU"
 FreeDV stays on that frequency, even if that isn't the sideband usually used on that band (e.g. LSB on 20 meters). A QSY
 request you send tells the other station which sideband you're on.
 
+A station whose FreeDV mode is carried inside another one (e.g. FreeDV sent over
+NBeeTV) can report that as well: its entry in the Mode column of the Tools->FreeDV
+Reporter window then shows both, e.g. "RADEV2 (NBeeTV)". A station that reports no
+such mode, or stops reporting one, shows just its FreeDV mode as before.
+
 By default, pushing Start sets the radio to the frequency FreeDV last used, and pushing Stop returns the radio to the
 frequency and mode it had before Start. To leave the radio's frequency alone instead (FreeDV shows the radio's current
 frequency on Start, and the radio stays where it is on Stop), uncheck "Save and restore the frequency on start and stop"
@@ -1032,7 +1037,14 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 
 ## V3.0.1 TBD 2027
 
-1. Other:
+1. Feature enhancements:
+    * FreeDV Reporter: Display the user's containing mode if provided by their client. (PR #1722)
+2. Bugfixes:
+    * Switch to the band's sideband, not the station's, when going to analog (PR #1718)
+    * AppImage: use the system's GTK where there's a usable one (PR #1716)
+    * macOS: don't treat a Mac with no microphone as an audio engine error (PR #1729)
+    * Windows: don't show an error at startup when there's no microphone (PR #1728) - thanks @sq9fk!
+3. Other:
     * Add attribution for current FreeDV app icon. (PR #1717) - thanks @peterbmarks!
 
 ## V3.0.0 December 2026
@@ -1101,6 +1113,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Reporting: refuse a callsign that FreeDV Reporter won't accept, and when its server refuses the one FreeDV has, say so and show the other stations instead of an empty list. Received callsigns are only reported when the whole text is one. (PR #1670)
     * OmniRig: don't sometimes ignore the radio's first frequency report after connecting. (PR #1683) - thanks @sq9fk!
     * Play the end of the EOO instead of discarding it when it doesn't fill a whole sound card buffer. (PR #1686) - thanks @sq9fk!
+    * Linux/AppImage: use the system's GTK where there's a usable one, keeping the bundled one only as a fallback. Fixes menus opening the wrong drop-down on KDE Plasma Wayland. `FREEDV_APPIMAGE_GTK=system` or `bundled` chooses one regardless. (PR #1716)
 3. Build system:
     * Update wxWidgets to 3.4.0. (PR #1560, #1556, #1691)
     * CI: only build with PGO, run the tests and report coverage on merges; other pushes get unsigned packages to try out. (PR #1563, #1585)
