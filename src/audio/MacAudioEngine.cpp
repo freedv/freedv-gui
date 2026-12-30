@@ -180,7 +180,14 @@ AudioDeviceSpecification MacAudioEngine::getDefaultAudioDevice(AudioDirection di
         reportEngineError("Could not get default audio device");
         return AudioDeviceSpecification::GetInvalidDevice();
     }
-    
+    if (deviceId == kAudioObjectUnknown)
+    {
+        // There are no devices in this direction (for example, a Mac mini
+        // with no microphone plugged in), which isn't an engine error.
+        log_info("There is no default %s device", (direction == AUDIO_ENGINE_IN) ? "input" : "output");
+        return AudioDeviceSpecification::GetInvalidDevice();
+    }
+
     return getAudioSpecification_(deviceId, direction);
 }
 

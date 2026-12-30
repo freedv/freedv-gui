@@ -68,6 +68,7 @@ static void waitWhileTestAgentHoldsOnOff_()
 }
 #endif // defined(ENABLE_TEST_AGENT)
 #include "audio/AudioEngineFactory.h"
+#include "audio/TciAudioEngine.h"
 #include "pipeline/TxRxThread.h"
 #include "reporting/pskreporter.h"
 #include "reporting/FreeDVReporter.h"
@@ -1200,6 +1201,7 @@ int MainApp::OnExit()
 void MainFrame::loadConfiguration_()
 {
     wxGetApp().appConfiguration.load(pConfig);
+    updateTciAudioServer_();
     
     // restore frame position and size
     int x = wxGetApp().appConfiguration.mainWindowLeft;
@@ -3310,6 +3312,12 @@ void MainFrame::openRigControllers_()
     }
     #endif // defined(WIN32)
 
+    if (wxGetApp().appConfiguration.rigControlConfiguration.useTci)
+    {
+        // Like OmniRig, TCI can be enabled along with serial port PTT.
+        OpenTciRig();
+    }
+
     // The radio is set to FreeDV's frequency and mode once it's connected,
     // by onRadioConnected_(). Asking for it here too queued a second request
     // behind that one, which could put the radio back after it had been
@@ -3434,8 +3442,32 @@ bool MainFrame::isTransmitBusy_()
         g_recFileFromMic.load(std::memory_order_acquire);
 }
 
+void MainFrame::updateTciAudioServer_()
+{
+    // The radio's audio is offered as a device when it's controlled via TCI.
+    auto& rigConfig = wxGetApp().appConfiguration.rigControlConfiguration;
+    TciAudioEngine::SetServer(rigConfig.useTci, (const char*)rigConfig.tciHost.get().ToUTF8(), (int)rigConfig.tciPort.get(), (int)rigConfig.tciTrx.get());
+}
+
 void MainFrame::onSettingsChanged_(uint32_t effects)
 {
+    if (effects & ConfigChange::RECONNECTS_RADIO)
+    {
+        updateTciAudioServer_();
+
+        // The TCI sound device connects to the TCI server on its own, so it
+        // has to be opened again to follow the radio to another server.
+        auto& audioConfig = wxGetApp().appConfiguration.audioConfiguration;
+        for (auto* deviceName : { &audioConfig.soundCard1In.deviceName, &audioConfig.soundCard1Out.deviceName,
+                                  &audioConfig.soundCard2In.deviceName, &audioConfig.soundCard2Out.deviceName })
+        {
+            if (deviceName->get() == TciAudioEngine::DEVICE_NAME)
+            {
+                effects |= ConfigChange::RESTARTS_AUDIO;
+            }
+        }
+    }
+
     if (effects & ConfigChange::UPDATES_RUNNING_AUDIO)
     {
         updateRunningAudio_();
@@ -4602,9 +4634,6 @@ bool MainFrame::validateSoundCardSetup(bool silent)
     }, nullptr);
     engine->start();
     
-    auto defaultInputDevice = engine->getDefaultAudioDevice(IAudioEngine::AUDIO_ENGINE_IN);
-    auto defaultOutputDevice = engine->getDefaultAudioDevice(IAudioEngine::AUDIO_ENGINE_OUT);
-    
     bool hasSoundCard1InDevice = wxGetApp().appConfiguration.audioConfiguration.soundCard1In.deviceName != "none";
     bool hasSoundCard1OutDevice = wxGetApp().appConfiguration.audioConfiguration.soundCard1Out.deviceName != "none";
     bool hasSoundCard2InDevice = wxGetApp().appConfiguration.audioConfiguration.soundCard2In.deviceName != "none";
@@ -4958,9 +4987,11 @@ void MainFrame::onAudioEngineError_(IAudioEngine&, std::string const& error, voi
      });
 }
 
-void MainFrame::onAudioDeviceError_(std::string error)
+void MainFrame::onAudioDeviceError_(std::string const& error)
 {
-    wxMessageBox(wxString::Format(_("Error encountered while processing audio: %s"), std::move(error)), _("Error"), wxOK);
+    // Some devices' messages are in the catalog (TCI audio's, which are
+    // TciSession's); for the others this changes nothing.
+    wxMessageBox(wxString::Format(_("Error encountered while processing audio: %s"), wxGetTranslation(wxString(error))), _("Error"), wxOK);
 }
 
 void MainFrame::OnAudioDeviceError_(IAudioDevice&, std::string const& error, void* state)

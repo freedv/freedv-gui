@@ -77,10 +77,7 @@ void WASAPIAudioEngine::start()
         timeBeginPeriod(1);
 
         // Get device enumerator
-        HRESULT hr = CoCreateInstance(
-           CLSID_MMDeviceEnumerator, NULL,
-           CLSCTX_ALL, IID_IMMDeviceEnumerator,
-           (void**)devEnumerator_.GetAddressOf());
+        HRESULT hr = createDeviceEnumerator_(devEnumerator_.GetAddressOf());
         if (FAILED(hr))
         {
             std::stringstream ss;
@@ -122,6 +119,14 @@ void WASAPIAudioEngine::start()
         prom->set_value();
     });
     fut.wait();
+}
+
+HRESULT WASAPIAudioEngine::createDeviceEnumerator_(IMMDeviceEnumerator** enumerator)
+{
+    return CoCreateInstance(
+        CLSID_MMDeviceEnumerator, NULL,
+        CLSCTX_ALL, IID_IMMDeviceEnumerator,
+        (void**)enumerator);
 }
 
 void WASAPIAudioEngine::stop()
@@ -248,6 +253,14 @@ AudioDeviceSpecification WASAPIAudioEngine::getDefaultAudioDevice(AudioDirection
             (direction == AudioDirection::AUDIO_ENGINE_IN) ? eCapture : eRender,
             eConsole,
             defaultDevice.GetAddressOf());
+        if (hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND))
+        {
+            // There are no active devices in this direction (for example, no
+            // microphone is plugged in), which isn't an engine error.
+            log_info("There is no default %s device", (direction == AudioDirection::AUDIO_ENGINE_IN) ? "input" : "output");
+            prom->set_value(AudioDeviceSpecification::GetInvalidDevice());
+            return;
+        }
         if (FAILED(hr))
         {
             std::stringstream ss;

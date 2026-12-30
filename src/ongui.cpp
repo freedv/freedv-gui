@@ -28,6 +28,7 @@
 #if defined(WIN32)
 #include "rig_control/omnirig/OmniRigController.h"
 #endif // defined(WIN32)
+#include "rig_control/tci/TciRigController.h"
 
 extern std::atomic<int>   g_analog;
 extern std::atomic<bool>   g_tx;
@@ -781,6 +782,61 @@ void MainFrame::OpenOmniRig()
     tmp->connect();
 }
 #endif // defined(WIN32)
+
+void MainFrame::OpenTciRig()
+{
+    auto& rigConfig = wxGetApp().appConfiguration.rigControlConfiguration;
+    bool freqModeChanges = rigConfig.hamlibEnableFreqModeChanges || rigConfig.hamlibEnableFreqChangesOnly;
+    auto tmp = std::make_shared<TciRigController>(
+        (const char*)rigConfig.tciHost.get().ToUTF8(),
+        (int)rigConfig.tciPort.get(),
+        (int)rigConfig.tciTrx.get(),
+        freqModeChanges && rigConfig.hamlibSaveRestoreFrequency,
+        rigConfig.hamlibEnableFreqChangesOnly);
+
+    // For error messages. (As UTF-8: the handler runs on the controller's
+    // thread.)
+    std::string tciHost = (const char*)rigConfig.tciHost.get().ToUTF8();
+    int tciPort = (int)rigConfig.tciPort.get();
+
+    // As for OmniRig: handlers first, then published under the handle lock.
+    tmp->onRigError += [this, tciHost, tciPort](IRigController*, std::string const& err)
+    {
+        CallAfter([&, tciHost, tciPort, err]() {
+            // TRANSLATORS: the first %s is the TCI server's host name, %d its
+            // port and the last %s the error message from TCI rig control.
+            wxString fullErr = wxString::Format(_("Radio control via TCI (%s port %d): %s"),
+                wxString::FromUTF8(tciHost.c_str()), tciPort,
+                wxGetTranslation(wxString::FromUTF8(err.c_str())));
+            wxMessageBox(fullErr, _("Error"), wxOK | wxICON_ERROR, this);
+        });
+    };
+
+    tmp->onRigConnected += [&](IRigController* ptr) {
+        onRadioConnected_(ptr);
+    };
+
+    tmp->onRigDisconnected += [&](IRigController* ptr) {
+        onRadioDisconnected_(ptr);
+    };
+
+    tmp->onFreqModeChange += [&](IRigFrequencyController* ptr, uint64_t freq, IRigFrequencyController::Mode mode) {
+        onFrequencyModeChange_(ptr, freq, mode);
+    };
+
+    // TCI also controls PTT, unless serial port PTT's been set up.
+    if (!snapshotRigPttController())
+    {
+        tmp->onPttChange += [&](IRigPttController*, bool state) {
+            onRigPttChange_(state);
+        };
+        publishRigPttController(tmp);
+    }
+
+    // Before connecting, as onRadioConnected_() looks the controller up.
+    publishRigFrequencyController(tmp);
+    tmp->connect();
+}
 
 //-------------------------------------------------------------------------
 // OnTop()
@@ -2022,32 +2078,30 @@ void MainFrame::OnTogBtnAnalogClick (wxCommandEvent& event)
         // Request mode change on the radio side
         auto currentMode = getCurrentMode_();
 
-        // The shift is for going between sidebands: digital is usually on
-        // USB, but on a station's own sideband after going to it (and then
-        // stays on it in analog too).
+        // The shift keeps the stretch of band the radio was hearing when the
+        // switch changes sideband: USB (and DIGU) hear above the dial, LSB
+        // (and DIGL) below.
         constexpr int LSB_USB_FREQ_SHIFT_HZ = 3000;
-        if (IsLowerSidebandMode(currentMode) && !IsLowerSidebandMode(oldMode) && g_analog)
+        bool wasLowerSideband = IsLowerSidebandMode(oldMode);
+        bool isLowerSideband = IsLowerSidebandMode(currentMode);
+        if (wasLowerSideband != isLowerSideband)
         {
-            // If analog is enabled, we should add +3 kHz to the frequency to 
-            // ensure we're still listening to the same passband that we were
-            // previously prior to the analog switch.
-            wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = 
-                wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency + LSB_USB_FREQ_SHIFT_HZ;
-            rigController->setFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
-        }
-        else if (IsLowerSidebandMode(oldMode) && !IsLowerSidebandMode(currentMode) && !g_analog)
-        {
-            // Revert previous mode shift.
-            wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency = 
-                wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency - LSB_USB_FREQ_SHIFT_HZ;
-            rigController->setFrequency(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
+            auto& reportingFrequency = wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency;
+            reportingFrequency = isLowerSideband
+                ? reportingFrequency + LSB_USB_FREQ_SHIFT_HZ
+                : reportingFrequency - LSB_USB_FREQ_SHIFT_HZ;
+            rigController->setFrequency(reportingFrequency);
 
-            // Report analog change to registered reporters
-            for (auto& obj : wxGetApp().m_reporters)
+            if (!g_analog)
             {
-                if (obj != wxGetApp().m_sharedReporterObject || !m_reporterHidden->GetValue())
+                // FreeDV's listed again after being hidden in analog, so tell
+                // the server where the radio actually is.
+                for (auto& obj : wxGetApp().m_reporters)
                 {
-                    obj->freqChange(wxGetApp().appConfiguration.reportingConfiguration.reportingFrequency);
+                    if (obj != wxGetApp().m_sharedReporterObject || !m_reporterHidden->GetValue())
+                    {
+                        obj->freqChange(reportingFrequency);
+                    }
                 }
             }
         }

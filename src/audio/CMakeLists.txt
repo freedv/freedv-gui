@@ -34,10 +34,13 @@ add_library(fdv_audio STATIC
     AudioEngineFactory.cpp
     IAudioDevice.cpp
     IAudioEngine.cpp
+    TciAudioDevice.cpp
+    TciAudioEngine.cpp
     ${AUDIO_ENGINE_LIBRARY_SPECIFIC_FILES}
 )
 
-target_link_libraries(fdv_audio PUBLIC FreeDVBackend::fdv_util)
+# fdv_tci (the connection to a TCI server) is defined with rig control.
+target_link_libraries(fdv_audio PUBLIC FreeDVBackend::fdv_util fdv_tci)
 
 if(APPLE AND NATIVE_AUDIO_AVAILABLE)
     target_link_libraries(fdv_audio PUBLIC
@@ -70,6 +73,11 @@ endif()
 if(UNITTEST AND WIN32 AND NATIVE_AUDIO_AVAILABLE)
     # The wait between WASAPI audio thread cycles (header-only).
     DefineFreeDVUnitTest(audio WASAPIRealtimeWaitTest winmm)
+
+    # Asking for the default device on a PC with none (PR #1728), with a
+    # stand-in for Windows' list of devices.
+    DefineFreeDVUnitTest(audio WASAPIEngineNoDefaultDeviceTest fdv_audio FreeDVBackend::fdv_util ${FREEDV_LINK_LIBS})
+    FreeDVUnitTestUsesWxWidgets(WASAPIEngineNoDefaultDeviceTest)
 endif()
 
 # ComPtr (Win32COMPointer.h, used by the WASAPI code) doesn't depend on

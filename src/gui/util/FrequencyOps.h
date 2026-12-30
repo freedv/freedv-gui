@@ -64,12 +64,17 @@ inline bool IsLowerSidebandMode(HamlibRigController::Mode mode)
 // The mode to use on a frequency to be on the given sideband (e.g. another
 // station's, when going to it): as GetModeForFrequency(), but on that
 // sideband rather than the one usual there, in the radio's data mode for it
-// when that's what GetModeForFrequency() would use. UNKNOWN gives what
-// GetModeForFrequency() does.
+// when that's what GetModeForFrequency() would use. UNKNOWN, or analog (where
+// what's heard is the band's usual sideband, not the sideband the station's
+// digital signal's on), gives what GetModeForFrequency() does.
 inline HamlibRigController::Mode GetModeForSideband(
     uint64_t frequency, IReporter::Sideband sideband, bool useAnalogModes, bool inAnalog)
 {
     bool analogMode = useAnalogModes || inAnalog;
+    if (inAnalog)
+    {
+        sideband = IReporter::Sideband::UNKNOWN;
+    }
     switch (sideband)
     {
         case IReporter::Sideband::USB:

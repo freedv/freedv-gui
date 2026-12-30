@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv 3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-28 22:29+0000\n"
+"POT-Creation-Date: 2026-12-30 09:56+0000\n"
 "PO-Revision-Date: 2026-11-07 20:35+0200\n"
 "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
 "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
@@ -424,6 +424,43 @@ msgid "Rig ID:"
 msgstr "Raiduztvērēja ID:"
 
 #: src/gui/dialogs/dlg_options.cpp
+#, fuzzy
+msgid "TCI Settings"
+msgstr "Iestatījumi"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+#, fuzzy
+msgid "Enable CAT control via TCI"
+msgstr "Iespējot CAT vadību, izmantojot Hamlib"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid ""
+"Control frequency, mode and PTT through the TCI server of SDR software such "
+"as ExpertSDR, Thetis or AetherSDR"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+#, fuzzy
+msgid "Host:"
+msgstr "Resursdatora nosaukums:"
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Host name or IP address of the computer running the TCI server"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Port:"
+msgstr "Ports:"
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Transceiver:"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Which of the TCI server's transceivers (receivers) to control"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Test PTT"
 msgstr "Pārbaudīt PTT"
 
@@ -466,10 +503,6 @@ msgstr ""
 #: src/gui/dialogs/dlg_options.cpp
 msgid "IP Address:"
 msgstr "IP adrese:"
-
-#: src/gui/dialogs/dlg_options.cpp
-msgid "Port:"
-msgstr "Ports:"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Enable UDP Broadcast"
@@ -1025,6 +1058,35 @@ msgstr ""
 "Pārliecinieties, vai radio ID un OmniRig konfigurācija ir pareiza."
 
 #: src/gui/dialogs/dlg_options.cpp
+msgid "Please enter the host name and port of the TCI server."
+msgstr ""
+
+#. TRANSLATORS: %s is the error message from TCI rig control.
+#: src/gui/dialogs/dlg_options.cpp
+#, fuzzy, c-format
+msgid "Couldn't control the radio via TCI (%s)"
+msgstr "Neizdevās izveidot savienojumu ar radio, izmantojot hamlib: %s"
+
+#. TRANSLATORS: %s is the TCI server's host name and %d its port.
+#: src/gui/dialogs/dlg_options.cpp
+#, c-format
+msgid ""
+"The TCI server at %s port %d didn't answer. Make sure the radio's software "
+"is running and its TCI server is enabled."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"The TCI server didn't key the radio. FreeDV's log shows what it answered."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid ""
+"The TCI server didn't confirm that the radio stopped transmitting. FreeDV "
+"has asked it again; make sure the radio isn't still transmitting."
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
 msgid "Device"
 msgstr "Ierīce"
 
@@ -1208,7 +1270,8 @@ msgid "Finish"
 msgstr "Pabeigt"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Step 1 of 4: Receive Audio"
+#, fuzzy
+msgid "Step 2 of 4: Receive Audio"
 msgstr "1. solis no 4: Audio uztveršana"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
@@ -1216,23 +1279,8 @@ msgid "Select the audio devices used for receiving transmissions."
 msgstr "Atlasiet audio ierīces, kas tiek izmantotas pārraižu uztveršanai."
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Import From Another Program"
-msgstr "Importēt no citas programmas"
-
-#: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid ""
-"Copy radio audio devices, rig control and callsign/grid square settings\n"
-"from another program installed on this computer."
-msgstr ""
-"Kopēt radio audio ierīču, radio vadības un izsaukuma signāla/režģa kvadrāta\n"
-"iestatījumus no citas šajā datorā instalētas programmas."
-
-#: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Import"
-msgstr "Importēt"
-
-#: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Step 2 of 4: Transmit Audio"
+#, fuzzy
+msgid "Step 3 of 4: Transmit Audio"
 msgstr "2. solis no 4: Raidīšanas audio"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
@@ -1244,7 +1292,8 @@ msgstr ""
 "vēlaties tikai uztvert."
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Step 3 of 4: Radio Control"
+#, fuzzy
+msgid "Step 1 of 4: Radio Control"
 msgstr "3. solis no 4: Radio vadība"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
@@ -1302,6 +1351,26 @@ msgstr "Raiduztvērējs 1"
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Rig 2"
 msgstr "Raiduztvērējs 2"
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "TCI"
+msgstr ""
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Import From Another Program"
+msgstr "Importēt no citas programmas"
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+msgid ""
+"Copy radio audio devices, rig control and callsign/grid square settings\n"
+"from another program installed on this computer."
+msgstr ""
+"Kopēt radio audio ierīču, radio vadības un izsaukuma signāla/režģa kvadrāta\n"
+"iestatījumus no citas šajā datorā instalētas programmas."
+
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Import"
+msgstr "Importēt"
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Step 4 of 4: Reporting"
@@ -2801,6 +2870,13 @@ msgstr "Neizdevās izveidot savienojumu ar radio, izmantojot hamlib: %s"
 msgid "Couldn't connect to Radio with OmniRig: %s"
 msgstr "Neizdevās izveidot savienojumu ar radio, izmantojot OmniRig: %s"
 
+#. TRANSLATORS: the first %s is the TCI server's host name, %d its
+#. port and the last %s the error message from TCI rig control.
+#: src/ongui.cpp
+#, c-format
+msgid "Radio control via TCI (%s port %d): %s"
+msgstr ""
+
 #: src/ongui.cpp
 msgid "Restore Defaults"
 msgstr "Atjaunot noklusējuma iestatījumus"
@@ -3003,6 +3079,41 @@ msgstr "Ieraksta failu %s no radio"
 #, c-format
 msgid "Recording file %s from decoder"
 msgstr "Ieraksta failu %s no dekodētāja"
+
+#: src/rig_control/tci/TciRigController.cpp
+msgid "Unknown mode passed into TCI."
+msgstr ""
+
+#: src/rig_control/tci/TciRigController.cpp
+msgid "The TCI server didn't key the radio."
+msgstr ""
+
+#: src/rig_control/tci/TciRigController.cpp
+msgid ""
+"The TCI server refused to key the radio. FreeDV's log shows what it answered."
+msgstr ""
+
+#: src/rig_control/tci/TciSession.cpp
+msgid ""
+"Could not connect to the TCI server. Make sure the radio's software is "
+"running and its TCI server is enabled."
+msgstr ""
+
+#: src/rig_control/tci/TciSession.cpp
+msgid ""
+"The TCI server closed the connection. Make sure the host and port are those "
+"of a TCI server."
+msgstr ""
+
+#: src/rig_control/tci/TciSession.cpp
+msgid "The connection to the TCI server was lost."
+msgstr ""
+
+#: src/rig_control/tci/TciSession.cpp
+msgid ""
+"The TCI server did not answer. Make sure the host and port are those of a "
+"TCI server."
+msgstr ""
 
 #. TRANSLATORS: Read aloud by screen readers in place of the "." in the version number.
 #: src/topFrame.cpp

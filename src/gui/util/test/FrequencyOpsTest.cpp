@@ -114,7 +114,8 @@ bool upperSidebandJustOutside60MetersDigital()
 
 // Going to a station on the sideband it's said it's on: that sideband,
 // whatever the band's usual one, in the same kind of mode (data or not) as
-// GetModeForFrequency() would use. Not known: as GetModeForFrequency().
+// GetModeForFrequency() would use. Not known, or in analog (which listens on
+// the band's usual sideband): as GetModeForFrequency().
 bool followsGivenSideband()
 {
     using Sideband = IReporter::Sideband;
@@ -126,12 +127,12 @@ bool followsGivenSideband()
             for (bool inAnalog : { false, true })
             {
                 bool analogMode = useAnalog || inAnalog;
+                auto usual = GetModeForFrequency(frequency, useAnalog, inAnalog);
                 result &= (GetModeForSideband(frequency, Sideband::LSB, useAnalog, inAnalog) ==
-                           (analogMode ? HamlibRigController::LSB : HamlibRigController::DIGL));
+                           (!inAnalog ? (analogMode ? HamlibRigController::LSB : HamlibRigController::DIGL) : usual));
                 result &= (GetModeForSideband(frequency, Sideband::USB, useAnalog, inAnalog) ==
-                           (analogMode ? HamlibRigController::USB : HamlibRigController::DIGU));
-                result &= (GetModeForSideband(frequency, Sideband::UNKNOWN, useAnalog, inAnalog) ==
-                           GetModeForFrequency(frequency, useAnalog, inAnalog));
+                           (!inAnalog ? (analogMode ? HamlibRigController::USB : HamlibRigController::DIGU) : usual));
+                result &= (GetModeForSideband(frequency, Sideband::UNKNOWN, useAnalog, inAnalog) == usual);
             }
         }
     }
