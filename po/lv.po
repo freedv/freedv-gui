@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv 3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-30 15:46+0000\n"
+"POT-Creation-Date: 2026-12-30 21:03+0000\n"
 "PO-Revision-Date: 2026-11-07 20:35+0200\n"
 "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
 "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
@@ -1911,6 +1911,30 @@ msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "Saved Filter: none (click or right-click to choose one)"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Saved Filter: none saved yet"
+msgstr "Filtrs"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "To make one:"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, fuzzy
+msgid "Manage Filters->New..."
+msgstr "Filtrs"
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid ""
+"or right-click a column heading to set a Quick Filter, then Manage Filters-"
+">Save filter as..."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "or Manage Filters->Show example filters, to use the examples"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp

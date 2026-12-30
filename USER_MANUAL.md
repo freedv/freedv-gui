@@ -579,7 +579,8 @@ FreeDV remembers both, and whether each was on, for next time.
 * **Choosing several:** pick another from the list and it's added to those already ticked. A station is then listed
   only if it matches all of them, so small filters such as "Near" and "NoRX" can be combined instead of writing one
   big one. Choose a ticked one to untick it and leave the rest; **Untick all** at the end of the list unticks every
-  one. (The list closes after each pick, so right-click again for the next.)
+  one. The list opens again after each pick (Untick all included), so you can tick several in turn; press Esc
+  or click elsewhere to close it.
 * **Turning it off and on:** click the **SF** button, which turns all those chosen off or on together. Its funnel is
   filled blue while a Saved Filter is chosen, and the button is amber while it's on. Hover over it to see which
   filters are chosen.
@@ -662,7 +663,7 @@ While there's a Quick Filter:
 * **Remove this column from Quick Filter**, in a heading's menu, removes everything set on that column.
 * **Clear all columns from Quick Filter**, in any heading's menu, removes all of it.
 
-With no Quick Filter, the QF button's funnel is grey and the button can't be clicked.
+With no Quick Filter, the QF button's funnel is grey and clicking it does nothing; its tooltip says how to set one.
 
 ### When the two conflict
 

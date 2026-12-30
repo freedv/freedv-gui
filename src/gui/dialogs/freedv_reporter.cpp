@@ -2684,67 +2684,83 @@ void FreeDVReporterDialog::showFilterMenu_()
     // FreeDV, e.g. a filter downloaded straight into it.
     reloadFilters_();
 
-    wxMenu menu;
-    bool showExamples = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterShowExampleFilters;
-    for (auto& filter : filterStore_->getFilters())
+    // Each time one's ticked or unticked, the menu's shown again (as it
+    // stands then), until it's closed without choosing one: a menu closes
+    // when an item's chosen. (The choice is handled before ShowPopupMenu()
+    // returns.)
+    for (bool again = true; again;)
     {
-        // (Those chosen are listed whatever they are, so that it's always
-        // clear which they are.)
-        bool isChosen = findChosen_(filter.name) != chosenFilters_.end();
-        if (filter.example && !showExamples && !isChosen) continue;
+        again = false;
+        wxMenu menu;
+        bool showExamples = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterShowExampleFilters;
+        for (auto& filter : filterStore_->getFilters())
+        {
+            // (Those chosen are listed whatever they are, so that it's always
+            // clear which they are.)
+            bool isChosen = findChosen_(filter.name) != chosenFilters_.end();
+            if (filter.example && !showExamples && !isChosen) continue;
 
-        wxString text = filter.name;
-        if (!filter.description.IsEmpty()) text += wxString::FromUTF8("  \xe2\x80\x93  ") + filter.description;
-        text.Replace("\t", " ");
+            wxString text = filter.name;
+            if (!filter.description.IsEmpty()) text += wxString::FromUTF8("  \xe2\x80\x93  ") + filter.description;
+            text.Replace("\t", " ");
 
-        // Several can be ticked: a station's listed if it matches them all.
-        auto item = menu.AppendCheckItem(wxID_ANY, wxControl::EscapeMnemonics(text));
-        item->Check(isChosen);
-        menu.Bind(wxEVT_MENU, [this, name = filter.name](wxCommandEvent&) {
-            // A ticked one's unticked, and the rest stay as they were (with
-            // none left, they're off). An unticked one's added, and turns
-            // them all on.
-            auto chosen = findChosen_(name);
-            if (chosen == chosenFilters_.end())
-            {
-                addFilter_(name);
-                return;
-            }
-            ChosenFilters rest = chosenFilters_;
-            rest.erase(rest.begin() + (chosen - chosenFilters_.begin()));
-            useFilters_(rest, chosenFilterOn_);
-        }, item->GetId());
+            // Several can be ticked: a station's listed if it matches them all.
+            auto item = menu.AppendCheckItem(wxID_ANY, wxControl::EscapeMnemonics(text));
+            item->Check(isChosen);
+            menu.Bind(wxEVT_MENU, [this, &again, name = filter.name](wxCommandEvent&) {
+                // (Opened again afterwards, so that several can be ticked
+                // in turn.)
+                again = true;
+                // A ticked one's unticked, and the rest stay as they were (with
+                // none left, they're off). An unticked one's added, and turns
+                // them all on.
+                auto chosen = findChosen_(name);
+                if (chosen == chosenFilters_.end())
+                {
+                    addFilter_(name);
+                    return;
+                }
+                ChosenFilters rest = chosenFilters_;
+                rest.erase(rest.begin() + (chosen - chosenFilters_.begin()));
+                useFilters_(rest, chosenFilterOn_);
+            }, item->GetId());
+        }
+
+        if (menu.GetMenuItemCount() == 0)
+        {
+            menu.Append(wxID_ANY, _("(no saved filters)"))->Enable(false);
+        }
+        else if (chosenFilters_.size() >= 2)
+        {
+            menu.AppendSeparator();
+            auto clear = menu.Append(wxID_ANY, _("Untick all"));
+            // (Opened again too: unticking them all is likely to be to
+            // start another stack.)
+            menu.Bind(wxEVT_MENU, [this, &again](wxCommandEvent&) {
+                again = true;
+                useFilter_(wxString(), false);
+            }, clear->GetId());
+        }
+
+        // Files in the folder that can't be used, so that one that's been put
+        // there doesn't just seem to be missing. (Why is in the log.)
+        auto& unusable = filterStore_->getUnusableFiles();
+        if (!unusable.empty()) menu.AppendSeparator();
+        for (auto& path : unusable)
+        {
+            // TRANSLATORS: %s is a file's name, e.g. "Yagis.fdvfilter".
+            wxString text = wxString::Format(_("Can't use: %s"), wxFileName(path).GetFullName());
+            menu.Append(wxID_ANY, wxControl::EscapeMnemonics(text))->Enable(false);
+        }
+
+        // Below the button, not under the pointer: there, with a right-click on
+        // X11, GTK closed the menu without choosing the item that was clicked.
+        // The button's tooltip is off meanwhile: GTK still counts the pointer
+        // as over the button, so showed it on top of the menu.
+        m_filterToggle->UnsetToolTip();
+        ShowPopupMenu(m_filterToggle, &menu, BelowButtonMenuPosition(m_filterToggle));
+        updateFilterToggle_();
     }
-
-    if (menu.GetMenuItemCount() == 0)
-    {
-        menu.Append(wxID_ANY, _("(no saved filters)"))->Enable(false);
-    }
-    else if (chosenFilters_.size() >= 2)
-    {
-        menu.AppendSeparator();
-        auto clear = menu.Append(wxID_ANY, _("Untick all"));
-        menu.Bind(wxEVT_MENU, [this](wxCommandEvent&) { useFilter_(wxString(), false); }, clear->GetId());
-    }
-
-    // Files in the folder that can't be used, so that one that's been put
-    // there doesn't just seem to be missing. (Why is in the log.)
-    auto& unusable = filterStore_->getUnusableFiles();
-    if (!unusable.empty()) menu.AppendSeparator();
-    for (auto& path : unusable)
-    {
-        // TRANSLATORS: %s is a file's name, e.g. "Yagis.fdvfilter".
-        wxString text = wxString::Format(_("Can't use: %s"), wxFileName(path).GetFullName());
-        menu.Append(wxID_ANY, wxControl::EscapeMnemonics(text))->Enable(false);
-    }
-
-    // Below the button, not under the pointer: there, with a right-click on
-    // X11, GTK closed the menu without choosing the item that was clicked.
-    // The button's tooltip is off meanwhile: GTK still counts the pointer
-    // as over the button, so showed it on top of the menu.
-    m_filterToggle->UnsetToolTip();
-    ShowPopupMenu(m_filterToggle, &menu, BelowButtonMenuPosition(m_filterToggle));
-    updateFilterToggle_();
 }
 
 void FreeDVReporterDialog::setQuickFilterOn_(bool on)
@@ -2784,6 +2800,9 @@ void FreeDVReporterDialog::updateFilterMenus_()
     editFilterMenuItem_->Enable(any && !editing);
     deleteFilterMenuItem_->Enable(any && !editing);
     exportFilterMenuItem_->Enable(any);
+
+    // (The SF button's tooltip says how to make one when there are none.)
+    updateFilterToggle_();
 }
 
 void FreeDVReporterDialog::fillFilterSubmenus_()
@@ -2886,7 +2905,30 @@ void FreeDVReporterDialog::updateFilterToggle_()
     }
     else
     {
-        tip = _("Saved Filter: none (click or right-click to choose one)");
+        // With none to choose from (as when the examples are hidden or
+        // deleted), how to make one.
+        bool showExamples = wxGetApp().appConfiguration.reportingConfiguration.freedvReporterShowExampleFilters;
+        bool anyListed = false;
+        bool anyHidden = false;
+        for (auto& filter : filterStore_->getFilters())
+        {
+            if (filter.example && !showExamples) anyHidden = true;
+            else anyListed = true;
+        }
+        if (anyListed)
+        {
+            tip = _("Saved Filter: none (click or right-click to choose one)");
+        }
+        else
+        {
+            wxString bullet = "\n" + wxString::FromUTF8("\xe2\x80\xa2 ");
+            tip = _("Saved Filter: none saved yet");
+            tip += "\n\n";
+            tip += _("To make one:");
+            tip += bullet + _("Manage Filters->New...");
+            tip += bullet + _("or right-click a column heading to set a Quick Filter, then Manage Filters->Save filter as...");
+            if (anyHidden) tip += bullet + _("or Manage Filters->Show example filters, to use the examples");
+        }
     }
     // (Set only when it changes: on GTK, setting it can show it again.)
     if (m_filterToggle->GetToolTipText() != tip) m_filterToggle->SetToolTip(tip);
@@ -2897,7 +2939,8 @@ void FreeDVReporterDialog::updateFilterToggle_()
     // Amber when on, as SF is. Off, its funnel stays amber while there's a
     // Quick Filter to turn back on; with none, it's grey.
     bool quickOn = !quickFilter.empty() && model->isQuickFilterOn();
-    m_quickFilterToggle->Enable(!quickFilter.empty());
+    // (Never disabled: on macOS, a disabled button shows no tooltip, and
+    // with none its tooltip says how to make one.)
     if (quickFilterIconAmber_ != !quickFilter.empty())
     {
         // (Set only when it changes: on GTK, setting it redraws the button.)
@@ -2962,6 +3005,13 @@ void FreeDVReporterDialog::OnFilterToggle(wxCommandEvent&)
 
 void FreeDVReporterDialog::OnQuickFilterToggle(wxCommandEvent&)
 {
+    // With no Quick Filter, there's nothing to turn on: it stays off.
+    FreeDVReporterDataModel* model = static_cast<FreeDVReporterDataModel*>(spotsDataModel_.get());
+    if (model->getQuickFilterConditions().empty())
+    {
+        m_quickFilterToggle->SetValue(false);
+        return;
+    }
     setQuickFilterOn_(m_quickFilterToggle->GetValue());
 }
 

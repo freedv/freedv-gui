@@ -254,8 +254,8 @@ def check_filter_button(app, text, on, enabled=True):
 
 
 def check_quick_button(app, on, enabled=True):
-    """The footer's funnel button: on or off for the Quick Filter, enabled
-    while there is one."""
+    """The footer's funnel button: on or off for the Quick Filter. (It's
+    enabled even with none, so that its tooltip shows on macOS.)"""
     button = app.get("reporter.btnQuickFilter")
     check_equal((button["value"], button["enabled"]), (on, enabled),
                 "Quick Filter button: whether it's on and whether it's enabled")
@@ -586,7 +586,13 @@ def test_column_filters():
                 check_equal([entry["enabled"] for entry in items[-3:]], [False] * 3,
                             "Remove this column, Clear Quick Filter and Save enabled")
                 check_filter_button(app, "SF", on=False)
-                check_quick_button(app, on=False, enabled=False)
+                check_quick_button(app, on=False)
+                # With none, clicking QF leaves it off, and its tooltip says how
+                # to make one.
+                app.click("reporter.btnQuickFilter")
+                check_quick_button(app, on=False)
+                check_equal(app.get("reporter.btnQuickFilter")["tooltip"],
+                            "Quick Filter: none (right-click a column heading to set one)", "QF button's tooltip")
 
                 # Filtering by callsign leaves only the matching ones.
                 set_filter(app, CALLSIGN, "Is", "K1ABC")
@@ -832,7 +838,7 @@ def test_column_filters():
                 wait_for_callsigns(app, everyone)
                 check_equal(filtered_columns(app), [], "Columns in the Quick Filter after clearing it")
                 check_heading_tooltips(app, {})
-                check_quick_button(app, on=False, enabled=False)
+                check_quick_button(app, on=False)
                 quit_and_check_log(app)
     finally:
         shutil.rmtree(config_dir, ignore_errors=True)
@@ -2390,7 +2396,13 @@ def editor_rows(app):
 
 
 def wait_for_editor_rows(app, count):
-    app.wait_until(lambda: len(editor_rows(app)) == count, timeout=10, description="%d conditions" % count)
+    def rows_now():
+        # (Its rows can be remade while they're being read: then try again.)
+        try:
+            return len(editor_rows(app))
+        except freedvtest.CommandError:
+            return None
+    app.wait_until(lambda: rows_now() == count, timeout=10, description="%d conditions" % count)
 
 
 def wait_for_editor_status(app, expected):
@@ -2458,8 +2470,12 @@ def test_filter_sets():
                             list(saved_filters(app)), "Menu from clicking the Filter button")
                 check_filter_button(app, "SF", on=False)
 
-                # Choosing one turns it on, and marks its columns.
+                # Choosing one turns it on, and marks its columns. The menu's
+                # shown again, with it ticked, so that more can be ticked.
                 choose_filter(app, EXAMPLE_FILTERS["NoRX"])
+                again = app.command("get_popup_menu")
+                check_equal((again["shown"], [item["label"] for item in again["items"] if item["checked"]]),
+                            (True, [EXAMPLE_FILTERS["NoRX"]]), "The menu shown again")
                 wait_for_callsigns(app, ["K1ABC", "W6XYZ"])
                 check_filter_button(app, "SF", on=True)
                 check_equal(is_chosen(app, EXAMPLE_FILTERS["NoRX"]), True, "NoRX chosen")
@@ -2762,8 +2778,12 @@ def test_filter_stacking():
                 with open(os.path.join(folder, "Mid.fdvfilter")) as file:
                     check_equal(file.read().splitlines()[-1], "distance|less_than|1500", "Mid's file")
 
-                # Untick all leaves none, off.
-                app.context_menu("reporter.btnFilter", choose="Untick all")
+                # Untick all leaves none, off, and the menu's shown again, to
+                # start another stack.
+                items = app.context_menu("reporter.btnFilter", choose="Untick all")
+                check_equal(("Untick all" in [item["label"] for item in items],
+                             [item["label"] for item in items if item["checked"]]), (False, []),
+                            "The menu shown again after Untick all: Untick all listed, and those ticked")
                 wait_for_callsigns(app, everyone)
                 check_equal(ticked(app), [], "Ticked after Untick all")
                 check_filter_button(app, "SF", on=False)
@@ -3270,8 +3290,23 @@ def test_filter_editor():
             items = app.context_menu("reporter.btnFilter")
             check_equal([(item["label"], item["enabled"]) for item in items], [("(no saved filters)", False)],
                         "Filter button's menu")
+            # ... and the SF button's tooltip says how to make one.
+            how = ("Saved Filter: none saved yet\n\nTo make one:\n\u2022 Manage Filters->New...\n"
+                   "\u2022 or right-click a column heading to set a Quick Filter, then Manage Filters->Save filter as...")
+            app.wait_until(lambda: app.get("reporter.btnFilter")["tooltip"] == how,
+                           description="the SF button's tooltip to say how to make one")
             app.menu("Manage Filters/Restore example filters", window="reporter")
             check_equal(is_listed("(no saved filters)"), False, "(no saved filters) listed")
+            app.wait_until(lambda: app.get("reporter.btnFilter")["tooltip"]
+                           == "Saved Filter: none (click or right-click to choose one)",
+                           description="the SF button's tooltip to offer the examples")
+
+            # With the examples there but hidden, it says how to show them.
+            app.menu("Manage Filters/Show example filters", window="reporter")
+            app.wait_until(lambda: app.get("reporter.btnFilter")["tooltip"]
+                           == how + "\n\u2022 or Manage Filters->Show example filters, to use the examples",
+                           description="the SF button's tooltip to mention the examples")
+            app.menu("Manage Filters/Show example filters", window="reporter")
 
             quit_and_check_log(app)
 
@@ -3319,7 +3354,7 @@ def test_filter_save_as():
             close_filter_editor(app)
             uk_dx = "UK & DX  \u2013  Not far"
             check_filter_button(app, "SF", on=True)
-            check_quick_button(app, on=False, enabled=False)
+            check_quick_button(app, on=False)
             check_equal(is_chosen(app, uk_dx), True, "The new filter chosen")
             check_equal(callsigns(app), ["K1ABC", "W6XYZ"], "Callsigns listed once saved")
             check_heading_tooltips(app, {"km": "Saved Filter \"UK & DX\": less than 5000km"})
@@ -3350,7 +3385,7 @@ def test_filter_save_as():
             check_equal(app.get("filterEditor.btnSaveAsNew")["shown"], False, "Save as new shown for a new filter")
             app.click("filterEditor.btnApply")
             check_filter_button(app, "SF", on=True)
-            check_quick_button(app, on=False, enabled=False)
+            check_quick_button(app, on=False)
             check_equal((is_chosen(app, "NET"), is_chosen(app, uk_dx)), (True, False), "NET and the original chosen")
             check_equal(callsigns(app), ["W6XYZ"], "Callsigns listed once applied")
             check_equal(app.get("filterEditor.btnSaveAsNew")["shown"], True, "Save as new shown after Apply")
