@@ -606,21 +606,23 @@ FreeDV remembers both, and whether each was on, for next time.
   Delete.
 * **Seeing the effect:** **Apply** saves the filter, leaving the editor open. A new or ticked filter is turned on. (Cancel doesn't undo what's
   been applied.)
-* **Sharing:** Manage Filters->Export writes a copy of the filter you pick to a file to pass on to others, and
-  Import... copies one in to your Saved Filters (see below for where they're kept), saying where it went. To pass on
-  several, choose Export->Several...: tick the ones you want (those you're using start ticked), then pick a folder,
-  and each is written to its own file there. Ticking them there only picks them for export, so it doesn't matter if
-  they conflict. Import... can take several files at once, and says at the end how many it imported. Both start in
-  your Documents folder, then in the folder you last used. You can also save a filter file straight into the Saved
-  Filters folder: it's listed under its file name the next time you open the list, or as "Can't use" if it isn't a
-  filter this version can use. Distances and frequencies in the file are in fixed units, so it works the same
-  whichever units each station uses.
+* **Sharing:** Manage Filters->Export... writes copies of filters to files, to pass on to others or to use in another
+  copy of FreeDV. Tick the ones you want (those you're using start ticked), and each is written to its own file in the
+  folder shown. Ticking them there only picks them for export, so it doesn't matter if they conflict. Import... lists
+  the filter files in that folder: tick those to copy in to your Saved Filters (see below for where they're kept).
+  Those that would add a new filter start ticked; those with a name you already have are marked, and you're asked
+  whether to overwrite or rename them if you tick them. Files that can't be used are greyed, saying why. **Browse...**
+  picks files from another folder instead. The folder starts as FreeDV_Filters in your Documents folder (made the
+  first time you export); **Change folder...** picks another, which is used from then on. You can also save a filter
+  file straight into the Saved Filters folder: it's listed under its file name the next time you open the list, or as
+  "Can't use" if it isn't a filter this version can use. Distances and frequencies in the file are in fixed units, so
+  it works the same whichever units each station uses.
 * **Examples:** FreeDV comes with a few. Manage Filters->Show example filters hides or shows them, and Restore example
   filters brings back any you've deleted.
 
 Each Saved Filter is a small file, kept in the Saved Filters folder: every filter file in it is listed. The folder
-can be changed in Settings->Edit Settings->Reporting (this doesn't move existing ones). It isn't where Import and Export
-start, as those are for files passed between people.
+can be changed in Settings->Edit Settings->Reporting (this doesn't move existing ones). It isn't the folder Import and
+Export use, as that's for files passed between people.
 
 ### Quick Filters
 

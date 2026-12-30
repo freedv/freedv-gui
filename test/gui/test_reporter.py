@@ -2441,14 +2441,14 @@ def test_filter_sets():
                 open_reporter(app)
                 wait_for_callsigns(app, everyone)
 
-                # The examples, none of them in use: Edit, Delete and Export list
-                # them all the same.
+                # The examples, none of them in use: Edit and Delete list them,
+                # and they can be exported, all the same.
                 for text in EXAMPLE_FILTERS.values():
                     check_equal(is_chosen(app, text), False, "%s chosen" % text)
                 check_equal(sorted(os.listdir(folder)), ["Near.fdvfilter", "NoRX.fdvfilter", "TX30.fdvfilter"],
                             "Filter files")
                 check_filter_button(app, "SF", on=False)
-                for item in ["Edit", "Delete", "Export"]:
+                for item in ["Edit", "Delete", "Export..."]:
                     check_equal(app.menu_enabled("Manage Filters/" + item, window="reporter"), True,
                                 "%s enabled" % item)
 
@@ -2469,7 +2469,7 @@ def test_filter_sets():
                 tooltip = app.get("reporter.btnFilter")["tooltip"]
                 check_equal(tooltip, "Saved Filter: NoRX (Hide RX-only stations)\n\nRight-click: choose a Saved Filter\n"
                                      "Click: Saved Filter on/off (amber = on)", "SF button's tooltip")
-                for item in ["Edit", "Delete", "Export"]:
+                for item in ["Edit", "Delete", "Export..."]:
                     check_equal(app.menu_enabled("Manage Filters/" + item, window="reporter"), True,
                                 "%s enabled" % item)
 
@@ -2590,7 +2590,7 @@ def test_filter_stacking():
     """Several Saved Filters chosen at once: a station must match them all.
     Where two conflict, only that column's conditions are left out, of the
     one the user doesn't pick, and that's remembered; unticking the other
-    puts them back. Edit, Delete and Export list every filter, so that any
+    puts them back. Edit and Delete list every filter, so that any
     can be changed while several are ticked, and they stay ticked; what
     several make together can be saved as a new one, which takes over from
     them."""
@@ -2625,7 +2625,7 @@ def test_filter_stacking():
 
             def manage_enabled(app):
                 return [app.menu_enabled("Manage Filters/" + item, window="reporter")
-                        for item in ["Edit", "Delete", "Export", SAVE_FILTER]]
+                        for item in ["Edit", "Delete", "Export...", SAVE_FILTER]]
 
             def conflict_message(theirs, mine):
                 return ("%s and \"Near\" can't both apply to Distance:\n%s\n\"Near\": less than 1000km"
@@ -2704,9 +2704,8 @@ def test_filter_stacking():
                 check_heading_tooltips(app, {"Status": "Saved Filter \"NoRX\": is not RX Only",
                                              "km": "Saved Filter \"Far\": more than 2000km"})
 
-                # Edit, Delete and Export list every filter, those ticked
-                # ticked.
-                for menu in ["Edit", "Delete", "Export"]:
+                # Edit and Delete list every filter, those ticked ticked.
+                for menu in ["Edit", "Delete"]:
                     check_equal([app.menu_checked("Manage Filters/%s/%s" % (menu, name), window="reporter")
                                  for name in ["NoRX", "Far", "Near", "Mid"]], [True, True, True, False],
                                 "Ticked in Manage Filters/%s" % menu)
@@ -3381,7 +3380,7 @@ def test_filter_files():
     back in; files that can't be used; and changing the folder in Settings."""
     folder = tempfile.mkdtemp(prefix="freedvtest-filters-")
     try:
-        path = os.path.join(folder, "uk-net.fdvfilter")
+        path = os.path.join(folder, "UK NET.fdvfilter")
         with ReporterServer() as server:
             server.station("K1ABC", "FN42").set_frequency(14236000)
             server.station("W6XYZ", "DM13").set_frequency(28330000)
@@ -3404,10 +3403,26 @@ def test_filter_files():
                 app.set_value("filterEditor.value1", "W6")
                 close_filter_editor(app, "btnSaveAsNew")
 
-                app.choose_next_path(path)
-                app.menu("Manage Filters/Export/UK NET", window="reporter")
+                # Export lists them all, the one in use ticked, to go into
+                # FreeDV_Filters in Documents unless another folder's chosen.
+                app.menu("Manage Filters/Export...", window="reporter")
+                app.wait_for_window("exportFilters")
+                start = app.get("exportFilters.folder")["value"]
+                check(start.startswith(app.home_dir) and os.path.basename(start) == "FreeDV_Filters",
+                      "Folder offered: %r" % start)
+                boxes = [app.get("exportFilters.filter%d" % index) for index in range(3)]
+                check_equal((boxes[0]["label"], [box["value"] for box in boxes]),
+                            ("UK NET  \u2013  Evening net", [True, False, False]), "Listed, the one in use first")
+                app.choose_next_path(folder)
+                app.click("exportFilters.btnFolder")
+                app.wait_until(lambda: app.get("exportFilters.folder")["value"] == folder,
+                               description="the folder to change")
+                check_equal(app.path_dialogs(clear=True), ["Filters folder"], "Folder choosers displayed")
+                app.click("exportFilters.btnOK")
+                app.wait_for_window_closed("exportFilters")
                 app.wait_until(lambda: os.path.exists(path), timeout=10, description="the filter to be written")
-                check_equal(app.path_dialogs(clear=True), ["Export Filter"], "File choosers displayed")
+                app.wait_until(lambda: [box["message"] for box in app.message_boxes(clear=True)]
+                               == ["Exported 1 filter to %s." % folder], description="FreeDV to say it's exported")
                 with open(path, "r") as f:
                     check_equal(f.read().splitlines(),
                                 ["FreeDV Reporter Saved Filter 1", "name=UK NET", "description=Evening net",
@@ -3421,11 +3436,15 @@ def test_filter_files():
                     return os.path.join(app.home_dir, ".local", "share", "freedv", "reporter-filters")
 
                 def read_in(name, text=None):
+                    # (With Browse..., as several files are in the folder.)
                     if text is not None:
                         with open(os.path.join(folder, name), "w") as f:
                             f.write(text)
-                    app.choose_next_path(os.path.join(folder, name))
                     app.menu("Manage Filters/Import...", window="reporter")
+                    app.wait_for_window("importFilters")
+                    app.choose_next_path(os.path.join(folder, name))
+                    app.click("importFilters.btnBrowse")
+                    app.wait_for_window_closed("importFilters")
 
                 def messages(until=None):
                     # Until any, or one containing until, has been shown.
@@ -3449,13 +3468,13 @@ def test_filter_files():
 
                 # Cancelling leaves it.
                 app.answer_next_message_box("cancel")
-                read_in("uk-net.fdvfilter")
+                read_in("UK NET.fdvfilter")
                 messages()
                 check_equal(callsigns(app), ["K1ABC"], "Callsigns listed after cancelling")
 
                 # Renaming adds another, which isn't chosen.
                 app.answer_next_message_box("no")
-                read_in("uk-net.fdvfilter")
+                read_in("UK NET.fdvfilter")
                 app.wait_for_window("@Import Filter")
                 app.set_value("@Import Filter/wxTextCtrl", "NET 2")
                 app.click("@Import Filter/OK")
@@ -3564,17 +3583,21 @@ def test_filter_files_several():
                     app.wait_until(done, description="FreeDV to say something")
                     return shown
 
-                def export_several(tick):
-                    app.menu("Manage Filters/Export/Several...", window="reporter")
+                def export_several(tick, change_folder=False):
+                    app.menu("Manage Filters/Export...", window="reporter")
                     app.wait_for_window("exportFilters")
                     for index, value in enumerate(tick):
                         app.set_value("exportFilters.filter%d" % index, value)
-                    app.choose_next_path(out)
+                    if change_folder:
+                        app.choose_next_path(out)
+                        app.click("exportFilters.btnFolder")
+                    app.wait_until(lambda: app.get("exportFilters.folder")["value"] == out,
+                                   description="the folder to be %s" % out)
                     app.click("exportFilters.btnOK")
                     app.wait_for_window_closed("exportFilters")
 
                 # Those ticked are listed first, already ticked for export.
-                app.menu("Manage Filters/Export/Several...", window="reporter")
+                app.menu("Manage Filters/Export...", window="reporter")
                 app.wait_for_window("exportFilters")
                 boxes = [app.get("exportFilters.filter%d" % index) for index in range(3)]
                 check_equal([(box["label"], box["value"]) for box in boxes],
@@ -3589,10 +3612,11 @@ def test_filter_files_several():
                 app.wait_for_window_closed("exportFilters")
                 check_equal(app.path_dialogs(clear=True), [], "Folder choosers after Cancel")
 
-                # Each is written to its own file in the folder chosen.
-                export_several([True, True, False])
+                # Each is written to its own file in the folder chosen, which
+                # is offered next time.
+                export_several([True, True, False], change_folder=True)
                 check_equal(messages(), ["Exported 2 filters to %s." % out], "Messages after exporting")
-                check_equal(app.path_dialogs(clear=True), ["Export Filters"], "Folder choosers")
+                check_equal(app.path_dialogs(clear=True), ["Filters folder"], "Folder choosers")
                 check_equal(sorted(os.listdir(out)), ["Near.fdvfilter", "NoRX.fdvfilter"], "Files written")
 
                 # Those already there are asked about once: skipping them
@@ -3609,6 +3633,54 @@ def test_filter_files_several():
                     check_equal(f.read().splitlines()[-1], "distance|less_than|500", "Near's file kept")
                 check_equal(sorted(os.listdir(out)), ["Near.fdvfilter", "NoRX.fdvfilter", "TX30.fdvfilter"],
                             "Files written")
+                check_equal(app.path_dialogs(clear=True), [], "Folder choosers the second time")
+
+                # Import lists the filter files in the folder: those that
+                # would add a filter ticked, those whose name is in use not,
+                # and those that can't be used greyed, saying why.
+                header = "FreeDV Reporter Saved Filter 1\n"
+                with open(os.path.join(out, "Far.fdvfilter"), "w") as f:
+                    f.write(header + "name=Far\ndescription=DX\ndistance|more_than|5000\n")
+                with open(os.path.join(out, "bad.fdvfilter"), "w") as f:
+                    f.write("Net on 3.643 MHz at 1900\n")
+                app.menu("Manage Filters/Import...", window="reporter")
+                app.wait_for_window("importFilters")
+                check_equal(app.get("importFilters.folder")["value"], out, "Import's folder")
+                listed = [app.get("importFilters.filter%d" % index) for index in range(5)]
+                check_equal([(box["value"], box["enabled"]) for box in listed],
+                            [(False, False), (True, True), (False, True), (False, True), (False, True)],
+                            "Ticked and enabled: %r" % [box["label"] for box in listed])
+                check(listed[0]["label"].startswith("bad.fdvfilter ") and
+                      "isn't a FreeDV Reporter filter" in listed[0]["label"], "bad: %r" % listed[0]["label"])
+                check_equal([box["label"] for box in listed[1:]],
+                            ["Far  \u2013  DX"] + ["%s  (you have one by this name)" % name
+                                                    for name in ["Near", EXAMPLE_FILTERS["NoRX"],
+                                                                 EXAMPLE_FILTERS["TX30"]]],
+                            "Labels")
+
+                # A folder with none says so, and nothing can be imported.
+                empty = os.path.join(folder, "empty")
+                os.mkdir(empty)
+                app.choose_next_path(empty)
+                app.click("importFilters.btnFolder")
+                app.wait_until(lambda: app.get("importFilters.folder")["value"] == empty,
+                               description="the folder to change")
+                check(app.get("importFilters.empty")["shown"], "Said there are none")
+                check_equal(app.get("importFilters.btnOK")["enabled"], False, "Import enabled with none")
+                app.choose_next_path(out)
+                app.click("importFilters.btnFolder")
+                app.wait_until(lambda: app.get("importFilters.folder")["value"] == out,
+                               description="the folder to change back")
+                check_equal(app.get("importFilters.filter1")["value"], True, "Far ticked again")
+                check_equal(app.path_dialogs(clear=True), ["Filters folder", "Filters folder"], "Folder choosers")
+                app.click("importFilters.btnOK")
+                app.wait_for_window_closed("importFilters")
+                shown = messages()
+                check(len(shown) == 1 and shown[0].startswith('Imported "Far" into your Saved Filters, in '),
+                      "Messages after importing Far: %r" % shown)
+                check("Far  \u2013  DX" in saved_filters(app), "Far in the Saved Filters")
+                os.remove(os.path.join(out, "Far.fdvfilter"))
+                os.remove(os.path.join(out, "bad.fdvfilter"))
 
                 # Several imported at once: Near overwritten (and, as it's
                 # ticked, used), TX30 skipped, and one that isn't a filter.
@@ -3616,9 +3688,12 @@ def test_filter_files_several():
                     f.write("Net on 3.643 MHz at 1900\n")
                 app.answer_next_message_box("yes")
                 app.answer_next_message_box("cancel")
+                app.menu("Manage Filters/Import...", window="reporter")
+                app.wait_for_window("importFilters")
                 app.choose_next_path("\n".join(os.path.join(out, name)
                                                 for name in ["Near.fdvfilter", "TX30.fdvfilter", "notes.txt"]))
-                app.menu("Manage Filters/Import...", window="reporter")
+                app.click("importFilters.btnBrowse")
+                app.wait_for_window_closed("importFilters")
                 shown = messages(3)
                 check('already a filter called "Near"' in shown[0], "First question: %r" % shown[0])
                 check('already a filter called "TX30"' in shown[1], "Second question: %r" % shown[1])

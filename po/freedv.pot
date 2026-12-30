@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-30 09:56+0000\n"
+"POT-Creation-Date: 2026-12-30 15:46+0000\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -299,6 +299,7 @@ msgid ""
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+#: src/gui/dialogs/freedv_reporter.cpp
 msgid "None"
 msgstr ""
 
@@ -954,7 +955,8 @@ msgid "Press any key..."
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_reporter_filters.cpp
-#: src/gui/dialogs/dlg_setup_wizard.cpp src/main.cpp
+#: src/gui/dialogs/dlg_setup_wizard.cpp src/gui/dialogs/freedv_reporter.cpp
+#: src/main.cpp
 msgid "Cancel"
 msgstr ""
 
@@ -1305,7 +1307,7 @@ msgid ""
 "from another program installed on this computer."
 msgstr ""
 
-#: src/gui/dialogs/dlg_setup_wizard.cpp
+#: src/gui/dialogs/dlg_setup_wizard.cpp src/gui/dialogs/freedv_reporter.cpp
 msgid "Import"
 msgstr ""
 
@@ -1642,7 +1644,7 @@ msgid "Save the full current filter state as a new filter"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Edit..."
+msgid "Edit"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1650,7 +1652,15 @@ msgid "Import..."
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
+msgid "Add filters from files, e.g. from someone else"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
 msgid "Export..."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Write filters to files, e.g. to pass to someone else"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1750,8 +1760,33 @@ msgstr ""
 msgid "Your Quick Filter conflicts and has been cleared."
 msgstr ""
 
+#: src/gui/dialogs/freedv_reporter.cpp src/gui/util/ReporterFilter.cpp
+msgid "Idle"
+msgstr ""
+
+#. TRANSLATORS: the filters' names, then a column, e.g. "Near" and "DX" can't both apply to Distance:
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "%s and \"%s\" can't both apply to %s:"
+msgstr ""
+
+#. TRANSLATORS: %s is a filter's name, or several, e.g. "Near".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Use %s"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Use \"%s\""
+msgstr ""
+
 #: src/gui/dialogs/freedv_reporter.cpp
 msgid "(no saved filters)"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Untick all"
 msgstr ""
 
 #. TRANSLATORS: %s is a file's name, e.g. "Yagis.fdvfilter".
@@ -1768,6 +1803,18 @@ msgstr ""
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
 msgid "Saved Filter: %s"
+msgstr ""
+
+#. TRANSLATORS: %s is the filters' names, e.g. "Near" + "NoRX".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Saved Filters: %s (a station must match all of them)"
+msgstr ""
+
+#. TRANSLATORS: %s is one or more columns, e.g. "Distance".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "(not using its %s: conflicts)"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1838,11 +1885,71 @@ msgid "Couldn't delete the filter from %s."
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Import Filter"
+msgid "FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "FreeDV Reporter filters (*.fdvfilter)|*.fdvfilter|All files (*)|*"
+msgid "Folder:"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Change folder..."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Browse..."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Choose files in another folder"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Filters folder"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "(you have one by this name)"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Filter files to import:"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Import Filters"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid ""
+"There are no filter files (.fdvfilter) in this folder.\n"
+"Change the folder, or use Browse... for files elsewhere."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Import Filter"
+msgstr ""
+
+#. TRANSLATORS: the filter's name, then the Saved Filters folder.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Imported \"%s\" into your Saved Filters, in %s."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "skipped"
+msgstr ""
+
+#. TRANSLATORS: how many filters, then the Saved Filters folder.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Imported %d filter into your Saved Filters, in %s."
+msgid_plural "Imported %d filters into your Saved Filters, in %s."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Not imported:"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1861,22 +1968,53 @@ msgid "Rename..."
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
+msgid "Skip"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
 msgid "Another name for this filter:"
 msgstr ""
 
-#. TRANSLATORS: the filter's name, then the Saved Filters folder.
 #: src/gui/dialogs/freedv_reporter.cpp
-#, c-format
-msgid "Imported \"%s\" into your Saved Filters, in %s."
+msgid "Export Filters"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
-msgid "Export Filter"
+msgid "Filters to export, each to its own file:"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Export"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
-msgid "Couldn't write %s."
+msgid "Couldn't make the folder %s."
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "These are already in %s:"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Replace them"
+msgstr ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Skip them"
+msgstr ""
+
+#. TRANSLATORS: how many filters, then a folder.
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Exported %d filter to %s."
+msgid_plural "Exported %d filters to %s."
+msgstr[0] ""
+msgstr[1] ""
+
+#: src/gui/dialogs/freedv_reporter.cpp
+msgid "Couldn't write:"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -1914,6 +2052,12 @@ msgstr ""
 #: src/gui/dialogs/freedv_reporter.cpp
 #, c-format
 msgid "Temporarily combined with Saved Filter \"%s\""
+msgstr ""
+
+#. TRANSLATORS: %s is the filters' names, e.g. "Near" + "NoRX".
+#: src/gui/dialogs/freedv_reporter.cpp
+#, c-format
+msgid "Temporarily combined with Saved Filters %s"
 msgstr ""
 
 #: src/gui/dialogs/freedv_reporter.cpp
@@ -2135,10 +2279,6 @@ msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
 msgid "Message"
-msgstr ""
-
-#: src/gui/util/ReporterFilter.cpp
-msgid "Idle"
 msgstr ""
 
 #: src/gui/util/ReporterFilter.cpp
