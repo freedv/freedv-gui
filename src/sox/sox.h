@@ -2312,29 +2312,40 @@ lsx_debug_impl(
     ...)
     LSX_PRINTF12;
 
+/*
+The source file's name without its folder, so that binaries don't carry the
+path they were built in (GCC 12+, Clang 9+; older compilers get __FILE__).
+FreeDV change: SoX itself uses __FILE__.
+*/
+#ifdef __FILE_NAME__
+#define LSX_FILE_NAME __FILE_NAME__
+#else
+#define LSX_FILE_NAME __FILE__
+#endif
+
 /**
 Plugins API:
 Report a fatal error in libSoX; printf-style arguments must follow.
 */
-#define lsx_fail       sox_get_globals()->subsystem=__FILE__,lsx_fail_impl
+#define lsx_fail       sox_get_globals()->subsystem=LSX_FILE_NAME,lsx_fail_impl
 
 /**
 Plugins API:
 Report a warning in libSoX; printf-style arguments must follow.
 */
-#define lsx_warn       sox_get_globals()->subsystem=__FILE__,lsx_warn_impl
+#define lsx_warn       sox_get_globals()->subsystem=LSX_FILE_NAME,lsx_warn_impl
 
 /**
 Plugins API:
 Report an informational message in libSoX; printf-style arguments must follow.
 */
-#define lsx_report     sox_get_globals()->subsystem=__FILE__,lsx_report_impl
+#define lsx_report     sox_get_globals()->subsystem=LSX_FILE_NAME,lsx_report_impl
 
 /**
 Plugins API:
 Report a debug message in libSoX; printf-style arguments must follow.
 */
-#define lsx_debug      sox_get_globals()->subsystem=__FILE__,lsx_debug_impl
+#define lsx_debug      sox_get_globals()->subsystem=LSX_FILE_NAME,lsx_debug_impl
 
 /**
 Plugins API:

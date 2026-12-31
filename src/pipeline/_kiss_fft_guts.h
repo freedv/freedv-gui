@@ -71,11 +71,18 @@ struct kiss_fft_state {
 #define SAMP_MIN -SAMP_MAX
 
 #if defined(CHECK_OVERFLOW)
+/* The file's name without its folder (GCC 12+, Clang 9+), so the binary
+   doesn't carry the path it was built in. FreeDV change. */
+#ifdef __FILE_NAME__
+#define KISS_FFT_FILE_NAME __FILE_NAME__
+#else
+#define KISS_FFT_FILE_NAME __FILE__
+#endif
 #define CHECK_OVERFLOW_OP(a, op, b)                                         \
   if ((SAMPPROD)(a)op(SAMPPROD)(b) > SAMP_MAX ||                            \
       (SAMPPROD)(a)op(SAMPPROD)(b) < SAMP_MIN) {                            \
     fprintf(stderr,                                                         \
-            "WARNING:overflow @ " __FILE__ "(%d): (%d " #op " %d) = %ld\n", \
+            "WARNING:overflow @ " KISS_FFT_FILE_NAME "(%d): (%d " #op " %d) = %ld\n", \
             __LINE__, (a), (b), (SAMPPROD)(a)op(SAMPPROD)(b));              \
   }
 #endif
