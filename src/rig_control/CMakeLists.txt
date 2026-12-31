@@ -1,6 +1,7 @@
 # The connection to a TCI server, shared by TCI rig control and TCI audio
 # (in fdv_audio).
 add_library(fdv_tci STATIC
+    tci/TciProbe.cpp
     tci/TciSession.cpp
     tci/TciStream.cpp
     tci/TciText.cpp
@@ -69,6 +70,10 @@ if(NOT WIN32)
     DefineFreeDVUnitTest(rig_control TciRigControllerTest fdv_rig_control)
     target_include_directories(TciRigControllerTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
     target_include_directories(TciRigControllerTest BEFORE PRIVATE ${freedv_backend_SOURCE_DIR}/src/3rdparty)
+
+    DefineFreeDVUnitTest(rig_control TciProbeTest fdv_rig_control)
+    target_include_directories(TciProbeTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/.. ${CMAKE_CURRENT_BINARY_DIR}/..)
+    target_include_directories(TciProbeTest BEFORE PRIVATE ${freedv_backend_SOURCE_DIR}/src/3rdparty)
 
     DefineFreeDVUnitTest(rig_control TciAudioTest fdv_audio fdv_rig_control ${FREEDV_LINK_LIBS})
     FreeDVUnitTestUsesWxWidgets(TciAudioTest)
