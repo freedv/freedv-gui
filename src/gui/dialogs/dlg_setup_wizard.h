@@ -17,8 +17,10 @@
 #include <wx/wx.h>
 #include <wx/simplebook.h>
 #include <wx/statline.h>
+#include <memory>
 #include <vector>
 #include "audio/IAudioEngine.h"
+#include "tci_server_test.h"
 #include "../../main.h"
 
 class SetupWizard : public wxDialog
@@ -96,6 +98,9 @@ private:
     wxTextCtrl*    m_txtTciPort;
     wxStaticText*  m_stTciTrx;
     wxComboBox*    m_cbTciTrx;
+    wxButton*      m_btnTestTci;
+    wxStaticText*  m_stTciStatus;
+    std::unique_ptr<TciServerTest> m_tciTest;
     bool           m_tciAudioListed; // whether the audio lists have the TCI sound device
     wxCheckBox*    m_ckUseAnalogModes;
 

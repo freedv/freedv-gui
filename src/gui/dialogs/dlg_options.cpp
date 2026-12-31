@@ -408,33 +408,47 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     // TCI (Transceiver Control Interface): frequency, mode and PTT through
     // the TCI server of SDR software.
     wxStaticBox* tciBox = new wxStaticBox(m_radioTab, wxID_ANY, _("TCI Settings"));
-    wxStaticBoxSizer* tciBoxSizer = new wxStaticBoxSizer(tciBox, wxHORIZONTAL);
+    wxStaticBoxSizer* tciBoxSizer = new wxStaticBoxSizer(tciBox, wxVERTICAL);
+    wxBoxSizer* tciServerSizer = new wxBoxSizer(wxHORIZONTAL);
 
     m_ckUseTci = new wxCheckBox(tciBox, wxID_ANY, _("Enable CAT control via TCI"), wxDefaultPosition, wxSize(-1, -1), 0);
     m_ckUseTci->SetValue(false);
     m_ckUseTci->SetToolTip(_("Control frequency, mode and PTT through the TCI server of SDR software such as ExpertSDR, Thetis or AetherSDR"));
-    tciBoxSizer->Add(m_ckUseTci, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    tciServerSizer->Add(m_ckUseTci, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
 
-    tciBoxSizer->Add(new wxStaticText(tciBox, wxID_ANY, _("Host:"), wxDefaultPosition, wxDefaultSize, 0),
+    tciServerSizer->Add(new wxStaticText(tciBox, wxID_ANY, _("Host:"), wxDefaultPosition, wxDefaultSize, 0),
                       0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
     m_tcTciHost = new wxTextCtrl(tciBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(140, -1), 0);
     m_tcTciHost->SetToolTip(_("Host name or IP address of the computer running the TCI server"));
-    tciBoxSizer->Add(m_tcTciHost, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    tciServerSizer->Add(m_tcTciHost, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
 
-    tciBoxSizer->Add(new wxStaticText(tciBox, wxID_ANY, _("Port:"), wxDefaultPosition, wxDefaultSize, 0),
+    tciServerSizer->Add(new wxStaticText(tciBox, wxID_ANY, _("Port:"), wxDefaultPosition, wxDefaultSize, 0),
                       0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
     m_tcTciPort = new wxTextCtrl(tciBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(70, -1), 0, wxTextValidator(wxFILTER_DIGITS));
-    tciBoxSizer->Add(m_tcTciPort, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    tciServerSizer->Add(m_tcTciPort, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
 
-    tciBoxSizer->Add(new wxStaticText(tciBox, wxID_ANY, _("Transceiver:"), wxDefaultPosition, wxDefaultSize, 0),
+    tciServerSizer->Add(new wxStaticText(tciBox, wxID_ANY, _("Transceiver:"), wxDefaultPosition, wxDefaultSize, 0),
                       0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
     m_cbTciTrx = new wxComboBox(tciBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxSize(50, -1), 0, NULL, wxCB_DROPDOWN | wxCB_READONLY);
-    for (int trx = 1; trx <= 8; trx++)
-    {
-        m_cbTciTrx->Append(wxString::Format("%d", trx));
-    }
     m_cbTciTrx->SetToolTip(_("Which of the TCI server's transceivers (receivers) to control"));
-    tciBoxSizer->Add(m_cbTciTrx, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    tciServerSizer->Add(m_cbTciTrx, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    tciBoxSizer->Add(tciServerSizer, 0, static_cast<int>(wxEXPAND), 0);
+
+    wxBoxSizer* tciTestSizer = new wxBoxSizer(wxHORIZONTAL);
+    m_buttonTestTci = new wxButton(tciBox, wxID_ANY, _("Test Connection"), wxDefaultPosition, wxDefaultSize, 0);
+    tciTestSizer->Add(m_buttonTestTci, 0, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    m_stTciStatus = new wxStaticText(tciBox, wxID_ANY, wxEmptyString, wxDefaultPosition, wxDefaultSize, wxST_NO_AUTORESIZE | wxST_ELLIPSIZE_END);
+    tciTestSizer->Add(m_stTciStatus, 1, static_cast<int>(wxALL) | static_cast<int>(wxALIGN_CENTER_VERTICAL), 5);
+    tciBoxSizer->Add(tciTestSizer, 0, static_cast<int>(wxEXPAND), 0);
+
+    // Lists the transceivers as well.
+    m_tciTest = std::make_unique<TciServerTest>(this,
+        TciServerTest::Controls { m_tcTciHost, m_tcTciPort, m_cbTciTrx, m_buttonTestTci, m_stTciStatus },
+        [this]() {
+            isTesting_ = m_tciTest->running();
+            updateRadioControlState();
+            updateTciAudioServer_();
+        });
     sizerRadio->Add(tciBoxSizer, 0, static_cast<int>(wxEXPAND) | static_cast<int>(wxALL), 5);
 
     // Test PTT button
@@ -1387,6 +1401,8 @@ OptionsDlg::OptionsDlg(wxWindow* parent, wxWindowID id, const wxString& title, c
     m_tcTciHost->SetName("settings.tcTciHost");
     m_tcTciPort->SetName("settings.tcTciPort");
     m_cbTciTrx->SetName("settings.cbTciTrx");
+    m_buttonTestTci->SetName("settings.buttonTestTci");
+    m_stTciStatus->SetName("settings.stTciStatus");
 
     m_sdbSizer5OK->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnOK), NULL, this);
     m_sdbSizer5Cancel->Connect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(OptionsDlg::OnCancel), NULL, this);
@@ -1568,9 +1584,11 @@ void OptionsDlg::endTestPtt_()
 
 // Settings is hidden rather than destroyed when it's closed, and shown again
 // next time. A Test PTT still waiting for the radio would leave everything
-// greyed out until FreeDV was restarted, so a TCI one is ended here.
+// greyed out until FreeDV was restarted, so a TCI one is ended here, as is a
+// test of the connection to a TCI server.
 void OptionsDlg::EndModal(int retCode)
 {
+    m_tciTest->cancel();
     endTciTestPtt_();
     wxDialog::EndModal(retCode);
 }
@@ -2305,6 +2323,9 @@ void OptionsDlg::OnOK(wxCommandEvent&)
 //-------------------------------------------------------------------------
 void OptionsDlg::OnCancel(wxCommandEvent&)
 {
+    // (Before the below, as the test ending sets the server again.)
+    m_tciTest->cancel();
+
     // The TCI sound device goes back to the server in use.
     auto& rigConfig = wxGetApp().appConfiguration.rigControlConfiguration;
     TciAudioEngine::SetServer(rigConfig.useTci, (const char*)rigConfig.tciHost.get().ToUTF8(), (int)rigConfig.tciPort.get(), (int)rigConfig.tciTrx.get());
@@ -2364,6 +2385,7 @@ void OptionsDlg::OnApply(wxCommandEvent&)
 void OptionsDlg::OnInitDialog(wxInitDialogEvent&)
 {
     changesApplied_ = false;
+    m_tciTest->reset(); // its result was for when Settings was last shown
     ExchangeData(EXCHANGE_DATA_IN, false);
     appliedRadioPttSettings_ = radioPttSettings_();
 }
@@ -3014,6 +3036,11 @@ void OptionsDlg::updateRadioControlState()
     m_tcTciHost->Enable(!isTesting_ && m_ckUseTci->GetValue());
     m_tcTciPort->Enable(!isTesting_ && m_ckUseTci->GetValue());
     m_cbTciTrx->Enable(!isTesting_ && m_ckUseTci->GetValue());
+    m_buttonTestTci->Enable(!isTesting_ && m_ckUseTci->GetValue());
+    if (!m_ckUseTci->GetValue())
+    {
+        m_tciTest->reset();
+    }
 
     m_buttonTestPTT->Enable(!isTesting_ && (m_ckUseHamlibPTT->GetValue() || m_ckUseSerialPTT->GetValue() || m_ckUseTci->GetValue()
 #if defined(WIN32)
@@ -3078,6 +3105,7 @@ void OptionsDlg::PTTUseTciClicked(wxCommandEvent&)
 
 void OptionsDlg::OnTciServerChanged(wxCommandEvent&)
 {
+    m_tciTest->serverChanged();
     updateTciAudioServer_();
 }
 

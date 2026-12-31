@@ -779,7 +779,7 @@ def test_ptt_test():
         check_equal(errors, [], "Errors logged by FreeDV")
 
 
-TCI_CONTROLS = ["tcTciHost", "tcTciPort", "cbTciTrx"]
+TCI_CONTROLS = ["tcTciHost", "tcTciPort", "cbTciTrx", "buttonTestTci"]
 
 
 def test_tci():
