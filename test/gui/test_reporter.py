@@ -3443,7 +3443,9 @@ def test_filter_files():
                 app.menu("Manage Filters/Export...", window="reporter")
                 app.wait_for_window("exportFilters")
                 start = app.get("exportFilters.folder")["value"]
-                check(start.startswith(app.home_dir) and os.path.basename(start) == "FreeDV_Filters",
+                # (Windows finds Documents from the real user profile, not HOME.)
+                check(os.path.basename(start) == "FreeDV_Filters"
+                      and (freedvtest.audio.WINDOWS or start.startswith(app.home_dir)),
                       "Folder offered: %r" % start)
                 boxes = [app.get("exportFilters.filter%d" % index) for index in range(3)]
                 check_equal((boxes[0]["label"], [box["value"] for box in boxes]),

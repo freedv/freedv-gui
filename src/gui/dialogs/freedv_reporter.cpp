@@ -25,6 +25,7 @@
 #include <memory>
 #include <algorithm>
 #include <functional>
+#include <utility>
 #include <math.h>
 #include <wx/datetime.h>
 #include <wx/clipbrd.h>
@@ -568,7 +569,7 @@ FreeDVReporterDialog::FreeDVReporterDialog(wxWindow* parent, wxWindowID id, cons
     this->Bind(wxEVT_MENU, &FreeDVReporterDialog::OnSaveFilterAs, this, saveFilterMenuItem_->GetId());
     // Edit and Delete list every Saved Filter, so that any of them can be
     // picked without changing those chosen.
-    auto filterSubmenu = [this](std::function<void(wxString const&)> action) {
+    auto filterSubmenu = [this](std::function<void(wxString const&)> const& action) {
         auto menu = new wxMenu();
         menu->Bind(wxEVT_MENU, [this, action](wxCommandEvent& event) {
             auto found = filterSubmenuNames_.find(event.GetId());
@@ -2541,7 +2542,7 @@ bool FreeDVReporterDialog::stackFilter_(wxString const& name, ChosenFilters othe
     // Where no station could match both it and the others, only the
     // conditions on that field are left out, of one side or the other, as
     // the user picks. The filters' files aren't changed.
-    ChosenFilters filters = checkChosenFilters_(others);
+    ChosenFilters filters = checkChosenFilters_(std::move(others));
     ChosenFilter added {filter->name, {}};
     for (int index = 0; index < ReporterFilter::NUM_FIELDS; index++)
     {
@@ -3255,7 +3256,7 @@ public:
         , name_(name)
         , emptyText_(emptyText)
         , folder_(folder)
-        , lister_(lister)
+        , lister_(std::move(lister))
         , listFollowsFolder_(listFollowsFolder)
     {
         auto sizer = new wxBoxSizer(wxVERTICAL);
