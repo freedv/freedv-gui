@@ -49,18 +49,30 @@
 
 extern int g_playFileToMicInEventId;
 
-wxPoint LeftOffsetContextMenuPosition(wxWindow* btn)
+// Whether menus can only be placed by default, not at a position of our own.
+static bool IsWaylandDisplay()
 {
 #if defined(__WXGTK__) && defined(HAS_GTK3) && defined(GDK_WINDOWING_WAYLAND)
     GdkDisplay* display = gdk_display_get_default();
-    if (display != nullptr && GDK_IS_WAYLAND_DISPLAY(display))
-    {
-        return wxDefaultPosition;
-    }
+    return display != nullptr && GDK_IS_WAYLAND_DISPLAY(display);
+#else
+    return false;
 #endif // defined(__WXGTK__) && defined(HAS_GTK3) && defined(GDK_WINDOWING_WAYLAND)
+}
+
+wxPoint LeftOffsetContextMenuPosition(wxWindow* btn)
+{
+    if (IsWaylandDisplay()) return wxDefaultPosition;
 
     auto sz = btn->GetSize();
     return wxPoint(-sz.GetWidth() - 25, 0);
+}
+
+wxPoint BelowButtonMenuPosition(wxWindow* btn)
+{
+    if (IsWaylandDisplay()) return wxDefaultPosition;
+
+    return wxPoint(0, btn->GetSize().GetHeight());
 }
 
 extern int g_recFileFromRadioEventId;

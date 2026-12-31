@@ -154,14 +154,23 @@ double GridSquare::BearingInDegrees(wxString const& gridSquare1, wxString const&
     return RadiansToDegrees_(radians);
 }
 
-wxString GridSquare::CardinalDirection(int degrees)
+int GridSquare::CardinalDirectionIndex(int degrees)
 {
-    int cardinalDirectionNumber( static_cast<int>( ( ( degrees / 360.0 ) * 16 ) + 0.5 )  % 16 );
+    return static_cast<int>( ( ( degrees / 360.0 ) * NUM_COMPASS_POINTS ) + 0.5 ) % NUM_COMPASS_POINTS;
+}
+
+const char* GridSquare::CompassPointKey(int index)
+{
     // TRANSLATORS: Compass directions (N = north, NNE = north-northeast, etc.).
-    const char* const cardinalDirectionTexts[] = {
+    static const char* const cardinalDirectionTexts[NUM_COMPASS_POINTS] = {
         wxTRANSLATE("N"), wxTRANSLATE("NNE"), wxTRANSLATE("NE"), wxTRANSLATE("ENE"),
         wxTRANSLATE("E"), wxTRANSLATE("ESE"), wxTRANSLATE("SE"), wxTRANSLATE("SSE"),
         wxTRANSLATE("S"), wxTRANSLATE("SSW"), wxTRANSLATE("SW"), wxTRANSLATE("WSW"),
         wxTRANSLATE("W"), wxTRANSLATE("WNW"), wxTRANSLATE("NW"), wxTRANSLATE("NNW") };
-    return wxGetTranslation(cardinalDirectionTexts[cardinalDirectionNumber]);
+    return (index >= 0 && index < NUM_COMPASS_POINTS) ? cardinalDirectionTexts[index] : "";
+}
+
+wxString GridSquare::CardinalDirection(int degrees)
+{
+    return wxGetTranslation(CompassPointKey(CardinalDirectionIndex(degrees)));
 }

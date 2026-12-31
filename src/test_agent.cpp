@@ -43,6 +43,8 @@
 #include "main.h"
 #include "freedv_interface.h"
 #include "gui/controls/LevelMeterLed.h"
+#include "gui/util/ColumnHeaderTooltip.h"
+#include "gui/util/ColumnHeaderIcon.h"
 
 extern std::atomic<bool> g_tx;
 extern std::atomic<int> g_analog;
@@ -632,6 +634,16 @@ static void DescribeDataView_(yyjson_mut_doc* doc, yyjson_mut_val* obj, wxDataVi
         yyjson_mut_obj_add_int(doc, columnObj, "id", column->GetModelColumn());
         yyjson_mut_obj_add_int(doc, columnObj, "position", dataView->GetColumnPosition(column));
         yyjson_mut_obj_add_bool(doc, columnObj, "shown", !column->IsHidden());
+#if wxCHECK_VERSION(3,1,6)
+#if defined(__WXOSX__)
+        // (On macOS the icon's drawn natively, after the title; see ColumnHeaderIcon.h.)
+        yyjson_mut_obj_add_bool(doc, columnObj, "icon", HasColumnHeaderIcon(column));
+#else
+        yyjson_mut_obj_add_bool(doc, columnObj, "icon", column->GetBitmapBundle().IsOk());
+#endif // defined(__WXOSX__)
+#endif // wxCHECK_VERSION(3,1,6)
+        // (Left out if this build doesn't have them, so tests can tell.)
+        if (HasColumnHeaderTooltips()) AddString_(doc, columnObj, "tooltip", GetColumnHeaderTooltip(column));
         yyjson_mut_obj_add_str(
             doc, columnObj, "sort",
             !column->IsSortKey() ? "none" : (column->IsSortOrderAscending() ? "ascending" : "descending"));
@@ -1651,19 +1663,20 @@ void TestAgent::commandMenu_(yyjson_val* id, yyjson_val* request)
 
     // Items are enabled and disabled just before their menu is displayed.
     menu->UpdateUI(frame);
-    if (!item->IsEnabled())
-    {
-        replyError_(id, wxString::Format("menu item '%s' is disabled", path));
-        return;
-    }
-
     if (yyjson_get_bool(yyjson_obj_get(request, "query")))
     {
         // Only asked about the item, not to select it.
         yyjson_mut_doc* doc = yyjson_mut_doc_new(nullptr);
         yyjson_mut_val* result = yyjson_mut_obj(doc);
         yyjson_mut_obj_add_bool(doc, result, "checked", item->IsCheckable() && item->IsChecked());
+        yyjson_mut_obj_add_bool(doc, result, "enabled", item->IsEnabled());
         replyOk_(id, doc, result);
+        return;
+    }
+
+    if (!item->IsEnabled())
+    {
+        replyError_(id, wxString::Format("menu item '%s' is disabled", path));
         return;
     }
 

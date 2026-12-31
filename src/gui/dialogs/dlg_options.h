@@ -277,6 +277,8 @@ class OptionsDlg : public wxDialog
 
         wxTextCtrl    *m_txtCtrlCsvLogFilePath;
         wxButton      *m_buttonChooseCsvLogFilePath;
+        wxTextCtrl    *m_txtCtrlSavedFiltersFolder;
+        wxButton      *m_buttonChooseSavedFiltersFolder;
         
         wxButton*     m_BtnFifoReset;
         wxStaticText  *m_textFifos;
@@ -309,6 +311,7 @@ class OptionsDlg : public wxDialog
         void OnChooseVoiceKeyerWaveFilePath(wxCommandEvent& event);
         void OnChooseQuickRecordPath(wxCommandEvent& event);
         void OnChooseCsvLogFilePath(wxCommandEvent& event);
+        void OnChooseSavedFiltersFolder(wxCommandEvent& event);
 
         /* Radio tab event handlers */
         void PTTUseHamLibClicked(wxCommandEvent& event);

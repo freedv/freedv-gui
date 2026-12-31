@@ -657,6 +657,9 @@ bool settingsSurviveRestart()
     freedv.reportingConfiguration.freedvReporterRecentStatusTexts = StringList { "CQ, CQ", "QRV 20m", "back\\slash" };
     freedv.reportingConfiguration.freedvReporterColumnOrder = std::vector<int> { 2, 0, 1 };
     freedv.reportingConfiguration.freedvReporterColumnVisibility = std::vector<bool> { true, false, true };
+    freedv.reportingConfiguration.freedvReporterQuickFilterConditions =
+        StringList { "callsign|starts_with|G M 2", "message|is|CQ, $HOME | back\\slash" };
+    freedv.reportingConfiguration.freedvReporterQuickFilterEnabled = false;
     freedv.save(config.get());
 
     auto reloaded = reload(*config);
@@ -679,9 +682,53 @@ bool settingsSurviveRestart()
     result &= check("status text", after.reportingConfiguration.freedvReporterStatusText.get(), "QRV from $HOME");
     result &= check("frequency", after.reportingConfiguration.reportingFrequency.get(), (uint64_t)10489640000ULL);
     result &= check("status texts", after.reportingConfiguration.freedvReporterRecentStatusTexts.get(), StringList { "CQ, CQ", "QRV 20m", "back\\slash" });
+    result &= check("Quick Filter", after.reportingConfiguration.freedvReporterQuickFilterConditions.get(),
+                    StringList { "callsign|starts_with|G M 2", "message|is|CQ, $HOME | back\\slash" });
+    result &= check("Quick Filter on", after.reportingConfiguration.freedvReporterQuickFilterEnabled.get(), false);
     result &= check("column order", after.reportingConfiguration.freedvReporterColumnOrder.get(), std::vector<int> { 2, 0, 1 });
     result &= check("column visibility", after.reportingConfiguration.freedvReporterColumnVisibility.get(), std::vector<bool> { true, false, true });
     return result;
+}
+
+bool chosenSavedFilterMigratesToList()
+{
+    // Older versions chose only one Saved Filter.
+    auto config = makeTestConfig("[Reporting/FreeDV/SavedFilters]\nChosen=Near\nEnabled=1\n");
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+
+    bool result = true;
+    result &= check("chosen filters", reporting.freedvReporterChosenFilters.get(), StringList { "Near" });
+    result &= check("enabled", reporting.freedvReporterSavedFilterEnabled.get(), true);
+    if (!result) return false;
+
+    // Once saved, the old one's gone, so that unticking every one leaves
+    // none, rather than bringing it back.
+    reporting.save(config.get());
+    result &= check("old key kept", config->HasEntry("/Reporting/FreeDV/SavedFilters/Chosen"), false);
+    reporting.freedvReporterChosenFilters = StringList {};
+    reporting.save(config.get());
+
+    auto reloaded = reload(*config);
+    ReportingConfiguration afterRestart;
+    afterRestart.load(reloaded.get());
+    result &= check("chosen filters after unticking", afterRestart.freedvReporterChosenFilters.get(), StringList {});
+    return result;
+}
+
+bool chosenSavedFiltersSurviveRestart()
+{
+    auto config = makeTestConfig();
+    ReportingConfiguration reporting;
+    reporting.load(config.get());
+    reporting.freedvReporterChosenFilters = StringList { "Near|2", "No RX", "DX" };
+    reporting.save(config.get());
+
+    auto reloaded = reload(*config);
+    ReportingConfiguration afterRestart;
+    afterRestart.load(reloaded.get());
+    return check("chosen filters", afterRestart.freedvReporterChosenFilters.get(),
+                 StringList { "Near|2", "No RX", "DX" });
 }
 
 bool savingIsRepeatable()
@@ -773,6 +820,8 @@ int main()
     executeTestCase("voiceKeyerFileNameHasPathRemoved", voiceKeyerFileNameHasPathRemoved);
     executeTestCase("voiceKeyerSettingsSurviveRestart", voiceKeyerSettingsSurviveRestart);
     executeTestCase("settingsSurviveRestart", settingsSurviveRestart);
+    executeTestCase("chosenSavedFilterMigratesToList", chosenSavedFilterMigratesToList);
+    executeTestCase("chosenSavedFiltersSurviveRestart", chosenSavedFiltersSurviveRestart);
     executeTestCase("savingIsRepeatable", savingIsRepeatable);
     return testResult();
 }

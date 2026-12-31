@@ -254,6 +254,11 @@ class FreeDV:
         self.home_dir = None
 
         if settings is not None:
+            if sys.platform == "win32":
+                # The Documents folder, where the Reporter's Saved Filters
+                # otherwise go, can't be moved to the stand-in home folder.
+                filters = os.path.join(home or os.path.join(self._temp_dir, "home"), "reporter-filters")
+                settings = {"/Reporting/FreeDV/SavedFilters/Folder": filters, **settings}
             write_config(self.config_path, settings)
         elif config is None:
             # As when run for the first time, other than keeping to itself.
@@ -471,6 +476,10 @@ class FreeDV:
     def menu_checked(self, path, window=None):
         """Returns whether a menu item has a check mark."""
         return self.command("menu", path=path, name=window, query=True)["checked"]
+
+    def menu_enabled(self, path, window=None):
+        """Returns whether a menu item can be selected (isn't greyed out)."""
+        return self.command("menu", path=path, name=window, query=True)["enabled"]
 
     def context_menu(self, name, choose=None, item=None):
         """Right-clicks a control (or the given item of a list box) and

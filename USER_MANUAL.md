@@ -369,7 +369,7 @@ By default FreeDV shows frequencies as your radio's USB dial reading. As RADEV2 
 * The Predefined Frequencies list in Settings->Edit Settings->Rig Control shows and accepts center frequencies.
 * The waterfall and spectrum plots are labeled relative to the center of the signal (0 at the center, 1.5kHz above the dial).
 * The frequency column in the Tools->FreeDV Reporter window is titled "Ctr MHz" (or "Ctr kHz") and shows each station's
-  center frequency. Column filters on it take center frequencies.
+  center frequency. Filters on it take center frequencies.
 
 Hovering over a station's frequency in the FreeDV Reporter window shows the sideband it reports (e.g. "USB"), and with
 "Center" selected its dial frequency too (e.g. "14.2360MHz USB dial"). On Linux this is shown even when the FreeDV
@@ -562,6 +562,132 @@ Right-clicking on any entry in the list opens a context menu with options to:
 FreeDV will also show the callsigns of previously received signals. To view those, click on the arrow
 next to the last received callsign at the bottom of the window. These are in descending order by time
 of receipt (i.e. the most recently received callsign will appear at the top of the list).
+
+## Filtering the list of stations
+
+As well as by band (the drop-down list at the bottom of the window), the FreeDV Reporter window can list only the
+stations that match a filter. There are two kinds, which can be used on their own or together:
+
+* A **Saved Filter** has a name, so you can keep several and choose between them. It's kept until you delete it. You
+  can use one at a time, or several together.
+* A **Quick Filter** is set from the column headings, for example to find a callsign or show only one mode. There's
+  only ever one, and it never changes a Saved Filter.
+
+FreeDV remembers both, and whether each was on, for next time.
+
+### Saved Filters
+
+* **Choosing one:** right-click the **SF** (Saved Filter) button at the bottom of the window and pick it from the list,
+  which also turns it on. It's ticked in the list; choose it again to untick it, so that no Saved Filter is in use. While none is
+  in use, a normal click on the button opens the list too.
+* **Choosing several:** pick another from the list and it's added to those already ticked. A station is then listed
+  only if it matches all of them, so small filters such as "Near" and "NoRX" can be combined instead of writing one
+  big one. Choose a ticked one to untick it and leave the rest; **Untick all** at the end of the list unticks every
+  one. The list opens again after each pick (Untick all included), so you can tick several in turn; press Esc
+  or click elsewhere to close it.
+* **Turning it off and on:** click the **SF** button, which turns all those chosen off or on together. Its funnel is
+  filled blue while a Saved Filter is chosen, and the button is amber while it's on. Hover over it to see which
+  filters are chosen.
+* **Seeing what it filters:** while it's on, the headings of its columns show a blue funnel. On Linux,
+  hovering over such a heading shows what it's filtered by.
+* **Making one from what's listed now:** set a Quick Filter (see below) so that the list shows the stations you want,
+  then choose Manage Filters->Save filter as..., also in every column heading's menu. The filter editor opens with its
+  conditions filled in, to be given a name (and a description, if you like) and changed if need be. Once saved, it's
+  turned on in place of the Quick Filter, so the list stays the same. If Saved Filters were on as well, the new one
+  starts with their conditions too: everything the list is filtered by, apart from the band. With several Saved
+  Filters on, you can also save them as one new filter without a Quick Filter. Once it's saved, the new filter is
+  the only one ticked. The others aren't changed.
+* **Making one from scratch:** choose Manage Filters->New... and add conditions, such as "Distance less than 1000km",
+  "Status is not RX Only" or "Message starts with a number". A station is listed only if it matches all of them. The
+  editor shows how many stations that is as you go.
+* **Changing one:** Manage Filters->Edit lists all your Saved Filters, with those ticked at the top, and opens the
+  one you pick, ticked or not. Those ticked stay ticked. If you change its name, **Save** renames it and **Save as
+  new** keeps the original and makes another. When the filter you change is ticked, the new one takes its place in
+  the stack. If a change makes a ticked filter conflict with the others, you're asked which to use, as when ticking
+  it. Cancel leaves it saved but unticked.
+* **Deleting one:** Manage Filters->Delete lists them the same way. Deleting a ticked filter leaves the others
+  ticked.
+* **Removing a condition:** click the bin at the end of its row, or select the row by clicking its number and press
+  Delete.
+* **Seeing the effect:** **Apply** saves the filter, leaving the editor open. A new or ticked filter is turned on. (Cancel doesn't undo what's
+  been applied.)
+* **Sharing:** Manage Filters->Export... writes copies of filters to files, to pass on to others or to use in another
+  copy of FreeDV. Tick the ones you want (those you're using start ticked), and each is written to its own file in the
+  folder shown. Ticking them there only picks them for export, so it doesn't matter if they conflict. Import... lists
+  the filter files in that folder: tick those to copy in to your Saved Filters (see below for where they're kept).
+  Those that would add a new filter start ticked; those with a name you already have are marked, and you're asked
+  whether to overwrite or rename them if you tick them. Files that can't be used are greyed, saying why. **Browse...**
+  picks files from another folder instead. The folder starts as FreeDV_Filters in your Documents folder (made the
+  first time you export); **Change folder...** picks another, which is used from then on. You can also save a filter
+  file straight into the Saved Filters folder: it's listed under its file name the next time you open the list, or as
+  "Can't use" if it isn't a filter this version can use. Distances and frequencies in the file are in fixed units, so
+  it works the same whichever units each station uses.
+* **Examples:** FreeDV comes with a few. Manage Filters->Show example filters hides or shows them, and Restore example
+  filters brings back any you've deleted.
+
+Each Saved Filter is a small file, kept in the Saved Filters folder: every filter file in it is listed. The folder
+can be changed in Settings->Edit Settings->Reporting (this doesn't move existing ones). It isn't the folder Import and
+Export use, as that's for files passed between people.
+
+### Quick Filters
+
+A Quick Filter lasts until you change or clear it. To come back to it later, save it as a Saved Filter (see above).
+
+Right-click a column's heading and choose a comparison. Repeat this on the same column or others to narrow the list
+further, e.g. to a range of distances: a station is listed only if it matches everything you've set. The box where you
+type the value shows how many stations it would leave, so a 0 shows straight away that it's too tight or mistyped.
+
+* **Several values:** a callsign, locator, RX call or mode can be given several values, separated by spaces, e.g.
+  "Callsign starts with G M 2" lists UK stations. It matches if any of them does; with "is not", "does not
+  contain" or "does not start with", only if none of them does. A "/" is part of a callsign, as in M0/G4MKT.
+* **Choosing from a list:** for the status, mode and version, the box also lists what the stations have now. Choosing a
+  mode adds it to those already there.
+* **Headings as compass points:** while the Hdg column shows compass points (N, NNE, NE...), its menu offers "Is",
+  "Is not", "Contains" and "Does not contain" with compass points, rather than comparisons in degrees. Several can be
+  given, e.g. "Is NE ENE E": a station matches if its heading is shown as one of them. "Contains E" lists every
+  station with east in its compass point (NNE to SSE). Stations with no heading are only listed by "Is not" and "Does
+  not contain".
+  Filters in degrees keep working whichever the column shows, and a Saved Filter can have either.
+* **Idle** is in the Last TX heading's menu. It's the time since a station last transmitted or, if it hasn't yet, since
+  it connected. "Idle less than 30 minutes" hides stations that have been idle for longer.
+
+The Saved Filter editor works the same way; there, Idle is an option of its own.
+
+While there's a Quick Filter:
+
+* The headings of its columns show an amber funnel. If the Saved Filter that's on filters that column too, the funnel
+  is split: blue on the left, amber on the right. On Linux, hovering over such a heading shows what it's filtered by.
+* **Turning it off and on:** click the **QF** (Quick Filter) button next to the SF button. Its funnel is filled
+  amber while there's a Quick Filter, and the button is amber while it's on. Off, every station shows again but the Quick Filter is kept, and its headings' funnels turn grey, so you
+  can briefly see what it's hiding. Changing it from a heading turns it back on.
+* **Changing or removing one condition:** the ones that are set are ticked in the heading's menu. Choose one again and
+  the box opens with its value, to change it, or to remove the condition with **Remove**. **Cancel** leaves it as it
+  was. A condition with no value, such as "Starts with a number", is removed straight away. Added again later, a
+  removed condition starts with the value it had.
+* **Remove this column from Quick Filter**, in a heading's menu, removes everything set on that column.
+* **Clear all columns from Quick Filter**, in any heading's menu, removes all of it.
+
+With no Quick Filter, the QF button's funnel is grey and clicking it does nothing; its tooltip says how to set one.
+
+### When the two conflict
+
+A Quick Filter and a Saved Filter conflict when no station could ever match both, e.g. "Distance less than 1000km"
+and "Distance more than 2000km". (A list that's just empty for now, say because a callsign you're looking for isn't
+on, isn't a conflict.) Rather than leaving the list empty with no explanation:
+
+* **Setting a Quick Filter** that conflicts with the Saved Filter that's on: it isn't applied. **Back** returns to
+  the value to change it; **OK** leaves the Quick Filter as it was.
+* **Turning a Saved Filter on**, by choosing it or with the SF button: the Saved Filter wins, and the whole Quick
+  Filter is cleared, even while it's off.
+* **Saving a Saved Filter** that conflicts with the Quick Filter: it's always saved, then you're asked which to keep.
+  **Keep Quick Filter** leaves the saved one off; **Use Saved Filter** turns it on and clears the Quick Filter.
+
+Two Saved Filters can conflict in the same way, for example "Near" (Distance less than 1000km) and "DX" (Distance
+more than 2000km). If you choose one that conflicts with those already chosen, you're asked which to use for that
+column, column by column. Only that column's conditions are left out of the filter you didn't pick; the rest of both
+are still used, and the filter files aren't changed. **Cancel** doesn't add the new one. Your answer is kept for next
+time. If you untick the other filter, the column's conditions are used again. Hover over the **SF** button to see
+which filters have a column left out.
 
 # QSO Logging
 
@@ -997,6 +1123,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 
 1. Feature enhancements:
     * FreeDV Reporter: Display the user's containing mode if provided by their client. (PR #1722)
+    * FreeDV Reporter: add Saved Filters, chosen and turned off and on with one button, and shared as files. Filters set from a column's heading are now one Quick Filter, with more comparisons, which can be saved as Saved Filters. The idle filter is now in the Last TX heading's menu and in Saved Filters, so needs to be set up again if it was on; column filters from earlier versions aren't carried over. (PR #1689)
 2. Bugfixes:
     * Switch to the band's sideband, not the station's, when going to analog (PR #1718)
     * AppImage: use the system's GTK where there's a usable one (PR #1716)

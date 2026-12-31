@@ -86,6 +86,9 @@ class wxListViewComboPopup;
 // returns wxDefaultPosition there and lets GTK position it automatically.
 wxPoint LeftOffsetContextMenuPosition(wxWindow* btn);
 
+// Likewise, to open a menu below a button as a drop-down list would.
+wxPoint BelowButtonMenuPosition(wxWindow* btn);
+
 ///////////////////////////////////////////////////////////////////////////////
 /// Class TopFrame
 ///////////////////////////////////////////////////////////////////////////////

@@ -43,6 +43,12 @@ namespace GridSquare
     // Returns the name of the compass point (e.g. "NNE") closest to the
     // given bearing, which must be between 0 and 360 degrees.
     wxString CardinalDirection(int degrees);
+
+    // The same as a number, 0 (N) to 15 (NNW), and each one's name: as
+    // above, or untranslated (e.g. for saved filters).
+    constexpr int NUM_COMPASS_POINTS = 16;
+    int CardinalDirectionIndex(int degrees);
+    const char* CompassPointKey(int index);
 }
 
 #endif // GRID_SQUARE_H

@@ -37,12 +37,16 @@
 #include <wx/combo.h>
 #include <wx/dataview.h>
 #include <wx/regex.h>
+#include <wx/tglbtn.h>
 
 class wxListBox;
+class ReporterFilterEditor;
 
 #include "../../main.h"
 #include "defines.h"
 #include "filter_frequency.h"
+#include "../util/ReporterFilter.h"
+#include "../util/ReporterFilterStore.h"
 #include "reporting/FreeDVReporter.h"
 #include "../controls/ReportMessageRenderer.h"
 
@@ -54,17 +58,6 @@ class FreeDVReporterDialog : public wxFrame
     public:
         using FilterFrequency = ::FilterFrequency;
 
-        enum ColumnFilterOperator
-        {
-            FILTER_GTE = 0,   // >=
-            FILTER_GT  = 1,   // >
-            FILTER_EQ  = 2,   // ==
-            FILTER_NEQ = 3,   // !=
-            FILTER_LT  = 4,   // <
-            FILTER_LTE = 5,   // <=
-            FILTER_NONE = -1, // no filter
-        };
-        
         FreeDVReporterDialog( wxWindow* parent,
                 wxWindowID id = wxID_ANY, const wxString& title = _("FreeDV Reporter"), 
                 const wxPoint& pos = wxDefaultPosition, 
@@ -236,8 +229,15 @@ class FreeDVReporterDialog : public wxFrame
         void OnRightClickSpotsList(wxContextMenuEvent& event);
 
         void OnShowColumn(wxCommandEvent& event);
-        void OnIdleFilter(wxCommandEvent& event);
         void OnColumnHeaderRightClick(wxDataViewEvent& event);
+        void OnFilterToggle(wxCommandEvent& event);
+        void OnFilterContextMenu(wxContextMenuEvent& event);
+        void OnQuickFilterToggle(wxCommandEvent& event);
+        void OnNewFilter(wxCommandEvent& event);
+        void OnSaveFilterAs(wxCommandEvent& event);
+        void OnImportFilter(wxCommandEvent& event);
+        void OnShowExampleFilters(wxCommandEvent& event);
+        void OnRestoreExampleFilters(wxCommandEvent& event);
         
         void OnQRZLookup(wxCommandEvent& event);
         void OnHamQTHLookup(wxCommandEvent& event);
@@ -258,7 +258,13 @@ class FreeDVReporterDialog : public wxFrame
         wxTextCtrl* m_qsyText;
         
         // Band filter
-        wxStaticText* m_filterStatus;
+
+        // Turns the chosen Saved Filter off and on, and shows whether
+        // there's a Quick Filter.
+        wxToggleButton* m_filterToggle = nullptr;
+        wxToggleButton* m_quickFilterToggle = nullptr; // a funnel
+        bool quickFilterIconAmber_ = false; // its funnel's colour, as last set
+        bool filterIconBlue_ = false; // whether SF's funnel is filled, as last set
         wxComboBox* m_bandFilter;
         wxCheckBox* m_trackFrequency;
         wxRadioButton* m_trackFreqBand;
@@ -322,8 +328,19 @@ class FreeDVReporterDialog : public wxFrame
         // Menu bar and menu options
         wxMenuBar* menuBar_;
         wxMenu* showMenu_;
-        wxMenu* filterMenu_;
-        wxMenu* idleLongerThanMenu_;
+        std::map<int, int> columnFilterIcon_; // model column -> which funnel its heading shows
+        wxMenuItem* newFilterMenuItem_ = nullptr;
+        wxMenuItem* saveFilterMenuItem_ = nullptr;
+        wxMenuItem* importFilterMenuItem_ = nullptr;
+        wxMenuItem* restoreExamplesMenuItem_ = nullptr;
+        wxMenuItem* editFilterMenuItem_ = nullptr;
+        wxMenuItem* deleteFilterMenuItem_ = nullptr;
+        wxMenuItem* exportFilterMenuItem_ = nullptr;
+        wxMenu* manageFiltersMenu_ = nullptr;
+        wxMenu* editFilterMenu_ = nullptr;
+        wxMenu* deleteFilterMenu_ = nullptr;
+        std::map<int, wxString> filterSubmenuNames_; // item ID -> the Saved Filter it's for
+        wxMenuItem* showExamplesMenuItem_ = nullptr;
         
      private:
         const wxString UNKNOWN_STR;
@@ -440,9 +457,22 @@ class FreeDVReporterDialog : public wxFrame
                  return false;
              }
 
-             void setColumnFilter(int col, int op, const wxString& val);
-             void clearColumnFilter(int col);
-             bool getColumnFilter(int col, int& op, wxString& val) const;
+             // The conditions a station has to meet to be listed, on top of
+             // the band filter: the Saved Filter's (none if it's off) and
+             // the Quick Filter's.
+             void setSavedFilterConditions(ReporterFilter::Conditions const& conditions);
+             void setQuickFilterConditions(ReporterFilter::Conditions const& conditions);
+             ReporterFilter::Conditions const& getQuickFilterConditions() const { return quickFilterConditions_; }
+             // Off keeps its conditions, so that it can be turned back on.
+             void setQuickFilterOn(bool on);
+             bool isQuickFilterOn() const { return quickFilterOn_; }
+
+             // How many stations the given conditions would leave listed, of
+             // how many there are, with the band filter as it is.
+             std::pair<int, int> countShownWith(ReporterFilter::Conditions const& conditions);
+
+             // The different values a column has, for choosing from.
+             std::vector<wxString> currentValues(ReporterFilter::Field field);
              
              bool getSelectedCallsignInfo(wxDataViewItem& item, wxString& callsign)
              {
@@ -568,11 +598,13 @@ class FreeDVReporterDialog : public wxFrame
             bool filterSelfMessageUpdates_;
             uint64_t filteredFrequency_;
 
-            std::vector<int> columnFilterOperators_;
-            std::vector<wxString> columnFilterValues_;
+            ReporterFilter::Conditions savedFilterConditions_;
+            ReporterFilter::Conditions quickFilterConditions_;
+            bool quickFilterOn_ = true;
 
             bool isFiltered_(ReporterData* data);
-            static bool isNumericColumn_(int col);
+            bool isHiddenByBand_(ReporterData* data);
+            ReporterFilter::Row filterRow_(ReporterData* data) const;
             wxString getColumnDisplayValue_(ReporterData* data, int col) const;
 
             void clearAllEntries_();
@@ -643,9 +675,149 @@ class FreeDVReporterDialog : public wxFrame
         wxColour rxRowBackgroundColor;
         wxColour rxRowForegroundColor;
 
-        void updateFilterStatus_();
-        void saveColumnFilters_();
         void updateColumnFilterIndicators_();
+
+        // One condition in words, as the window shows it, e.g. "less than 1000km".
+        static wxString describeCondition_(ReporterFilter::Condition const& condition);
+
+        // A Saved Filter that's chosen, and the fields whose conditions it
+        // isn't using: where it conflicted with another chosen one, and that
+        // one's were picked instead.
+        struct ChosenFilter
+        {
+            wxString name;
+            std::vector<ReporterFilter::Field> dropped;
+
+            bool operator==(ChosenFilter const& other) const
+            {
+                return name == other.name && dropped == other.dropped;
+            }
+        };
+        using ChosenFilters = std::vector<ChosenFilter>;
+
+        // The Saved Filters, those chosen (none, one or several, in the order
+        // they were chosen), and whether they're on. A station is listed only
+        // if it matches all of them.
+        std::unique_ptr<ReporterFilterStore> filterStore_;
+        ChosenFilters chosenFilters_;
+        bool chosenFilterOn_ = false;
+
+        // Reads the Saved Filters, adding the examples the first time.
+        void loadFilters_();
+
+        // Chooses one Saved Filter (none if it's empty or isn't there) in
+        // place of any chosen, turns it on or off, and updates everything
+        // that shows it.
+        void useFilter_(wxString const& name, bool on);
+
+        // The same for several, and for those already chosen, after their
+        // files may have changed.
+        void useFilters_(ChosenFilters const& filters, bool on, bool store = true);
+        void refreshChosenFilters_() { useFilters_(ChosenFilters(chosenFilters_), chosenFilterOn_); }
+
+        // Leaves out those that aren't there now, and puts right conflicts
+        // between those that are: as when one's file has been changed.
+        // Conditions that were left out for a conflict that's gone (the
+        // other filter's no longer chosen, say) are used again.
+        ChosenFilters checkChosenFilters_(ChosenFilters filters);
+
+        // A chosen filter's conditions, less those it isn't using, and all
+        // of theirs together, whether they're on or not.
+        ReporterFilter::Conditions conditionsOf_(ChosenFilter const& chosen);
+        ReporterFilter::Conditions conditionsOf_(ChosenFilters const& filters);
+
+        // Which chosen filter that is, if it's one (ignoring case).
+        ChosenFilters::iterator findChosen_(wxString const& name);
+
+        // The names of those chosen, e.g. "Near" + "NoRX", for messages.
+        wxString chosenNames_();
+
+        // Adds a Saved Filter to those chosen, from its menu, asking which to
+        // use where it conflicts with them, and turns them on.
+        void addFilter_(wxString const& name);
+
+        // Puts a Saved Filter among others (at the given place, else last),
+        // asking which to use where it conflicts with them. False if it was
+        // cancelled.
+        bool stackFilter_(wxString const& name, ChosenFilters others, ChosenFilters& result, wxWindow* parent,
+                          size_t at = SIZE_MAX);
+        void turnOnFilters_(ChosenFilters const& filters);
+        void setQuickFilter_(ReporterFilter::Conditions const& conditions);
+        void setQuickFilterOn_(bool on);
+
+        // The Quick Filter as it was left the last time, and keeping it for
+        // the next.
+        void loadQuickFilter_();
+        void storeQuickFilter_();
+
+        // Turns a Saved Filter on from the Filter button or its menu,
+        // clearing a Quick Filter that conflicts with it.
+        void turnOnFilter_(wxString const& name);
+
+        // The conditions of the Saved Filters that are on, if they are.
+        ReporterFilter::Conditions activeSavedFilterConditions_();
+
+        // Whether conditions conflict with the Quick Filter in use.
+        bool conflictsWithQuickFilter_(ReporterFilter::Conditions const& conditions);
+        // Import and Export's folder: the last one used, else FreeDV_Filters
+        // in Documents.
+        wxString filterShareFolder_();
+
+        // After the Saved Filters, or which is chosen, have changed.
+        void updateFilterMenus_();
+
+        // Manage Filters' Edit and Delete submenus: every Saved Filter,
+        // those chosen first.
+        void fillFilterSubmenus_();
+
+        // Reads the Saved Filters' folder again, for files added, changed or
+        // removed outside FreeDV.
+        void reloadFilters_();
+
+        void editSavedFilter_(wxString const& name);
+        void deleteSavedFilter_(wxString const& name);
+
+        // Exports those ticked in a list, each to its own file in the
+        // filters folder.
+        void OnExportFilters(wxCommandEvent& event);
+
+        // Imports files, saying at the end what became of them.
+        void importFilterFiles_(wxArrayString const& paths);
+
+        // Imports a filter file, asking about its name if it's taken (with
+        // several, it can be skipped). Returns the name it's saved under, or
+        // empty if it isn't: problem says why, unless it was skipped.
+        // cancelled is set if importing is to stop.
+        wxString importFilterFile_(wxString const& path, bool several, wxString& problem, bool& cancelled);
+        void updateFilterToggle_();
+
+        // The Filter button's menu: the Saved Filters to choose from.
+        void showFilterMenu_();
+
+        // Edits a Saved Filter, or makes a new one if it has no name. If a new
+        // one's made from the Quick Filter, fromQuickFilter is what that was:
+        // it's cleared once the new one's saved, unless it's been changed.
+        // fromListed: it's what the list was filtered by, so it takes over
+        // from that once it's saved (unless the Quick Filter's changed).
+        // An existing one's edits are saved in place: if it was chosen, it
+        // stays among those chosen.
+        void editFilter_(ReporterFilter::NamedSet const& filter,
+                         ReporterFilter::Conditions const& fromQuickFilter = {}, bool fromListed = false);
+
+        // Whether what the list is filtered by can be saved as a new filter.
+        bool canSaveFilter_();
+
+        // The Saved Filter editor, while it's open (only one at a time).
+        ReporterFilterEditor* filterEditor_ = nullptr;
+        void closeFilterEditor_();
+
+        // Adds a condition to the Quick Filter, asking for its value if it
+        // needs one, and removes one. What a removed one's value was is
+        // offered if it's added again. If replacing is one of its conditions,
+        // that one's value is asked for, to change it (or remove it).
+        void addQuickCondition_(ReporterFilter::Field field, ReporterFilter::Op op, int replacing = -1);
+        void removeQuickCondition_(int index);
+        std::map<std::pair<ReporterFilter::Field, ReporterFilter::Op>, wxString> removedQuickValues_;
 };
 
 #endif // __FREEDV_REPORTER_DIALOG__

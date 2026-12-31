@@ -62,8 +62,33 @@ public:
     ConfigurationDataElement<bool> freedvReporterEnableMaxIdleFilter;
     ConfigurationDataElement<int> freedvReporterMaxIdleMinutes;
 
+    // Column filters as earlier versions saved them (one per column). No
+    // longer used, as is whether the idle filter's on (its minutes are what
+    // an Idle condition starts with); kept in case an earlier version is
+    // used again.
     ConfigurationDataElement<std::vector<int> > freedvReporterColumnFilterOperators;
     ConfigurationDataElement<std::vector<wxString> > freedvReporterColumnFilterValues;
+
+    // The FreeDV Reporter window's Saved Filters (see ReporterFilterStore):
+    // the folder they're in, the name of the one chosen, whether it's on,
+    // whether the examples are offered, and whether they've been added.
+    // Also the folder last imported from or exported to (empty: Documents).
+    ConfigurationDataElement<wxString> freedvReporterSavedFiltersFolder;
+    ConfigurationDataElement<wxString> freedvReporterFilterShareFolder;
+    ConfigurationDataElement<wxString> freedvReporterSavedFilterName; // (older versions: only read, see load())
+    ConfigurationDataElement<bool> freedvReporterSavedFilterEnabled;
+
+    // The Saved Filters chosen, in the order they were, each as its name and,
+    // after a "|" (which a name can't have), the fields whose conditions it
+    // isn't using, as numbers separated by commas, e.g. "Near|2".
+    ConfigurationDataElement<std::vector<wxString> > freedvReporterChosenFilters;
+    ConfigurationDataElement<bool> freedvReporterShowExampleFilters;
+    ConfigurationDataElement<bool> freedvReporterExampleFiltersAdded;
+
+    // Its Quick Filter's conditions (see ReporterFilter::Serialize()), and
+    // whether it's on.
+    ConfigurationDataElement<std::vector<wxString> > freedvReporterQuickFilterConditions;
+    ConfigurationDataElement<bool> freedvReporterQuickFilterEnabled;
 
     ConfigurationDataElement<bool> udpReportingEnabled;
     ConfigurationDataElement<wxString> udpReportingHostname;
@@ -97,6 +122,10 @@ public:
     ConfigurationDataElement<bool> reportingDirectionAsCardinal;
 
     ConfigurationDataElement<wxString> csvLogFilePath;
+
+    // Where the FreeDV Reporter window's Saved Filters go unless somewhere
+    // else has been chosen: next to the default log of stations heard.
+    static wxString DefaultSavedFiltersFolder();
 
     virtual void load(wxConfigBase* config) override;
     virtual void save(wxConfigBase* config) override;
