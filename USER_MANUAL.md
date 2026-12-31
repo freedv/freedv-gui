@@ -960,6 +960,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
     * Windows: don't show an error at startup when there's no microphone (PR #1728) - thanks @sq9fk!
 3. Other:
     * Add attribution for current FreeDV app icon. (PR #1717) - thanks @peterbmarks!
+    * Don't put the build folder's path into the binaries from sox's and kiss_fft's source file names, for reproducible builds. (PR #1731)
 
 ## V3.0.0 December 2026
 
