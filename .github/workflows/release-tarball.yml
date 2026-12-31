@@ -1,0 +1,79 @@
+name: Attach source archives to release
+
+# GitHub's own "Source code" archives on a release are always named after
+# the repository (freedv-gui-3.0.0/), and can't be renamed or removed. This
+# adds freedv-<version>.tar.gz and freedv-<version>.zip, which unpack to
+# freedv-<version>/, to each release as it's published. It's made with git archive, so what
+# .gitattributes marks export-ignore is left out, as in GitHub's archives.
+#
+# For a release that's already out, run it from the Actions tab with the
+# release's tag. An archive the release already has is left alone.
+
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The release's tag, e.g. v3.0.1"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  tarball:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Make and attach the archives
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if ! git rev-parse --verify --quiet "refs/tags/$TAG" > /dev/null; then
+            echo "::error::There's no tag $TAG."
+            exit 1
+          fi
+
+          # v3.0.1 -> 3.0.1, as GitHub does for its own archives.
+          VERSION="${TAG#v}"
+          NAME="freedv-$VERSION"
+
+          ASSETS="$(gh release view "$TAG" --json assets --jq '.assets[].name')"
+
+          for FORMAT in tar.gz zip; do
+            FILE="$NAME.$FORMAT"
+            if grep -qxF "$FILE" <<< "$ASSETS"; then
+              echo "::notice::The $TAG release already has $FILE; leaving it alone."
+              continue
+            fi
+
+            git archive --format="$FORMAT" --prefix="$NAME/" -o "$FILE" "refs/tags/$TAG"
+
+            # It should unpack to the one folder.
+            if [ "$FORMAT" = zip ]; then
+              LIST="$(zipinfo -1 "$FILE")"
+            else
+              LIST="$(tar tzf "$FILE")"
+            fi
+            if grep -v "^$NAME/" <<< "$LIST"; then
+              echo "::error::Something in $FILE isn't in $NAME/."
+              exit 1
+            fi
+            echo "$FILE: $(wc -l <<< "$LIST") entries, $(stat -c %s "$FILE") bytes"
+
+            gh release upload "$TAG" "$FILE"
+          done
