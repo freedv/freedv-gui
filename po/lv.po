@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: freedv 3.0.0-dev1\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-30 21:03+0000\n"
+"POT-Creation-Date: 2026-12-31 10:39+0000\n"
 "PO-Revision-Date: 2026-11-07 20:35+0200\n"
 "Last-Translator: Rihards Priedītis <rprieditis@gmail.com>\n"
 "Language-Team: Latvian <translation-team-lv@googlegroups.com>\n"
@@ -460,6 +460,11 @@ msgstr ""
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Which of the TCI server's transceivers (receivers) to control"
 msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+#, fuzzy
+msgid "Test Connection"
+msgstr "Drošs savienojums"
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Test PTT"
@@ -1015,8 +1020,8 @@ msgid ""
 "connection, or stop FreeDV and test again."
 msgstr ""
 
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp src/main.cpp
-#: src/ongui.cpp src/util.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp
+#: src/gui/dialogs/tci_server_test.cpp src/main.cpp src/ongui.cpp src/util.cpp
 msgid "Error"
 msgstr "Kļūda"
 
@@ -1059,7 +1064,7 @@ msgstr ""
 "Neizdevās izveidot savienojumu ar radio, izmantojot OmniRig (%s). "
 "Pārliecinieties, vai radio ID un OmniRig konfigurācija ir pareiza."
 
-#: src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/tci_server_test.cpp
 msgid "Please enter the host name and port of the TCI server."
 msgstr ""
 
@@ -2303,6 +2308,31 @@ msgstr "Apstiprināt žurnāla ierakstu"
 msgid "Monitor volume (dB)"
 msgstr "Monitorēšanas skaļums (dB)"
 
+#: src/gui/dialogs/tci_server_test.cpp
+msgid ""
+"Connect to the TCI server to check the host and port, without transmitting"
+msgstr ""
+
+#: src/gui/dialogs/tci_server_test.cpp
+#, fuzzy
+msgid "Connecting..."
+msgstr "Drošs savienojums"
+
+#. TRANSLATORS: %s is the radio's name, as the TCI server gives it (or the server's host name), and %d how many transceivers (receivers) the server has.
+#: src/gui/dialogs/tci_server_test.cpp
+#, c-format
+msgid "Connected to %s (%d transceiver)"
+msgid_plural "Connected to %s (%d transceivers)"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+#. TRANSLATORS: %s is the radio's name, as the TCI server gives it, or the server's host name.
+#: src/gui/dialogs/tci_server_test.cpp
+#, c-format
+msgid "Connected to %s"
+msgstr ""
+
 #: src/gui/dialogs/tot_warning.cpp
 msgid "Time-Out Timer Warning"
 msgstr "Noildzes taimera brīdinājums"
@@ -3252,6 +3282,12 @@ msgstr "Ieraksta failu %s no radio"
 msgid "Recording file %s from decoder"
 msgstr "Ieraksta failu %s no dekodētāja"
 
+#: src/rig_control/tci/TciProbe.cpp src/rig_control/tci/TciSession.cpp
+msgid ""
+"The TCI server did not answer. Make sure the host and port are those of a "
+"TCI server."
+msgstr ""
+
 #: src/rig_control/tci/TciRigController.cpp
 msgid "Unknown mode passed into TCI."
 msgstr ""
@@ -3279,12 +3315,6 @@ msgstr ""
 
 #: src/rig_control/tci/TciSession.cpp
 msgid "The connection to the TCI server was lost."
-msgstr ""
-
-#: src/rig_control/tci/TciSession.cpp
-msgid ""
-"The TCI server did not answer. Make sure the host and port are those of a "
-"TCI server."
 msgstr ""
 
 #. TRANSLATORS: Read aloud by screen readers in place of the "." in the version number.
