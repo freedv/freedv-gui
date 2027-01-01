@@ -101,6 +101,10 @@ class _Client:
 
     def _run(self):
         try:
+            if self._server.silent:
+                while self._connection.recv(4096):
+                    pass
+                return
             self._handshake()
             self._server._on_connected(self)
             text = ""
@@ -152,6 +156,12 @@ class TciServer:
         # Set to have it say PTT is still as it was before saying it has
         # changed, as some servers do while getting ready to transmit.
         self.report_old_state_first = False
+        # What it says it is.
+        self.device = "FreeDVTest"
+        self.trx_count = 1
+        # Set to have it accept connections but never say anything, as
+        # something that isn't a TCI server might.
+        self.silent = False
 
     def __enter__(self):
         self.start()
@@ -208,9 +218,9 @@ class TciServer:
             self._clients.append(client)
             self.connections += 1
             state = self._state()
-        client.send_text("protocol:ExpertSDR3,2.1;device:FreeDVTest;receive_only:false;trx_count:1;"
+        client.send_text("protocol:ExpertSDR3,2.1;device:%s;receive_only:false;trx_count:%d;"
                          "channels_count:2;vfo_limits:10000,30000000;"
-                         "modulations_list:AM,LSB,USB,CW,NFM,DIGL,DIGU;" + state)
+                         "modulations_list:AM,LSB,USB,CW,NFM,DIGL,DIGU;" % (self.device, self.trx_count) + state)
         client.send_text("ready;")
 
     def _on_disconnected(self, client):

@@ -984,7 +984,7 @@ endif(APPLE)
 # sanitizer's report in FreeDV's output fails them (the scripts show that
 # output whenever there's one in it).
 if(LINUX OR APPLE)
-foreach(scenario first_run second_run receive_only odd_starting_points cancel auto_select radio_control tci tci_audio cm108 hamlib_start reporting invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign import import_more)
+foreach(scenario first_run second_run receive_only odd_starting_points cancel auto_select radio_control tci tci_connection_test tci_audio cm108 hamlib_start reporting invalid_grid_square saved_invalid_grid_square invalid_callsign saved_invalid_callsign import import_more)
     add_test(NAME gui_setup_wizard_${scenario}
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_setup_wizard.py ${scenario})
     set_tests_properties(gui_setup_wizard_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)
@@ -1094,7 +1094,7 @@ foreach(scenario control frequency_only save_restore_frequency mode_display anal
 endforeach(scenario)
 
 # These use a TCI server of the test's own (test/gui/freedvtest/tci.py) as the radio.
-foreach(scenario control frequency_only unreachable lost ptt_test ptt_test_while_running ptt_test_refused settings_while_running)
+foreach(scenario control frequency_only unreachable lost ptt_test ptt_test_while_running ptt_test_refused connection_test connection_test_abandoned connection_test_while_running settings_while_running)
     add_test(NAME gui_tci_${scenario}
              COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/test/gui/test_tci.py ${scenario})
     set_tests_properties(gui_tci_${scenario} PROPERTIES LABELS gui SKIP_RETURN_CODE 77)

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: FreeDV 3.1.0\n"
 "Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
-"POT-Creation-Date: 2026-12-27 20:08-0800\n"
+"POT-Creation-Date: 2027-01-01 11:16-0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -475,6 +475,10 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "Which of the TCI server's transceivers (receivers) to control"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Test Connection"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
@@ -1006,8 +1010,8 @@ msgid ""
 "connection, or stop FreeDV and test again."
 msgstr ""
 
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp src/main.cpp
-#: src/ongui.cpp src/util.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/log_entry.cpp
+#: src/gui/dialogs/tci_server_test.cpp src/main.cpp src/ongui.cpp src/util.cpp
 msgid "Error"
 msgstr ""
 
@@ -1041,7 +1045,7 @@ msgid ""
 "OmniRig configuration is correct."
 msgstr ""
 
-#: src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/tci_server_test.cpp
 msgid "Please enter the host name and port of the TCI server."
 msgstr ""
 
@@ -1737,6 +1741,29 @@ msgstr ""
 msgid "Monitor volume (dB)"
 msgstr ""
 
+#: src/gui/dialogs/tci_server_test.cpp
+msgid ""
+"Connect to the TCI server to check the host and port, without transmitting"
+msgstr ""
+
+#: src/gui/dialogs/tci_server_test.cpp
+msgid "Connecting..."
+msgstr ""
+
+#. TRANSLATORS: %s is the radio's name, as the TCI server gives it (or the server's host name), and %d how many transceivers (receivers) the server has.
+#: src/gui/dialogs/tci_server_test.cpp
+#, c-format
+msgid "Connected to %s (%d transceiver)"
+msgid_plural "Connected to %s (%d transceivers)"
+msgstr[0] ""
+msgstr[1] ""
+
+#. TRANSLATORS: %s is the radio's name, as the TCI server gives it, or the server's host name.
+#: src/gui/dialogs/tci_server_test.cpp
+#, c-format
+msgid "Connected to %s"
+msgstr ""
+
 #: src/gui/dialogs/tot_warning.cpp
 msgid "Time-Out Timer Warning"
 msgstr ""
@@ -2406,6 +2433,12 @@ msgstr ""
 msgid "Recording file %s from decoder"
 msgstr ""
 
+#: src/rig_control/tci/TciProbe.cpp src/rig_control/tci/TciSession.cpp
+msgid ""
+"The TCI server did not answer. Make sure the host and port are those of a "
+"TCI server."
+msgstr ""
+
 #: src/rig_control/tci/TciRigController.cpp
 msgid "Unknown mode passed into TCI."
 msgstr ""
@@ -2433,12 +2466,6 @@ msgstr ""
 
 #: src/rig_control/tci/TciSession.cpp
 msgid "The connection to the TCI server was lost."
-msgstr ""
-
-#: src/rig_control/tci/TciSession.cpp
-msgid ""
-"The TCI server did not answer. Make sure the host and port are those of a "
-"TCI server."
 msgstr ""
 
 #. TRANSLATORS: Read aloud by screen readers in place of the "." in the version number.

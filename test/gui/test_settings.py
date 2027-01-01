@@ -524,7 +524,7 @@ HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbSerialHandsha
 SERIAL_PTT_CONTROLS = ["cbCtlDevicePath", "rbUseRTS", "ckRTSPos", "rbUseDTR", "ckDTRPos"]
 PTT_INPUT_CONTROLS = ["cbCtlDevicePathPttIn", "ckCTSPos"]
 CM108_CONTROLS = ["cbCm108Device", "btnCm108Refresh", "cbCm108Gpio"]
-TCI_CONTROLS = ["tcTciHost", "tcTciPort", "cbTciTrx"]
+TCI_CONTROLS = ["tcTciHost", "tcTciPort", "cbTciTrx", "buttonTestTci"]
 
 
 def test_radio():

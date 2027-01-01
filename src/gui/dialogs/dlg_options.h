@@ -39,6 +39,7 @@
 #include "../../main.h"
 #include "defines.h"
 #include "audio/IAudioEngine.h"
+#include "tci_server_test.h"
 
 //-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=--=-=-=-=
 // Class OptionsDlg
@@ -160,6 +161,9 @@ class OptionsDlg : public wxDialog
         wxTextCtrl    *m_tcTciHost;
         wxTextCtrl    *m_tcTciPort;
         wxComboBox    *m_cbTciTrx;
+        wxButton      *m_buttonTestTci;
+        wxStaticText  *m_stTciStatus;
+        std::unique_ptr<TciServerTest> m_tciTest;
 
         wxButton* m_buttonTestPTT;
         

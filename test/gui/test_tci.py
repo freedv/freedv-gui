@@ -366,6 +366,158 @@ def test_ptt_test_refused():
             quit_and_check_log(app)
 
 
+def transceivers(app, control="settings.cbTciTrx"):
+    """The transceivers that can be chosen."""
+    return [item["label"] for item in app.get(control)["items"]]
+
+
+ALL_TRANSCEIVERS = ["1", "2", "3", "4", "5", "6", "7", "8"]
+
+
+def run_connection_test(app):
+    """Presses Settings' Test Connection button, waits for the test to end
+    and returns what's then said beside it."""
+    app.click("settings.buttonTestTci")
+    app.wait_until(lambda: app.get("settings.buttonTestTci")["enabled"], timeout=15,
+                   description="Test Connection to be usable again")
+    return app.get("settings.stTciStatus")["label"]
+
+
+def test_connection_test():
+    """The Settings window's Test Connection button: it says which radio the
+    TCI server is for, and the transceivers it has are the ones that can be
+    chosen."""
+    with TciServer() as radio:
+        with freedvtest.start(settings=tci_settings(radio.port, Rig__TCITrx=3)) as app:
+            app.wait_for_window("main")
+            app.menu("Settings/Edit Settings...")
+            app.wait_for_window("settings")
+            app.set_value("settings.notebook", "Radio")
+            check_equal(app.get("settings.stTciStatus")["label"], "", "Status before any test")
+            check_equal(transceivers(app), ALL_TRANSCEIVERS, "Transceivers before any test")
+            check_equal(app.get("settings.cbTciTrx")["value"], "4", "Transceiver chosen")
+
+            # The one chosen isn't there, so it's back to the first.
+            check_equal(run_connection_test(app), "Connected to FreeDVTest (1 transceiver)", "Status")
+            check_equal(transceivers(app), ["1"], "Transceivers of a server with one")
+            check_equal(app.get("settings.cbTciTrx")["value"], "1", "Transceiver chosen")
+            wait_for(lambda: radio.connected() == 0, "Test Connection left FreeDV connected to the TCI server")
+            check_equal(radio.commands, [], "Commands sent by Test Connection")
+
+            radio.device = "Radio & Co"
+            radio.trx_count = 2
+            check_equal(run_connection_test(app).replace("&&", "&"), "Connected to Radio & Co (2 transceivers)", "Status")
+            check_equal(transceivers(app), ["1", "2"], "Transceivers of a server with two")
+
+            # The result stands when the settings are applied...
+            app.set_value("settings.cbTciTrx", "2")
+            app.click("settings.sdbSizer5Apply")
+            check_equal(app.state()["config"]["rigControl"]["tciTrx"], 1, "Transceiver saved")
+            check_equal(app.get("settings.cbTciTrx")["value"], "2", "Transceiver after Apply")
+            check_equal(transceivers(app), ["1", "2"], "Transceivers after Apply")
+            check(app.get("settings.stTciStatus")["label"] != "", "Status gone after Apply")
+
+            # ...but not for another server.
+            app.set_value("settings.tcTciHost", "localhost")
+            check_equal(app.get("settings.stTciStatus")["label"], "", "Status after changing the host")
+            check_equal(transceivers(app), ALL_TRANSCEIVERS, "Transceivers after changing the host")
+            check_equal(app.get("settings.cbTciTrx")["value"], "2", "Transceiver after changing the host")
+            app.set_value("settings.tcTciHost", "127.0.0.1")
+
+            # Nor once TCI isn't used.
+            run_connection_test(app)
+            app.set_value("settings.chRigControl", data="none")
+            check_equal(app.get("settings.buttonTestTci")["enabled"], False, "Test Connection enabled without TCI")
+            check_equal(app.get("settings.stTciStatus")["label"], "", "Status without TCI")
+            app.set_value("settings.chRigControl", data="tci")
+            check_equal(app.message_boxes(), [], "Messages displayed")
+
+            # A server that isn't there.
+            radio.stop()
+            check_equal(run_connection_test(app), "", "Status without a server")
+            messages = [box["message"] for box in app.message_boxes(clear=True)]
+            check_equal(len(messages), 1, "Number of messages displayed (%r)" % messages)
+            check(messages[0].startswith("Could not connect to the TCI server"), "Unexpected message: %r" % messages[0])
+            check_equal(transceivers(app), ALL_TRANSCEIVERS, "Transceivers without a server")
+
+            # Nor one without a port.
+            app.set_value("settings.tcTciPort", "")
+            check_equal(run_connection_test(app), "", "Status without a port")
+            check_equal([box["message"] for box in app.message_boxes(clear=True)],
+                        ["Please enter the host name and port of the TCI server."], "Messages displayed")
+
+            app.click("settings.sdbSizer5Cancel")
+            app.wait_for_window_closed("settings")
+            quit_and_check_log(app, expected=["TCI: Could not connect"])
+
+
+def test_connection_test_abandoned():
+    """Closing Settings during a connection test ends it, and Settings, which
+    is shown again rather than made anew, isn't left greyed out."""
+    with TciServer() as radio:
+        radio.silent = True
+        with freedvtest.start(settings=tci_settings(radio.port)) as app:
+            app.wait_for_window("main")
+            app.menu("Settings/Edit Settings...")
+            app.wait_for_window("settings")
+            app.set_value("settings.notebook", "Radio")
+
+            app.click("settings.buttonTestTci")
+            for control in ["buttonTestTci", "buttonTestPTT", "tcTciHost", "sdbSizer5OK"]:
+                check_equal(app.get("settings." + control)["enabled"], False, control + " enabled during the test")
+            app.close("settings")
+            app.wait_for_window_closed("settings")
+
+            radio.silent = False
+            app.menu("Settings/Edit Settings...")
+            app.wait_for_window("settings")
+            for control in ["buttonTestTci", "buttonTestPTT", "tcTciHost", "sdbSizer5OK"]:
+                check_equal(app.get("settings." + control)["enabled"], True, control + " enabled afterwards")
+            check_equal(app.get("settings.stTciStatus")["label"], "", "Status after opening Settings again")
+            check_equal(run_connection_test(app), "Connected to FreeDVTest (1 transceiver)", "Status")
+
+            # The abandoned test says nothing later.
+            time.sleep(11)
+            check_equal(app.message_boxes(), [], "Messages displayed")
+            check_equal(app.get("settings.stTciStatus")["label"], "Connected to FreeDVTest (1 transceiver)", "Status")
+
+            app.click("settings.sdbSizer5Cancel")
+            app.wait_for_window_closed("settings")
+            quit_and_check_log(app)
+
+
+def test_connection_test_while_running():
+    """Test Connection while FreeDV is running uses the connection FreeDV
+    already has to that server, and leaves it as it was."""
+    with TciServer() as radio, TciServer() as other, audio_devices():
+        other.device = "Other"
+        with freedvtest.start(settings=tci_settings(radio.port)) as app:
+            app.wait_for_window("main")
+            start_modem(app)
+            wait_for_frequency(app, "14.2360", "Frequency displayed once connected")
+            app.menu("Settings/Edit Settings...")
+            app.wait_for_window("settings")
+            app.set_value("settings.notebook", "Radio")
+
+            check_equal(run_connection_test(app), "Connected to FreeDVTest (1 transceiver)", "Status")
+            check_equal(radio.connections, 1, "Connections made to the TCI server")
+
+            # A different one is connected to just for the test.
+            app.set_value("settings.tcTciPort", str(other.port))
+            check_equal(run_connection_test(app), "Connected to Other (1 transceiver)", "Status")
+            wait_for(lambda: other.connected() == 0, "Test Connection left FreeDV connected to the other TCI server")
+            check_equal(app.message_boxes(), [], "Messages displayed")
+
+            app.click("settings.sdbSizer5Cancel")
+            app.wait_for_window_closed("settings")
+            check(app.state()["running"], "Test Connection stopped FreeDV")
+            check_equal(radio.connected(), 1, "Connections to the TCI server after the tests")
+            radio.set_frequency(7177000)
+            wait_for_frequency(app, "7.1770", "Frequency displayed after turning the radio's dial")
+            stop_modem(app)
+            quit_and_check_log(app)
+
+
 def test_settings_while_running():
     """Moving to another TCI server while FreeDV is running takes effect
     without stopping it."""
@@ -410,6 +562,9 @@ SCENARIOS = {
     "ptt_test": test_ptt_test,
     "ptt_test_while_running": test_ptt_test_while_running,
     "ptt_test_refused": test_ptt_test_refused,
+    "connection_test": test_connection_test,
+    "connection_test_abandoned": test_connection_test_abandoned,
+    "connection_test_while_running": test_connection_test_while_running,
     "settings_while_running": test_settings_while_running,
 }
 

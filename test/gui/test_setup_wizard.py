@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import freedvtest
 import freedvtest.audio
 from freedvtest.audio import VirtualAudioDevices, default_output, device
+from freedvtest.tci import TciServer
 
 RADIO_RX = device("FreeDVGuiTest_Radio_To_Computer")
 RADIO_TX = device("FreeDVGuiTest_Computer_To_Radio")
@@ -36,7 +37,7 @@ MICROPHONE_IN = VirtualAudioDevices.input_name(MICROPHONE)
 HAMLIB_CONTROLS = ["cbRigName", "cbSerialPort", "cbSerialRate", "cbSerialHandshake", "cbPttMethod"]
 SERIAL_PTT_CONTROLS = ["cbCtlDevicePath", "rbUseRTS", "ckRTSPos", "rbUseDTR", "ckDTRPos"]
 CM108_CONTROLS = ["cbCm108Device", "btnCm108Refresh", "cbCm108Gpio"]
-TCI_CONTROLS = ["txtTciHost", "txtTciPort", "cbTciTrx"]
+TCI_CONTROLS = ["txtTciHost", "txtTciPort", "cbTciTrx", "btnTestTci"]
 
 # Values of the Hamlib "PTT uses" setting.
 PTT_VIA_CAT, PTT_VIA_RTS, PTT_VIA_DTR, PTT_VIA_NONE, PTT_VIA_CAT_DATA = range(5)
@@ -981,6 +982,55 @@ def test_cm108():
             devices.__exit__(None, None, None)
 
 
+def test_tci_connection_test():
+    """The TCI section's Test Connection button."""
+    with TciServer() as radio, freedvtest.start() as app:
+        def status():
+            return app.get("wizard.stTciStatus")["label"]
+
+        def transceivers():
+            return [item["label"] for item in app.get("wizard.cbTciTrx")["items"]]
+
+        radio.trx_count = 2
+        app.wait_for_window("wizard")
+        go_to_page(app, RADIO_PAGE)
+        choose_rig_control(app, "tci")
+        app.set_value("wizard.txtTciHost", "127.0.0.1")
+        app.set_value("wizard.txtTciPort", str(radio.port))
+        app.set_value("wizard.cbTciTrx", "5")
+
+        app.click("wizard.btnTestTci")
+        app.wait_until(lambda: app.get("wizard.btnTestTci")["enabled"], timeout=15,
+                       description="Test Connection to be usable again")
+        check_equal(app.message_boxes(), [], "Messages displayed")
+        check_equal(status(), "Connected to FreeDVTest (2 transceivers)", "Status")
+        check_equal(transceivers(), ["1", "2"], "Transceivers that can be chosen")
+        check_values(app, {"cbTciTrx": "1"})
+        app.set_value("wizard.cbTciTrx", "2")
+
+        # The result goes when the server's changed.
+        app.set_value("wizard.txtTciHost", "localhost")
+        check_equal((status(), len(transceivers())), ("", 8), "Status and number of transceivers for another host")
+        check_values(app, {"cbTciTrx": "2"})
+        app.set_value("wizard.txtTciHost", "127.0.0.1")
+
+        # Choosing another way of controlling the radio ends a test.
+        radio.silent = True
+        app.click("wizard.btnTestTci")
+        check_enabled(app, TCI_CONTROLS, False)
+        choose_rig_control(app, "hamlib")
+        check_equal(status(), "", "Status with Hamlib instead")
+        choose_rig_control(app, "tci")
+        check_enabled(app, TCI_CONTROLS, True)
+
+        # So does closing the wizard.
+        app.click("wizard.btnTestTci")
+        finish_wizard(app)
+        check_config(app, "rigControl", {"useTci": True, "tciHost": "127.0.0.1", "tciPort": radio.port, "tciTrx": 1})
+
+        quit_and_check_log(app)
+
+
 def test_tci_audio():
     """The TCI sound device, offered on the audio pages while TCI is chosen
     on the Radio Control page."""
@@ -1705,6 +1755,7 @@ SCENARIOS = {
     "radio_control": test_radio_control,
     "cm108": test_cm108,
     "tci": test_tci,
+    "tci_connection_test": test_tci_connection_test,
     "tci_audio": test_tci_audio,
     "hamlib_start": test_hamlib_start,
     "reporting": test_reporting,

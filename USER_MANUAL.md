@@ -230,6 +230,10 @@ Wizard's Radio Control page) and enter:
 + Transceiver: which of the server's transceivers (receivers) FreeDV controls; "1" is
   the first.
 
+Click *Test Connection* to check the host and port. FreeDV then connects to the TCI
+server, without transmitting, and shows which radio it's for and how many transceivers
+it has; only those can then be chosen. *Test PTT* (Settings only) keys the radio.
+
 FreeDV then uses TCI to key the radio as well as to follow and change its frequency
 and mode, as it does with Hamlib (see Settings->Edit Settings->Rig Control).
 
@@ -1031,7 +1035,7 @@ LDPC | Low Density Parity Check Codes - a family of powerful FEC codes
 ## V3.1.0 TBD 2027
 
 1. Enhancements:
-    * Add support for TCI (Transceiver Control Interface). (PR #1679, #1681) - thanks @sq9fk!
+    * Add support for TCI (Transceiver Control Interface). (PR #1679, #1681, #1727) - thanks @sq9fk!
     * Add PTT through a GPIO pin of a CM108-style USB sound interface, as used by many radio interfaces. (PR #1725)
     * Choose how the radio is controlled from a list in Settings and the Setup Wizard, which shows only the chosen way's settings. (PR #1725)
 
