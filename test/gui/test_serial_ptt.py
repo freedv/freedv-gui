@@ -315,7 +315,7 @@ def test_settings_ptt_test():
             app.menu("Settings/Edit Settings...")
             app.wait_for_window("settings")
             app.set_value("settings.notebook", "Radio")
-            check_equal(app.get("settings.ckUseSerialPTT")["value"], True, "Serial PTT chosen")
+            check_equal(app.get("settings.chRigControl").get("data"), "serial", "Serial PTT chosen")
             check_equal(app.get("settings.cbCtlDevicePath")["value"], radio.name, "Serial port")
 
             # The radio's keyed for a second.

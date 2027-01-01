@@ -22,6 +22,8 @@
 #include "audio/IAudioEngine.h"
 #include "tci_server_test.h"
 #include "../../main.h"
+#include "Cm108DeviceList.h"
+#include "RigControlChoice.h"
 
 class SetupWizard : public wxDialog
 {
@@ -62,8 +64,21 @@ private:
     wxStaticText* m_stRadioOut;
     wxComboBox*   m_cbRadioOut;
 
-    // Page 2: Radio Control — Hamlib section
-    wxCheckBox*    m_ckHamlib;
+    // Page 1: Radio Control — how the radio is controlled: one of the
+    // sections below, the only one shown (see updateRadioState())
+    wxChoice*      m_chRigControl;
+    std::unique_ptr<RigControlChoice> m_rigControlChoice;
+    wxSizer*       m_radioPageSizer;
+    wxStaticBoxSizer* m_sizerHamlib;
+    wxStaticBoxSizer* m_sizerSerialPtt;
+    wxStaticBoxSizer* m_sizerCm108;
+#if defined(WIN32)
+    wxStaticBoxSizer* m_sizerOmniRig;
+#endif
+    wxStaticBoxSizer* m_sizerTci;
+    bool rigControlIs(RigControlChoice::Type type) const { return m_rigControlChoice->selected() == type; }
+
+    // Hamlib section
     wxStaticText*  m_stRigName;
     wxComboBox*    m_cbRigName;
     wxStaticText*  m_stSerialPort;
@@ -77,21 +92,25 @@ private:
     wxStaticText*  m_stPttSerialPort;
     wxComboBox*    m_cbPttSerialPort;
     // Serial PTT section
-    wxCheckBox*    m_ckSerialPTT;
     wxStaticText*  m_stCtlDevice;
     wxComboBox*    m_cbCtlDevicePath;
     wxRadioButton* m_rbUseRTS;
     wxCheckBox*    m_ckRTSPos;
     wxRadioButton* m_rbUseDTR;
     wxCheckBox*    m_ckDTRPos;
+    // CM108 PTT section
+    wxStaticText*  m_stCm108Device;
+    wxComboBox*    m_cbCm108Device;
+    wxButton*      m_btnCm108Refresh;
+    wxStaticText*  m_stCm108Gpio;
+    wxComboBox*    m_cbCm108Gpio;
+    std::unique_ptr<Cm108DeviceList> m_cm108DeviceList;
 #if defined(WIN32)
     // OmniRig section (Windows only)
-    wxCheckBox*    m_ckOmniRig;
     wxStaticText*  m_stOmniRigId;
     wxComboBox*    m_cbOmniRigRigId;
 #endif
     // TCI section
-    wxCheckBox*    m_ckTci;
     wxStaticText*  m_stTciHost;
     wxTextCtrl*    m_txtTciHost;
     wxStaticText*  m_stTciPort;
@@ -143,9 +162,7 @@ private:
     void OnPrev(wxCommandEvent&);
     void OnFinish(wxCommandEvent&);
     void OnReceiveOnlyChanged(wxCommandEvent&);
-    void OnHamlibChanged(wxCommandEvent&);
-    void OnSerialPTTChanged(wxCommandEvent&);
-    void OnTciChanged(wxCommandEvent&);
+    void OnRigControlChanged(wxCommandEvent&);
     void OnRigNameChanged(wxCommandEvent&);
     void OnReportingEnableChanged(wxCommandEvent&);
     void OnImport(wxCommandEvent&);

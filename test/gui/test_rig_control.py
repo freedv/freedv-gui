@@ -628,7 +628,7 @@ def test_ptt_test():
             app.menu("Settings/Edit Settings...")
             app.wait_for_window("settings")
             app.set_value("settings.notebook", "Radio")
-            check_equal(app.get("settings.ckUseHamlibPTT")["value"], True, "Hamlib PTT chosen")
+            check_equal(app.get("settings.chRigControl").get("data"), "hamlib", "Hamlib chosen")
 
             before = controller_threads(app)
             for attempt in range(clicks):

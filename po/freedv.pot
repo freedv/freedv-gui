@@ -1,13 +1,14 @@
-# FreeDV language translation template
-# Copyright (C) 2026 FreeDV Project
+# SOME DESCRIPTIVE TITLE.
+# Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
 # This file is distributed under the same license as the FreeDV package.
+# FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: FreeDV 3.0.0\n"
-"Report-Msgid-Bugs-To: mooneer@gmail.com\n"
-"POT-Creation-Date: 2026-12-28 09:04+0000\n"
+"Project-Id-Version: FreeDV 3.1.0\n"
+"Report-Msgid-Bugs-To: https://github.com/freedv/freedv-gui/issues\n"
+"POT-Creation-Date: 2027-01-01 11:16-0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -19,6 +20,41 @@ msgstr ""
 
 #: src/gui/controls/MsgListPopup.cpp
 msgid "Right click for more options"
+msgstr ""
+
+#: src/gui/dialogs/Cm108DeviceList.cpp
+msgid "USB sound interface"
+msgstr ""
+
+#. TRANSLATORS: %s is the operating system's name for a USB device that FreeDV was set up to use but can't find now.
+#: src/gui/dialogs/Cm108DeviceList.cpp
+#, c-format
+msgid "%s (not found)"
+msgstr ""
+
+#: src/gui/dialogs/RigControlChoice.cpp src/gui/dialogs/dlg_options.cpp
+#: src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "None"
+msgstr ""
+
+#: src/gui/dialogs/RigControlChoice.cpp
+msgid "Hamlib"
+msgstr ""
+
+#: src/gui/dialogs/RigControlChoice.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "OmniRig"
+msgstr ""
+
+#: src/gui/dialogs/RigControlChoice.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "TCI"
+msgstr ""
+
+#: src/gui/dialogs/RigControlChoice.cpp
+msgid "Serial port PTT"
+msgstr ""
+
+#: src/gui/dialogs/RigControlChoice.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "CM108 GPIO PTT"
 msgstr ""
 
 #: src/gui/dialogs/begin_recording.cpp
@@ -263,12 +299,18 @@ msgid ""
 "applied."
 msgstr ""
 
-#: src/gui/dialogs/dlg_options.cpp
-msgid "Hamlib Settings"
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Radio control:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Enable CAT control via Hamlib"
+msgid ""
+"How FreeDV keys the radio (and, with Hamlib, OmniRig or TCI, follows and "
+"changes its frequency and mode). None: keying with VOX or by hand"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Hamlib Settings"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
@@ -295,10 +337,6 @@ msgstr ""
 msgid ""
 "Flow control on the Hamlib serial port; choose None for radios whose USB "
 "interface has no RTS/CTS lines"
-msgstr ""
-
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "None"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
@@ -344,10 +382,6 @@ msgid "PTT Port"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Use Serial Port PTT"
-msgstr ""
-
-#: src/gui/dialogs/dlg_options.cpp
 msgid "Serial Device:  "
 msgstr ""
 
@@ -384,27 +418,35 @@ msgid "Set Polarity of the RTS line"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "PTT In"
+msgid "CM108 PTT Settings"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Device:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "Enable PTT Input"
+msgid "The USB sound interface that the radio's PTT line is wired to"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Refresh"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "Look again for USB sound interfaces (e.g. after plugging one in)"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
+msgid "GPIO:"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
-msgid "CTS = +V"
-msgstr ""
-
-#: src/gui/dialogs/dlg_options.cpp
-msgid "Set Polarity of the CTS line"
+msgid "The pin wired to the radio's PTT line (GPIO3 on most interfaces)"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "OmniRig Settings"
-msgstr ""
-
-#: src/gui/dialogs/dlg_options.cpp
-msgid "Enable CAT control via OmniRig"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
@@ -413,16 +455,6 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
 msgid "TCI Settings"
-msgstr ""
-
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Enable CAT control via TCI"
-msgstr ""
-
-#: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
-msgid ""
-"Control frequency, mode and PTT through the TCI server of SDR software such "
-"as ExpertSDR, Thetis or AetherSDR"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
@@ -447,6 +479,22 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Test Connection"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "PTT In"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Enable PTT Input"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "CTS = +V"
+msgstr ""
+
+#: src/gui/dialogs/dlg_options.cpp
+msgid "Set Polarity of the CTS line"
 msgstr ""
 
 #: src/gui/dialogs/dlg_options.cpp
@@ -1104,7 +1152,7 @@ msgstr ""
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid ""
 "Configure PTT (Push-To-Talk) control for your radio.\n"
-"Leave all options unchecked if you do not need PTT control."
+"Choose None if you do not need PTT control."
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
@@ -1120,10 +1168,6 @@ msgid "Serial Port PTT"
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Enable serial port PTT"
-msgstr ""
-
-#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Control Device:"
 msgstr ""
 
@@ -1136,14 +1180,6 @@ msgid "Inverted"
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "OmniRig"
-msgstr ""
-
-#: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "Enable OmniRig"
-msgstr ""
-
-#: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Rig:"
 msgstr ""
 
@@ -1153,10 +1189,6 @@ msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
 msgid "Rig 2"
-msgstr ""
-
-#: src/gui/dialogs/dlg_setup_wizard.cpp
-msgid "TCI"
 msgstr ""
 
 #: src/gui/dialogs/dlg_setup_wizard.cpp
@@ -2746,6 +2778,25 @@ msgstr ""
 #: src/util.cpp
 #, c-format
 msgid "Couldn't open serial port for PTT output: %s"
+msgstr ""
+
+#. TRANSLATORS: %s is the reason, e.g. that the sound interface wasn't found or the operating system's error message.
+#: src/util.cpp
+#, c-format
+msgid "Couldn't key the radio through the CM108 sound interface: %s"
+msgstr ""
+
+#: src/util.cpp
+msgid ""
+"Please ensure that you have permission to access the device. The user manual "
+"describes the udev rule that gives it (the same one as for Hamlib and "
+"Direwolf)."
+msgstr ""
+
+#: src/util.cpp
+msgid ""
+"If macOS asked whether FreeDV may monitor input, please allow it in System "
+"Settings (Privacy & Security, Input Monitoring)."
 msgstr ""
 
 #. TRANSLATORS: %s is the error message returned by the operating system.

@@ -1,5 +1,7 @@
 add_library(fdv_gui_dialogs STATIC
     begin_recording.cpp
+    Cm108DeviceList.cpp
+    RigControlChoice.cpp
     dlg_filter.cpp
     dlg_options.cpp
     dlg_setup_wizard.cpp

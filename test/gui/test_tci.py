@@ -234,7 +234,7 @@ def test_ptt_test():
             app.menu("Settings/Edit Settings...")
             app.wait_for_window("settings")
             app.set_value("settings.notebook", "Radio")
-            check_equal(app.get("settings.ckUseTci")["value"], True, "TCI chosen")
+            check_equal(app.get("settings.chRigControl").get("data"), "tci", "TCI chosen")
 
             for attempt in range(2):
                 app.click("settings.buttonTestPTT")
@@ -426,10 +426,10 @@ def test_connection_test():
 
             # Nor once TCI isn't used.
             run_connection_test(app)
-            app.set_value("settings.ckUseTci", False)
+            app.set_value("settings.chRigControl", data="none")
             check_equal(app.get("settings.buttonTestTci")["enabled"], False, "Test Connection enabled without TCI")
             check_equal(app.get("settings.stTciStatus")["label"], "", "Status without TCI")
-            app.set_value("settings.ckUseTci", True)
+            app.set_value("settings.chRigControl", data="tci")
             check_equal(app.message_boxes(), [], "Messages displayed")
 
             # A server that isn't there.

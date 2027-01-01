@@ -3297,6 +3297,10 @@ void MainFrame::openRigControllers_()
     {
         OpenSerialPort();
     }
+    else if (wxGetApp().appConfiguration.rigControlConfiguration.useCm108PTT)
+    {
+        OpenCm108Ptt();
+    }
     else
     {
         publishRigPttController(nullptr);
@@ -3314,7 +3318,8 @@ void MainFrame::openRigControllers_()
 
     if (wxGetApp().appConfiguration.rigControlConfiguration.useTci)
     {
-        // Like OmniRig, TCI can be enabled along with serial port PTT.
+        // Like OmniRig, TCI can be enabled along with serial port (or CM108)
+        // PTT.
         OpenTciRig();
     }
 

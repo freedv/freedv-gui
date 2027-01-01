@@ -275,6 +275,70 @@ void MainFrame::OpenSerialPort(void)
 }
 
 //----------------------------------------------------------------
+// OpenCm108Ptt()
+//----------------------------------------------------------------
+
+wxString Cm108ErrorMessage(Cm108PttController::Problem problem, std::string const& error)
+{
+    // (What's suggested goes by what went wrong rather than by the message,
+    // which includes the operating system's, in the user's language.)
+    // TRANSLATORS: %s is the reason, e.g. that the sound interface wasn't found or the operating system's error message.
+    wxString message = wxString::Format(_("Couldn't key the radio through the CM108 sound interface: %s"), wxString::FromUTF8(error.c_str()));
+#if defined(__linux__)
+    if (problem == Cm108PttController::Problem::AccessDenied)
+    {
+        message += wxT(" ");
+        message += _("Please ensure that you have permission to access the device. The user manual describes the udev rule that gives it (the same one as for Hamlib and Direwolf).");
+    }
+#elif defined(__APPLE__)
+    // (Whatever the reason it couldn't be opened, as it's not always clear
+    // from what macOS says.)
+    if (problem == Cm108PttController::Problem::AccessDenied || problem == Cm108PttController::Problem::CannotOpen)
+    {
+        message += wxT(" ");
+        message += _("If macOS asked whether FreeDV may monitor input, please allow it in System Settings (Privacy & Security, Input Monitoring).");
+    }
+#else
+    // (Nothing to suggest on Windows.)
+    (void)problem;
+#endif // defined(__linux__)
+    return message;
+}
+
+void MainFrame::OpenCm108Ptt(void)
+{
+    auto& rigConfig = wxGetApp().appConfiguration.rigControlConfiguration;
+    auto pttController = std::make_shared<Cm108PttController>(
+        (const char*)rigConfig.cm108PTTDevicePath.get().ToUTF8(),
+        (uint16_t)rigConfig.cm108PTTVendorId.get(),
+        (uint16_t)rigConfig.cm108PTTProductId.get(),
+        (int)rigConfig.cm108PTTGpio.get());
+
+    // (Each through rigCallbackGate_, as the controller can outlive us.)
+    auto gate = rigCallbackGate_;
+    // (The problem's read here, on the controller's thread, as it's raised.)
+    auto controller = pttController.get();
+    pttController->onRigError += [this, gate, controller](IRigController*, std::string const& err) {
+        auto problem = controller->lastProblem();
+        gate->run([&]() {
+            CallAfter([&, err, problem]()
+            {
+                wxMessageBox(Cm108ErrorMessage(problem, err), _("Error"), wxOK | wxICON_ERROR, this);
+            });
+        });
+    };
+
+    pttController->onPttChange += [this, gate](IRigPttController*, bool state) {
+        gate->run([&]() { onRigPttChange_(state); });
+    };
+
+    // (As in OpenSerialPort().)
+    publishRigPttController(pttController);
+    publishRigFrequencyController(nullptr);
+    pttController->connect();
+}
+
+//----------------------------------------------------------------
 // OpenPTTInPort()
 //----------------------------------------------------------------
 

@@ -54,6 +54,12 @@ RigControlConfiguration::RigControlConfiguration()
     , tciPort("/Rig/TCIPort", 40001, ConfigChange::RECONNECTS_RADIO)
     , tciTrx("/Rig/TCITrx", 0, ConfigChange::RECONNECTS_RADIO)
                 
+    , useCm108PTT("/Rig/UseCM108PTT", false, ConfigChange::RECONNECTS_RADIO)
+    , cm108PTTDevicePath("/Rig/CM108PTTDevicePath", "", ConfigChange::RECONNECTS_RADIO)
+    , cm108PTTVendorId("/Rig/CM108PTTVendorId", 0, ConfigChange::RECONNECTS_RADIO)
+    , cm108PTTProductId("/Rig/CM108PTTProductId", 0, ConfigChange::RECONNECTS_RADIO)
+    , cm108PTTGpio("/Rig/CM108PTTGpio", 3, ConfigChange::RECONNECTS_RADIO)
+
     , useSerialPTTInput("/Rig/UseSerialPTTInput", false, ConfigChange::REOPENS_PTT_INPUT)
     , serialPTTInputPort("/Rig/PttInPort", "", ConfigChange::REOPENS_PTT_INPUT)
     , serialPTTInputPolarityCTS("/Rig/CTSPolarity", false, ConfigChange::REOPENS_PTT_INPUT)
@@ -74,6 +80,11 @@ RigControlConfiguration::RigControlConfiguration()
     // has.
     tciPort.setLimits(1, 65535);
     tciTrx.setLimits(0, 7);
+
+    // USB IDs, and one of a CM108-style chip's GPIO pins (up to 8 on some).
+    cm108PTTVendorId.setLimits(0, 0xFFFF);
+    cm108PTTProductId.setLimits(0, 0xFFFF);
+    cm108PTTGpio.setLimits(1, 8);
 }
 
 void RigControlConfiguration::load(wxConfigBase* config)
@@ -115,6 +126,12 @@ void RigControlConfiguration::load(wxConfigBase* config)
     load_(config, tciHost);
     load_(config, tciPort);
     load_(config, tciTrx);
+
+    load_(config, useCm108PTT);
+    load_(config, cm108PTTDevicePath);
+    load_(config, cm108PTTVendorId);
+    load_(config, cm108PTTProductId);
+    load_(config, cm108PTTGpio);
     
     load_(config, useSerialPTTInput);
     load_(config, serialPTTInputPort);
@@ -159,6 +176,12 @@ void RigControlConfiguration::save(wxConfigBase* config)
     save_(config, tciHost);
     save_(config, tciPort);
     save_(config, tciTrx);
+
+    save_(config, useCm108PTT);
+    save_(config, cm108PTTDevicePath);
+    save_(config, cm108PTTVendorId);
+    save_(config, cm108PTTProductId);
+    save_(config, cm108PTTGpio);
         
     save_(config, useSerialPTTInput);
     save_(config, serialPTTInputPort);
