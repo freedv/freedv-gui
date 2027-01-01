@@ -11,18 +11,18 @@ This document describes how to build the FreeDV GUI program for various operatin
 ## Installing prerequisites on Ubuntu Linux
 
   ```
-  $ sudo apt install libspeexdsp-dev sox git \
+  sudo apt install libspeexdsp-dev sox git \
   libwxgtk3.2-dev libhamlib-dev libasound2-dev libao-dev \
   libgsm1-dev libsndfile1-dev cmake module-assistant build-essential \
   autoconf automake libtool libebur128-dev gettext libssl-dev
-  $ git clone https://github.com/freedv/freedv-gui.git
-  $ cd freedv-gui
+  git clone https://github.com/freedv/freedv-gui.git
+  cd freedv-gui
 
   (if using pipewire/PulseAudio -- recommended and the default) 
-  $ sudo apt install libpulse-dev pulseaudio-utils
+  sudo apt install libpulse-dev pulseaudio-utils
   
   (if using PortAudio)
-  $ sudo apt install portaudio19-dev
+  sudo apt install portaudio19-dev
   ```
 
   (Depending on release you may need to use `libwxgtk3.0-gtk3-dev` instead of `libwxgtk3.2-dev`.)
@@ -30,18 +30,18 @@ This document describes how to build the FreeDV GUI program for various operatin
 ## Installing prerequisites on Fedora Linux
 
   ```
-  $ sudo dnf groupinstall "Development Tools"
-  $ sudo dnf install cmake wxGTK3-devel \
+  sudo dnf groupinstall "Development Tools"
+  sudo dnf install cmake wxGTK3-devel \
     libsndfile-devel speexdsp-devel hamlib-devel alsa-lib-devel libao-devel \
     gsm-devel gcc-c++ sox autoconf automake libtool libebur128-devel gettext openssl-devel
-  $ git clone https://github.com/freedv/freedv-gui.git
-  $ cd freedv-gui
+  git clone https://github.com/freedv/freedv-gui.git
+  cd freedv-gui
 
   (if using pipewire/PulseAudio -- default and recommended)
-  $ sudo dnf install pulseaudio-libs-devel pulseaudio-utils
+  sudo dnf install pulseaudio-libs-devel pulseaudio-utils
 
   (if using PortAudio)
-  $ sudo dnf install portaudio-devel
+  sudo dnf install portaudio-devel
   ```
 
 ## Running FreeDV on Linux
@@ -89,12 +89,27 @@ user by defining the environment variable `USE_NATIVE_AUDIO=0` before running th
 ## Installing on Linux
 
   ```
-  $ cd ~/freedv-gui/build_linux
-  $ sudo make install
+  cd ~/freedv-gui/build_linux
+  sudo make install
   ```
 
 This installs FreeDV, and librade if it was built along with FreeDV (in the
 library directory next to it, which FreeDV is set up to find).
+
+## Building a .deb package
+
+This makes one package that installs on Ubuntu 22.04 and later, Debian 12 and later,
+and distributions based on them (Linux Mint, Raspberry Pi OS, etc.). It needs podman
+or docker, and builds in a container:
+
+  ```
+  deb/build_deb_container.sh
+  sudo apt install ./dist/freedv_*.deb
+  ```
+
+The package is for the architecture it's built on (e.g. build on a Raspberry Pi for
+`arm64`). It replaces the distribution's own `freedv` package, if installed. To build
+without a container, for the release you're running and later, use `deb/build_deb.sh`.
 
 ## Building packages for Linux distributions
 
@@ -109,9 +124,9 @@ installed. For a distribution package, instead:
     is an error instead.
 
   ```
-  $ cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DFREEDV_SYSTEM_DEPS=ON
-  $ cmake --build build
-  $ DESTDIR=... cmake --install build
+  cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DFREEDV_SYSTEM_DEPS=ON
+  cmake --build build
+  DESTDIR=... cmake --install build
   ```
 
 Alternatively, to build the backend along with FreeDV from a local copy of its source,
@@ -160,13 +175,13 @@ one to build FreeDV for ARM as well as for Intel Windows systems.
 Using MacPorts, most of the appropriate dependencies can be installed by:
 
 ```
-$ sudo port install automake git libtool sox +universal cmake wget pkgconf gettext
+sudo port install automake git libtool sox +universal cmake wget pkgconf gettext
 ```
 
 and on Homebrew:
 
 ```
-$ brew install automake libtool git sox cmake wget pkgconf gettext
+brew install automake libtool git sox cmake wget pkgconf gettext
 ```
 
 Once the dependencies are installed, you can then run the `build_osx.sh` script inside the source tree to build
@@ -195,7 +210,7 @@ To build with PGO enabled:
    the relevant environment variables to use the correct version of Clang. Example below with macOS and Homebrew:
 
 ```
-$ BUILD_TYPE=Release UT_ENABLE=0 BUILD_DEPS=1 PGO_INSTRUMENT=1 CC=$(brew --prefix llvm@20)/bin/clang CXX=$(brew --prefix llvm@20)/bin/clang++ OBJCXX=$(brew --prefix llvm@20)/bin/clang ./build_osx.sh 
+BUILD_TYPE=Release UT_ENABLE=0 BUILD_DEPS=1 PGO_INSTRUMENT=1 CC=$(brew --prefix llvm@20)/bin/clang CXX=$(brew --prefix llvm@20)/bin/clang++ OBJCXX=$(brew --prefix llvm@20)/bin/clang ./build_osx.sh 
 ```
 
 2. Execute FreeDV and use normally to obtain sufficient profiling data. An automated script is available to do this:

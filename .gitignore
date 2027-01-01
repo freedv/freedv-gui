@@ -1,5 +1,8 @@
 /build_linux/
 /build_osx/
+/build_deb/
+/build_deb_container/
+/dist/
 /codec2/
 /hamlib/
 /hamlib-code/
