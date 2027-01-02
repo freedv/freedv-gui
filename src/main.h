@@ -493,6 +493,7 @@ class MainFrame : public TopFrame
         void OnToolsFilter( wxCommandEvent& event ) override;
         void OnToolsRadeVersion( wxCommandEvent& event ) override;
         void OnToolsRadeVersionUI( wxUpdateUIEvent& event ) override;
+        void changeRadeVersion_(FreeDVInterface::RadeVersion version, bool retuneRig);
         void OnToolsSetupWizard(wxCommandEvent& event) override;
         void OnToolsSetupWizardUI(wxUpdateUIEvent& event) override;
         void OnToolsOptions(wxCommandEvent& event) override;
@@ -794,6 +795,9 @@ class MainFrame : public TopFrame
         // (ConfigChange::Effect flags), from FreeDVConfiguration::onChanged.
         // UI thread only, like applyingSettings_.
         uint32_t pendingChangeEffects_ = 0;
+        // Tools > RADE Version picked while running (1 or 2; 0 = none): changed
+        // as the modem restarts in applySettingsWhileRunning_(). UI thread only.
+        int pendingRadeVersion_ = 0;
         bool applyingSettings_ = false;
 
         void onSettingsChanged_(uint32_t effects);

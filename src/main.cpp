@@ -2973,6 +2973,7 @@ void MainFrame::performFreeDVOn_()
         // This session starts with the settings as they are now: only
         // changes from here on need applying to it.
         pendingChangeEffects_ = 0;
+        pendingRadeVersion_ = 0;
     });
 
     g_State.store(0, std::memory_order_release);
@@ -3090,6 +3091,7 @@ void MainFrame::performFreeDVOff_()
         // Whatever Settings changed for this session goes with it: the next
         // Start reads it all afresh.
         pendingChangeEffects_ = 0;
+        pendingRadeVersion_ = 0;
     });
 #endif // _USE_TIMER
     
@@ -3629,6 +3631,14 @@ void MainFrame::applySettingsWhileRunning_(uint32_t effects)
         stopModem_();
 
         executeOnUiThreadAndWait_([&]() {
+            // Tools > RADE Version while running: the modem's down, so
+            // change it now (the radio's retuned if the dial moves).
+            if (pendingRadeVersion_ != 0)
+            {
+                auto version = pendingRadeVersion_ == 1 ? FreeDVInterface::RadeVersion::V1 : FreeDVInterface::RadeVersion::V2;
+                pendingRadeVersion_ = 0;
+                changeRadeVersion_(version, true);
+            }
             startModem_();
             canStart = validateSoundCardSetup();
         });

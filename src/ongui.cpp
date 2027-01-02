@@ -181,17 +181,41 @@ void MainFrame::OnToolsFilter(wxCommandEvent& event)
 }
 
 //-------------------------------------------------------------------------
-// OnToolsRadeVersion(): Tools > RADE Version. Only while stopped (greyed out
-// otherwise).
+// OnToolsRadeVersion(): Tools > RADE Version. While running, the modem is
+// restarted with the other version the way it is for new audio settings:
+// the rig connection, FreeDV Reporter and the session stay as they are.
+// Not while transmitting (greyed out then).
 //-------------------------------------------------------------------------
 void MainFrame::OnToolsRadeVersion(wxCommandEvent& event)
 {
     auto version = event.GetId() == ID_RADE_V1 ? FreeDVInterface::RadeVersion::V1 : FreeDVInterface::RadeVersion::V2;
-    if (version == freedvInterface.getRadeVersion() || m_RxRunning.load(std::memory_order_acquire))
+    if (version == freedvInterface.getRadeVersion())
     {
         return;
     }
 
+    if (m_RxRunning.load(std::memory_order_acquire))
+    {
+        if (applyingSettings_ || onOffInProgress_ || terminating_ || isTransmitBusy_())
+        {
+            return;
+        }
+        log_info("Changing RADE version while running");
+        pendingRadeVersion_ = version == FreeDVInterface::RadeVersion::V1 ? 1 : 2;
+        pendingChangeEffects_ |= ConfigChange::RESTARTS_AUDIO;
+        tryApplyPendingSettings_();
+        return;
+    }
+
+    changeRadeVersion_(version, false);
+}
+
+//-------------------------------------------------------------------------
+// changeRadeVersion_(): with the modem stopped. retuneRig: the session is
+// running, so the radio is moved if the dial moves (at Start otherwise).
+//-------------------------------------------------------------------------
+void MainFrame::changeRadeVersion_(FreeDVInterface::RadeVersion version, bool retuneRig)
+{
     auto& config = wxGetApp().appConfiguration;
     uint64_t oldDial = config.reportingConfiguration.reportingFrequency;
     uint64_t centre = wxGetApp().frequencyDisplay().centreForDial(oldDial);
@@ -213,6 +237,17 @@ void MainFrame::OnToolsRadeVersion(wxCommandEvent& event)
         {
             config.reportingConfiguration.reportingFrequency = newDial;
             wxGetApp().forgetFollowedSidebandUnlessAt(newDial);
+
+            auto rigController = snapshotRigFrequencyController();
+            if (retuneRig && rigController != nullptr &&
+                (config.rigControlConfiguration.hamlibEnableFreqModeChanges || config.rigControlConfiguration.hamlibEnableFreqChangesOnly))
+            {
+                rigController->setFrequency(newDial);
+                if (config.rigControlConfiguration.hamlibEnableFreqModeChanges)
+                {
+                    rigController->setMode(getCurrentMode_());
+                }
+            }
         }
     }
     config.save(pConfig);
@@ -225,7 +260,15 @@ void MainFrame::OnToolsRadeVersion(wxCommandEvent& event)
     }
     // (FreeDV Reporter stays connected while stopped. The other reporters are
     // made on Start.)
-    if (wxGetApp().m_sharedReporterObject)
+    if (retuneRig)
+    {
+        for (auto& reporter : wxGetApp().m_reporters)
+        {
+            reporter->transmit(freedvInterface.getCurrentTxModeStr(), false);
+            reporter->freqChange(config.reportingConfiguration.reportingFrequency);
+        }
+    }
+    else if (wxGetApp().m_sharedReporterObject)
     {
         wxGetApp().m_sharedReporterObject->transmit(freedvInterface.getCurrentTxModeStr(), false);
         wxGetApp().m_sharedReporterObject->freqChange(config.reportingConfiguration.reportingFrequency);
@@ -239,7 +282,7 @@ void MainFrame::OnToolsRadeVersionUI(wxUpdateUIEvent& event)
 {
     bool isV1 = freedvInterface.getRadeVersion() == FreeDVInterface::RadeVersion::V1;
     event.Check((event.GetId() == ID_RADE_V1) == isV1);
-    event.Enable(!m_RxRunning.load(std::memory_order_acquire) && !applyingSettings_ && m_togBtnOnOff->IsEnabled());
+    event.Enable(!applyingSettings_ && m_togBtnOnOff->IsEnabled() && !isTransmitBusy_());
 }
 
 //-------------------------------------------------------------------------
