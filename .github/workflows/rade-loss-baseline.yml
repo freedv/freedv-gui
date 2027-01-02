@@ -81,7 +81,7 @@ jobs:
           BACKEND_TAG=$(sed -n 's/^set(FREEDV_BACKEND_GIT_TAG "\([^"]*\)".*/\1/p' cmake/BuildFreeDVBackend.cmake)
           test -n "$BACKEND_TAG"
           retry curl -fsSL -o BuildRADE.cmake \
-              "https://raw.githubusercontent.com/freedv/freedv-backend/$BACKEND_TAG/cmake/BuildRADE.cmake"
+              "https://raw.githubusercontent.com/barjac/freedv-backend/$BACKEND_TAG/cmake/BuildRADE.cmake"
           RADE_C_REF=$(sed -n 's/^set(RADE_C_GIT_TAG \([^ )]*\)).*/\1/p' BuildRADE.cmake)
           test -n "$RADE_C_REF"
           echo "freedv-backend $BACKEND_TAG builds rade_c $RADE_C_REF"

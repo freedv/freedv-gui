@@ -64,13 +64,15 @@ std::atomic<float> g_rxFreqOffset(0.0f);
 class Interface
 {
 public:
-    explicit Interface(bool usingReliableText = false)
+    explicit Interface(
+        bool usingReliableText = false, FreeDVInterface::RadeVersion version = FreeDVInterface::RadeVersion::V2)
     {
         g_rxState = 0;
         g_sigPwrAvg = 0.0f;
         g_rxFreqOffset = 0.0f;
         g_bwExpandEnabled = false;
 
+        dv.setRadeVersion(version);
         dv.start(100, usingReliableText);
     }
 
@@ -329,6 +331,46 @@ bool receivesItsOwnTransmissionAndCallsign()
     result &= checkText("callsign when asked again", takeReliableText(iface.dv), "K6AQ");
     iface.dv.resetReliableText();
     result &= checkText("callsign after reset", takeReliableText(iface.dv), "");
+    return result;
+}
+
+// One interface used for V1, then V2, then V1 again, as the Tools menu does:
+// each gets its own signal and callsign through.
+bool switchesBetweenRadeVersions()
+{
+    using Version = FreeDVInterface::RadeVersion;
+    Interface iface(true, Version::V1);
+
+    bool result = true;
+    for (Version version : { Version::V1, Version::V2, Version::V1 })
+    {
+        if (iface.dv.getRadeVersion() != version)
+        {
+            iface.dv.stop();
+            iface.dv.setRadeVersion(version);
+            iface.dv.start(100, true);
+        }
+        bool isV1 = version == Version::V1;
+        result &= checkText("mode", iface.dv.getCurrentModeStr(), isV1 ? "RADEV1" : "RADEV2");
+        result &= checkText("transmit mode", iface.dv.getCurrentTxModeStr(), isV1 ? "RADEV1" : "RADEV2");
+
+        iface.dv.resetReliableText();
+        iface.dv.setReliableText("G4ABC/P");
+        auto tx = iface.transmitPipeline();
+        auto rx = iface.receivePipeline();
+        // (V1 sends the callsign at the end, V2 needs time to stream it.)
+        auto onAir = transmitOver(iface, *tx, isV1 ? 3.0 : 10.0);
+
+        bool everSynced = false;
+        auto heard = feed(*rx, onAir, [&]() { everSynced |= iface.dv.getSync() != 0; });
+        result &= checkTrue("never synced", everSynced);
+        result &= checkTrue("nothing was heard", !heard.empty());
+        result &= checkText("callsign received", waitForReliableText(iface.dv), "G4ABC/P");
+    }
+
+    // Not while it's running.
+    iface.dv.setRadeVersion(Version::V2);
+    result &= checkText("mode after a change while running", iface.dv.getCurrentModeStr(), "RADEV1");
     return result;
 }
 
@@ -601,6 +643,7 @@ int main()
     executeTestCase("notRunningUntilStarted", notRunningUntilStarted);
     executeTestCase("reportsNamesAndSizes", reportsNamesAndSizes);
     executeTestCase("receivesItsOwnTransmissionAndCallsign", receivesItsOwnTransmissionAndCallsign);
+    executeTestCase("switchesBetweenRadeVersions", switchesBetweenRadeVersions);
     executeTestCase("noCallsignIsReceivedUnlessReliableTextIsInUse", noCallsignIsReceivedUnlessReliableTextIsInUse);
     executeTestCase("staysUnsyncedWhenNothingIsReceived", staysUnsyncedWhenNothingIsReceived);
     executeTestCase("receiveFrequencyOffsetMovesSignalBeforeDemodulating", receiveFrequencyOffsetMovesSignalBeforeDemodulating);

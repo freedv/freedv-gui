@@ -491,6 +491,12 @@ TopFrame::TopFrame(wxWindow* parent, wxWindowID id, const wxString& title, const
     m_menuItemFilter = new wxMenuItem(tools, wxID_ANY, wxString(_("Filter &Audio...")) , _("Configures audio filtering"), wxITEM_NORMAL);
     tools->Append(m_menuItemFilter);
 
+    // V1 and V2 can't receive each other. Greyed out while running.
+    auto radeVersionMenu = new wxMenu();
+    radeVersionMenu->AppendRadioItem(ID_RADE_V1, _("RADE V&1"), _("Use RADE V1 for transmit and receive"));
+    radeVersionMenu->AppendRadioItem(ID_RADE_V2, _("RADE V&2"), _("Use RADE V2 for transmit and receive"));
+    tools->AppendSubMenu(radeVersionMenu, _("&RADE Version"));
+
     tools->AppendSeparator();
 
     m_menuItemPlayFileFromRadio = new wxMenuItem(tools, wxID_ANY, wxString(_("Start &Play File - From Radio...")) , _("Pipes radio sound input from file"), wxITEM_NORMAL);
@@ -954,6 +960,8 @@ TopFrame::TopFrame(wxWindow* parent, wxWindowID id, const wxString& title, const
     this->Connect(m_menuItemFreeDVReporter->GetId(), wxEVT_UPDATE_UI, wxUpdateUIEventHandler(TopFrame::OnToolsFreeDVReporterUI));
     this->Connect(m_menuItemSetupWizard->GetId(), wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(TopFrame::OnToolsSetupWizard));
     this->Connect(m_menuItemSetupWizard->GetId(), wxEVT_UPDATE_UI, wxUpdateUIEventHandler(TopFrame::OnToolsSetupWizardUI));
+    this->Connect(ID_RADE_V1, ID_RADE_V2, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(TopFrame::OnToolsRadeVersion));
+    this->Connect(ID_RADE_V1, ID_RADE_V2, wxEVT_UPDATE_UI, wxUpdateUIEventHandler(TopFrame::OnToolsRadeVersionUI));
     this->Connect(m_menuItemFilter->GetId(), wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(TopFrame::OnToolsFilter));
     this->Connect(m_menuItemFilter->GetId(), wxEVT_UPDATE_UI, wxUpdateUIEventHandler(TopFrame::OnToolsFilterUI));
     this->Connect(wxID_PREFERENCES, wxEVT_COMMAND_MENU_SELECTED, wxCommandEventHandler(TopFrame::OnToolsOptions));
