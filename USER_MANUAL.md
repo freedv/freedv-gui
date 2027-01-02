@@ -590,7 +590,9 @@ Unlike the previous FreeDV modes which all use QPSK modulation, the RADEV2 modul
 ## Choosing RADEV1 or RADEV2
 
 RADEV2 is the default. RADEV1 uses a wider signal (about 1.5kHz, compared with about 800Hz). To change
-between them, press Stop if FreeDV is running and choose Tools->RADE Version. The choice is saved.
+between them, choose Tools->RADE Version. The choice is saved. It can be changed while FreeDV is running,
+but not while transmitting: reception stops for a moment while the modem restarts, and the radio connection
+and FreeDV Reporter stay connected.
 
 * The two can't receive each other, so all stations in a contact must use the same one. FreeDV Reporter shows
   which one each station last transmitted with.

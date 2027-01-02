@@ -492,7 +492,8 @@ def test_tx_level():
 def test_rade_version():
     """Tools > RADE Version: below 10MHz, V1 is on LSB and V2 on USB, so the
     dial moves to stay on the same signal, and each version keeps its own TX
-    attenuation. It can't be changed while running."""
+    attenuation. While running, changing it restarts the modem in place:
+    FreeDV keeps running."""
     v1, v2 = ["Tools/RADE Version/RADE V%d" % version for version in (1, 2)]
 
     def saved(app, key):
@@ -525,11 +526,21 @@ def test_rade_version():
                 app.click("main.btnTxLevelDecrBig")
 
                 start_modem(app)
-                for item in (v1, v2):
-                    check_equal(app.menu_enabled(item), False, item + " enabled while running")
                 app.wait_until(lambda: "Starting RADEV1" in app.log(), 5, "V1 to be started")
+
+                # Changed while running: the modem restarts in the other
+                # version, and FreeDV stays running.
+                app.wait_until(lambda: app.menu_enabled(v2), 5, "the version to be changeable while running")
+                app.menu(v2)
+                app.wait_until(lambda: "Starting RADEV2" in app.log(), 10, "V2 to be started while running")
+                app.wait_until(lambda: app.get("main.btnOnOff")["enabled"], description="the restart to finish")
+                check(app.state()["running"], "FreeDV is not running after changing version while running")
+                check_equal(app.menu_checked(v2), True, "RADE V2 checked after changing while running")
+                app.menu(v1)
+                app.wait_until(lambda: app.log().count("Starting RADEV1") >= 2, 10, "V1 to be started again while running")
+                app.wait_until(lambda: app.get("main.btnOnOff")["enabled"], description="the restart to finish")
+                check(app.state()["running"], "FreeDV is not running after changing back while running")
                 stop_modem(app)
-                app.wait_until(lambda: app.menu_enabled(v2), 5, "the version to be changeable once stopped")
 
                 app.menu(v2)
                 check_version(app, 2, shown[1], 7177000, "-1.0dB")
